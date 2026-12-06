@@ -208,7 +208,7 @@ function materialScene(ctx,v,{ids=Object.keys(materials.materials),sameColor=fal
  const out=[],cols=5,step=2.6;
  function sample(id,x,z,base){const vertices=[],faces=[],rings=5,sides=10;
   for(let i=0;i<=rings;i++){const a=Math.PI*i/rings,y=.85*Math.cos(a)+.9,w=.76*Math.sin(a);for(let j=0;j<sides;j++){let t=j*2*Math.PI/sides+(i%2?.13:0);vertices.push([x+w*Math.cos(t),y,z+w*Math.sin(t)]);}}
-  for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;faces.push(a,c,b,b,c,d);}
+  for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;faces.push(a,b,c,b,d,c);}
   for(let i=0;i<faces.length;i+=3)tri(out,vertices[faces[i]],vertices[faces[i+1]],vertices[faces[i+2]],base,false,id);
  }
  if(environment){asset(out,'tree',-3,0,0,1.5,.4);asset(out,'rock',0,0,0,1.8,.4);asset(out,'grass',2.4,0,0,1.5,.4);}
