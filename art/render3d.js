@@ -170,7 +170,7 @@ function posedAsset(out,parts,a,heading,scale,pose,tint){
 }
 // Static founder review uses the exact V01 mesh. Normal combat and customization retain their rig.
 function isBaseReview(a){return a.baseCharacterReview===true&&a.presentation==='inspect'&&a.hideWeapon===true&&!!globalThis.ProjectGameBaseCharacterV01;}
-function actorKit(a,look,level){return isBaseReview(a)?globalThis.ProjectGameBaseCharacterV01[level]:characterKit(look,level);}
+function actorKit(a,look,level){if(!isBaseReview(a))return characterKit(look,level);return a.baseCharacterVersion===2&&globalThis.ProjectGameBaseCharacterV02?globalThis.ProjectGameBaseCharacterV02.kit(look,level,window.ProjectGameArt.customizationOptions):globalThis.ProjectGameBaseCharacterV01[level];}
 function characterTriangles(a,time=0,includeWeapon=true,level='compact'){
  const out=[];if(a.dead)return out;
  const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.completeAppearance(a.appearance,a.ally),pose=makePose(a,time),kit=actorKit(a,look,Object.hasOwn(detailRules,level)&&level!=='performance'?level:'compact'),hit=saturate((a.flash||0)/.15);
