@@ -16,3 +16,43 @@ test('every weapon and ability has an explicit matching visual contract',()=>{ar
 test('weapon assets, sockets, animation and fallback are valid',()=>{const profiles={dual:['R','L'],heavy:['R'],ranged:['L']};for(const [id,w] of Object.entries(art.weapons)){assert.ok(meshes[w.mesh]?.length,id+' missing mesh');assert.ok(profiles[w.pose],id+' missing animation profile');assert.deepEqual(Array.from(w.hands),profiles[w.pose]);assert.ok(['blade','bow'].includes(w.fallback));assert.ok(w.fallback==='bow'?w.length===0:w.length>0);assert.ok(w.name&&w.desc&&Number.isInteger(w.level));}assert.throws(()=>art.weapon('missing'),/Missing weapon/);});
 test('abilities use shared semantic effect colors',()=>{for(const a of Object.values(art.abilities)){assert.ok(['heal','speed','poison'].includes(a.effect));assert.match(art.colors[a.effect],/^#[0-9a-f]{6}$/i);}assert.throws(()=>art.ability('missing'),/Missing ability/);});
 test('runtime uses the contract and loads it before consumers',()=>{const scripts=Array.from(game.matchAll(/<script src="([^"]+)"/g),x=>x[1]);for(const p of ['art/render3d.js','hub.js'])assert.ok(scripts.indexOf('art/style.js')>=0&&scripts.indexOf('art/style.js')<scripts.indexOf(p));assert.match(hub,/ProjectGameArt\.weapons/);assert.match(hub,/ProjectGameArt\.abilities/);assert.match(renderer,/ProjectGameArt\.weapon\(/);assert.match(renderer,/profile\.hands/);assert.match(renderer,/profile\.mesh/);assert.match(game,/ProjectGameArt\.assertCoverage\(weapons,heroes\)/);assert.match(game,/ProjectGameArt\.weapon\(/);assert.match(game,/ProjectGameArt\.ability\(/);for(const s of [renderer,hub,game.match(/<script>([\s\S]*?)<\/script>/)[1]])assert.doesNotThrow(()=>new vm.Script(s));});
+
+test('creator options are bounded, migrated and presentation-only',()=>{
+ const c=art.character;
+ assert.equal(c.tones.length,6);
+ for(const body of c.body)for(const face of c.face)for(const build of c.build)for(const hair of c.hair){
+  const input={body,face,build,hair,tone:c.tones[3]},look=art.appearance(input);
+  for(const k of ['body','face','build','hair'])assert.equal(look[k],input[k]);
+  assert.equal(art.toneHex(look.tone),input.tone);
+  assert.deepEqual(Object.keys(look).sort(),['body','build','face','hair','tint','tone','weaponTint']);
+ }
+ const invalid=art.appearance({body:'?',face:'?',build:'?',hair:'?',tone:'invalid'});
+ for(const k of ['body','face','build','hair'])assert.equal(invalid[k],c.defaults[k]);
+ assert.equal(art.toneHex(invalid.tone),c.defaults.tone);
+});
+test('shared character geometry, pose and fallback stay finite and cosmetic',()=>{
+ const context={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(renderer,context);
+ const render=context.window.ProjectGame3D,base={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'},c=art.character;
+ for(const body of c.body)for(const face of c.face)for(const build of c.build)for(const hair of c.hair){
+  const a={...base,appearance:{body,face,build,hair,tone:c.tones[2]}},before=JSON.stringify(a),data=render.characterTriangles(a,0,false);
+  assert.equal(JSON.stringify(a),before);
+  assert.ok(data.length>9000&&data.length%27===0);
+  assert.ok(data.every(Number.isFinite));
+  for(let i=0;i<data.length;i+=9){assert.ok(Math.abs(data[i])<a.radius*2);assert.ok(data[i+1]<a.radius*5.5);assert.ok(Math.abs(data[i+2])<a.radius*2);}
+ }
+ const signatures=['Corti','Lunghi','Rasati'].map(hair=>JSON.stringify(render.characterTriangles({...base,appearance:{hair}},0,false)));
+ assert.equal(new Set(signatures).size,3);
+ for(const weapon of Object.keys(art.weapons)){
+  const states=[{}, {vx:100,step:.6,moveAngle:0},{dashing:true},{attacking:true,attackProgress:.6},{attacking:true,attackProgress:1},{recovering:true,recoveryProgress:.5},{flash:.15}];
+  const poses=states.map(state=>render.characterTriangles({...base,weapon,...state},0));
+  assert.equal(new Set(poses.map(p=>JSON.stringify(p))).size,states.length);
+  for(const p of poses)assert.ok(p.every(Number.isFinite)&&p.length%27===0);
+  assert.ok(poses[0].length>render.characterTriangles({...base,weapon},0,false).length);
+ }
+ const calls=[];const ctx=new Proxy({}, {get:(_o,k)=>k==='fill'?()=>calls.push(k):()=>{},set:()=>true});
+ assert.equal(render.fallbackActors(ctx,{stage:{x:0,y:0,w:200,h:180},scale:1,centerY:100,cam:{x:0,y:0},dpr:1},[base]),true);
+ assert.ok(calls.length>100);
+ assert.match(hub,/appearance:currentAppearance\(\)/);assert.match(hub,/appearance\(\)\{return lab\?null:currentAppearance\(\)/);
+ assert.match(hub,/fallbackActors/);assert.match(game,/fallbackActors\(ctx,artView,characterActors\)/);
+});
