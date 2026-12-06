@@ -178,13 +178,12 @@ function characterTriangles(a,time=0,includeWeapon=true,level='compact'){
 function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[],adaptive=v.portrait?'gameplay':adaptiveDetail.update(v.frameMs),stats={master:0,gameplay:0,compact:0,bodyTriangles:0,totalTriangles:0};for(const a of list){if(a.dead)continue;const level=selectDetail(v,a,'webgl',adaptive),body=characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),level);stats[level]++;stats.bodyTriangles+=body.reduce((n,p)=>n+compilePart(p).faces.length/3,0);const data=characterTriangles(a,v.time||0,true,level);for(const n of data)out.push(n);}stats.totalTriangles=out.length/27;lastDetail=stats;const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
 function fallbackActors(ctx,v,list){const live=list.filter(a=>!a.dead),groups=live.map(a=>characterTriangles(a,v.time||0,true,'compact'));lastDetail={master:0,gameplay:0,compact:live.length,bodyTriangles:live.reduce((n,a)=>n+characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),'compact').reduce((s,p)=>s+compilePart(p).faces.length/3,0),0),totalTriangles:groups.reduce((n,d)=>n+d.length/27,0)};return projectTriangles(ctx,v,groups);}
 // Match the WebGL material response in the Canvas path; no presentation fork.
-function shadeMaterial(c,normal,m,tilt,rise,light='standard'){return materials.shade(m<.1?0:Math.round(m),c,normal,[0,tilt,rise],materials.lighting(light));}
 function projectTriangles(ctx,v,groups){
  if(v.stage.w<=0||v.stage.h<=0||v.scale<=0)return false;
- const tilt=v.portrait?.32:.88,rise=Math.sqrt(1-tilt*tilt),faces=[],light=[-.6,.9,-.45],len=Math.hypot(...light);
+ const tilt=v.portrait?.32:.88,rise=Math.sqrt(1-tilt*tilt),faces=[],shadeMaterial=materials.shading([0,tilt,rise],materials.lightingFor(v));
  for(const data of groups){for(let i=0;i<data.length;i+=27){
   const first=data.slice(i+6,i+9),m=Math.hypot(...first),normal=first.map((x,j)=>(x+data[i+15+j]+data[i+24+j])/3),c=data.slice(i+3,i+6);
-  const shaded=shadeMaterial(c,normal,m,tilt,rise,v.lighting||(v.portrait?'presentation':'standard'));const color=shaded.map(n=>Math.round(255*Math.max(0,Math.min(1,n))));
+  const shaded=shadeMaterial(m<.1?0:Math.round(m),c,normal);const color=shaded.map(n=>Math.round(255*Math.max(0,Math.min(1,n))));
   const pts=[],depth=[];for(let k=0;k<3;k++){const j=i+k*9,x=data[j],y=data[j+1],z=data[j+2];pts.push([v.stage.x+v.stage.w*.5+(x-v.cam.x)*v.scale,v.centerY+((z-v.cam.y)*tilt-y*rise)*v.scale]);depth.push(z*rise+y*tilt);}
   faces.push({pts,depth:(depth[0]+depth[1]+depth[2])/3,color:'rgb('+color.join(',')+')'});
  }}
