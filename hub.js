@@ -6,6 +6,7 @@ const weapons=window.ProjectGameArt.weapons;
 const abilities=window.ProjectGameArt.abilities;
 const worlds=[{name:'Foresta delle Origini',level:1,color:'#698566'},{name:'Valle di Pietra',level:8,color:'#918777'},{name:'Terre del Vespro',level:15,color:'#706889'}];
 const skins=[
+{id:'protagonist',name:'Protagonista',type:'avatar',color:'#8d3a44',source:'starter'},
 {id:'neutral',name:'Base',type:'avatar',color:'#77736c',source:'starter'},
 {id:'ranger',name:'Esploratore',type:'avatar',color:'#558c78',source:'starter'},
 {id:'vanguard',name:'Avanguardia',type:'avatar',color:'#b47c50',source:'starter'},
@@ -21,7 +22,7 @@ const skins=[
 {id:w+'-frost',name:'Gelo',type:w,color:'#81d5f7',source:'shop',rarity:'Epica',price:90}
 ])];
 const starter=skins.filter(x=>x.source==='starter'), base=Object.keys(weapons).map(w=>w+'-base'), pass=[{lv:1,gems:30},{lv:3,banner:'Viandante'},{lv:5,gems:40},{lv:8,gems:50},{lv:12,skin:'eclipse'},{lv:18,gems:75},{lv:25,banner:'Veterano'},{lv:30,gems:100}];
-const fresh=()=>({created:false,name:'',body:'A',hair:'Corti',face:'A',build:'Media',tone:'#c18c66',eyeColor:'Ambra',brows:'Dritte',xp:0,materials:0,gems:0,owned:[...base,'neutral'],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'neutral',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
+const fresh=()=>({created:false,name:'',body:'A',hair:'Raccolti',face:'A',build:'Media',tone:'#c18c66',eyeColor:'Ciano',brows:'Decise',xp:0,materials:0,gems:0,owned:[...base,'neutral','protagonist'],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'protagonist',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
 let s=fresh();try{const raw=JSON.parse(localStorage.getItem(key)||'null');if(raw&&typeof raw==='object')s={...s,...raw};}catch{}
  const art=window.ProjectGameArt;function normalizeCreation(){Object.assign(s,art.creationState(s));}normalizeCreation();
  function currentAppearance(){return art.completeAppearance({...s,skin:s.avatar,tint:find(s.avatar)?.color,weaponTint:find(s.weaponSkins[s.weapon])?.color});}
@@ -47,8 +48,8 @@ const heading=(k,t,sub='')=>'<div class="heading"><div><div class="kicker">'+k+'
 function item(label,action,{disabled=false,selected=false,sub='',color='#b9c9c4',art='crest',status=''}={}){const target=action.split(':')[1],skin=find(target),model=skin?skin.type:weapons[art]?art:null;const preview=model?'<canvas data-model="'+safe(model)+'" data-skin="'+safe(skin?.id||'')+'"></canvas>':'';return '<button class="item '+(selected?'sel':'')+'" style="--item:'+safe(color)+'" data-hub="'+safe(action)+'" '+(disabled?'disabled ':'')+' aria-pressed="'+selected+'"><div class="item-art">'+icon(art)+preview+'</div><div class="item-body"><div class="item-title">'+safe(label)+'</div><small>'+safe(sub)+'</small>'+(status?'<span class="item-status">'+safe(status)+'</span>':'')+'</div></button>';}
 const catalog=items=>'<div class="catalog">'+items.join('')+'</div>';
 const stat=(value,label)=>'<div class="stat"><strong>'+value+'</strong><small>'+label+'</small></div>';
- function reviewingBase(editor,look){return new URLSearchParams(location.search).get('base')==='1'||(!editor&&look.skin==='neutral');}
- function preview(){const editor=page==='create'||page==='appearance',baseReview=reviewingBase(editor,currentAppearance());return '<div class="preview"><div class="stage-tag">'+(baseReview?'BASE V01 / MODELLO STATICO':editor?(editorTab==='head'||editorTab==='hair'||editorTab==='details'?'VOLTO / LIVE':'CORPO / LIVE'):'AVATAR / LIVE')+'</div><canvas id="hubPreview" '+(editor?'aria-label="Anteprima 3D del personaggio, trascina per ruotare"':'')+'></canvas>'+(editor?'<div class="rotate-control">'+b('↶','rotate:left')+'<small>Trascina per ruotare</small>'+b('↷','rotate:right')+b('Reset','rotate:reset')+'</div>':'')+'<div class="caption"><strong>'+safe(s.name||'Il tuo personaggio')+'</strong><small>'+safe(find(s.avatar)?.name||'')+' · '+weapons[s.weapon].name+' · '+abilities[s.ability].name+'</small></div></div>';}
+ function reviewingBase(){return new URLSearchParams(location.search).get('base')==='1';}
+ function preview(){const editor=page==='create'||page==='appearance',baseReview=reviewingBase(editor,currentAppearance());return '<div class="preview"><div class="stage-tag">'+(baseReview?'BASE V01 / MODELLO STATICO':editor?(editorTab==='head'||editorTab==='hair'||editorTab==='details'?'VOLTO / LIVE':'CORPO / LIVE'):s.avatar==='protagonist'?'PROTAGONISTA / LIVE':'AVATAR / LIVE')+'</div><canvas id="hubPreview" '+(editor?'aria-label="Anteprima 3D del personaggio, trascina per ruotare"':'')+'></canvas>'+(editor?'<div class="rotate-control">'+b('↶','rotate:left')+'<small>Trascina per ruotare</small>'+b('↷','rotate:right')+b('Reset','rotate:reset')+'</div>':'')+'<div class="caption"><strong>'+safe(s.name||'Il tuo personaggio')+'</strong><small>'+safe(find(s.avatar)?.name||'')+' · '+weapons[s.weapon].name+' · '+abilities[s.ability].name+'</small></div></div>';}
 const side=()=>'<div class="side menu"><div class="kicker">Equipaggiamento</div>'+[['character','Personaggio','character'],['weapons','Armeria','sword'],['abilities','Abilità','abilities'],['inventory','Inventario','inventory']].map(([p,t,i])=>b(icon(i)+t,'page:'+p,{selected:page===p})).join('')+'</div>';
  function drawPreview(){cancelAnimationFrame(previewFrame);const canvas=root.querySelector('#hubPreview');if(!canvas||active)return;const ctx=canvas.getContext('2d'),editor=page==='create'||page==='appearance',force2d=new URLSearchParams(location.search).get('render')==='2d';
  if(editor){let pointer=null,lastX=0;canvas.addEventListener('pointerdown',e=>{if(pointer!==null)return;pointer=e.pointerId;lastX=e.clientX;canvas.setPointerCapture?.(pointer);});canvas.addEventListener('pointermove',e=>{if(pointer!==e.pointerId)return;previewAngle=(previewAngle+(e.clientX-lastX)*.013)%(Math.PI*2);lastX=e.clientX;});for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(pointer===e.pointerId)pointer=null;});}
@@ -58,7 +59,7 @@ const side=()=>'<div class="side menu"><div class="kicker">Equipaggiamento</div>
  if(!head){ctx.fillStyle='#92be9e25';ctx.beginPath();ctx.ellipse(w/2,h*.75,w*.29,h*.07,0,0,Math.PI*2);ctx.fill();}
  const scale=head?Math.min(w/23,h/24):Math.min(w/70,h/95),centerY=head?h*.45+1.73*37.8*Math.sqrt(1-.32*.32)*scale:h*(editor?.84:.78);
  const view={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:d,portrait:true,time:editor?0:now/1000};
- const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,baseCharacterReview:baseReview,hideWeapon:baseReview||editor||look.skin==='neutral',presentation:baseReview||editor||look.skin==='neutral'?'inspect':'hero',appearance:currentAppearance()};
+ const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,baseCharacterReview:baseReview,hideWeapon:baseReview||editor,presentation:baseReview||editor?'inspect':'hero',appearance:currentAppearance()};
  if(force2d||!renderer.actors(ctx,view,[actor]))renderer.fallbackActors(ctx,view,[actor]);};previewFrame=requestAnimationFrame(draw);}
 
 let cardFrame=0;

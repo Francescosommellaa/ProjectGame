@@ -35,7 +35,10 @@ const customizationOptions=freeze({
   shade:{cloth:'252536',leather:'393047',metal:'768598',trim:'9d8bb7',accent:'635078',cut:'wrap',accessory:'stud'},
   aurora:{cloth:'273943',leather:'354852',metal:'9aaeb5',trim:'b9c9c6',accent:'4b818e',cut:'vest',accessory:'clasp'},
   eclipse:{cloth:'302437',leather:'463047',metal:'8e809f',trim:'b694b4',accent:'84485e',cut:'wrap',accessory:'stud'},
-  verdant:{cloth:'29382e',leather:'433d32',metal:'7a8b81',trim:'a9aa70',accent:'64744b',cut:'vest',accessory:'pin'}
+  verdant:{cloth:'29382e',leather:'433d32',metal:'7a8b81',trim:'a9aa70',accent:'64744b',cut:'vest',accessory:'pin'},
+  // Protagonist: the approved reference palette (deep crimson cloth, ochre leather
+  // harness, warm steel, gold trim). Cosmetic only; no gameplay parameter reads this entry.
+  protagonist:{cloth:'47242b',leather:'9a5c33',metal:'a3b0ba',trim:'d8b478',accent:'9d3040',cut:'wrap',accessory:'clasp'}
  },
  defaults:{hairColor:'Nero',eyes:'Affilati',eyeColor:'Ciano',eyeGlow:'Spento',brows:'Decise',beard:'Nessuna',skin:'ranger'}
 });
@@ -46,7 +49,7 @@ function creationState(raw={}){const base=appearance(raw),extra=customization(ra
 function randomCreation(random=Math.random){const pick=xs=>xs[Math.min(xs.length-1,Math.max(0,Math.floor(random()*xs.length)))];const c=character,o=customizationOptions;return creationState({body:pick(c.body),build:pick(c.build),face:pick(c.face),hair:pick(c.hair),tone:pick(c.tones),hairColor:pick(Object.keys(o.hairColor)),eyes:pick(o.eyes),eyeColor:pick(Object.keys(o.eyeColor)),eyeGlow:o.defaults.eyeGlow,brows:pick(o.brows),beard:pick(o.beard)});}
 // Context-specific art budgets are ceilings, not polygon-count targets.
 // Compact preserves the original compatibility gate; higher levels require measured frame performance.
-const detail=freeze({master:{bodyTriangles:50000,weaponTriangles:4000},gameplay:{bodyTriangles:12000,weaponTriangles:2000},compact:{bodyTriangles:1799,weaponTriangles:2000},performance:{targetFps:60,highRefreshFps:120,portraitFps:30,slowMs:20,recoverMs:15,slowFrames:24,recoverFrames:120,smallActorPx:32}});
+const detail=freeze({master:{bodyTriangles:50000,weaponTriangles:4000},gameplay:{bodyTriangles:12000,weaponTriangles:2000},compact:{bodyTriangles:1799,weaponTriangles:2000},performance:{targetFps:60,highRefreshFps:120,portraitFps:30,slowMs:20,recoverMs:15,slowFrames:24,recoverFrames:120,smallActorPx:16}});
 
 // Stable IDs; code is the existing packed-normal channel, not an asset-specific shader.
 // All numbers are authored once; the GPU shader and Canvas evaluator use this catalog.

@@ -123,7 +123,7 @@ function makePose(a,time){
    else if(sword){arm=[-.40-.95*wind+.70*swing,sign*(.18+.45*wind-.46*swing),sign*(.12+.27*wind)];elbow=[-.52-.27*wind+.25*swing,0,0];}
    else if(active){arm=[-.34-.98*wind+.90*swing-gait*.23,sign*(.15+.48*wind-.62*swing),sign*(.13+.27*wind+.22*swing)];elbow=[-.45-.30*wind+.20*swing,0,0];}
    if(inspect&&a.hideWeapon){arm=[-.035,sign*.025,sign*.045];elbow=[-.09,0,0];}
-   if(hero&&!bow&&!sword){arm=side==='L'?[-1.42,.64,-.42]:[-.92,-.26,-.53];elbow=side==='L'?[-.56,0,0]:[-.84,0,-.24];}arm[0]+=hit*.22;
+   if(hero&&!bow&&!sword){arm=side==='L'?[.04,.60,-.54]:[2.18,-.34,.44];elbow=side==='L'?[-.26,0,-.04]:[-1.18,0,.14];}arm[0]+=hit*.22;
   }
   limb[side]={leg,knee,arm,elbow};
  }

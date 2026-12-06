@@ -149,7 +149,7 @@ test('contextual mesh detail is explicit, bounded and never changes sockets or s
  assert.match(game,/frameMs:dt\*1000/);
 });
 test('all supported body/build/skin options preserve the compact gate and high tier ceilings',()=>{
- const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(read('art/protagonist.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
  const r=ctx.window.ProjectGame3D;
  for(const body of art.character.body)for(const build of art.character.build)for(const skin of Object.keys(art.customizationOptions.skins))for(const level of ['compact','gameplay','master']){
   const a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{body,build,skin,face:'C',hair:'Treccia',beard:'Corta',eyes:'Aperti'}};
@@ -196,7 +196,8 @@ test('neutral master is an unarmed, independently exportable review model with s
  const levels=['compact','gameplay','master'].map(level=>r.characterTriangles(a,0,false,level));for(let i=0;i<levels.length;i++){assert.ok(levels[i].every(Number.isFinite));assert.ok(levels[i].length/27<=art.detail[['compact','gameplay','master'][i]].bodyTriangles);}
  assert.ok(levels[2].length>levels[1].length&&levels[1].length>levels[0].length);assert.ok(r.characterTriangles(a,0,true,'master').length>levels[2].length);
  const gltf=JSON.parse(read('art/assets/neutral-master.gltf')),fn=require('../tools/export-assassin.cjs');assert.deepEqual(fn(read('art/style.js'),parts,read('art/mesh-pack.js'),'master','neutral'),gltf);assert.ok(!gltf.meshes.some(m=>m.name.startsWith('dagger_')));assert.ok(!gltf.materials.some(m=>m.name==='emissive'||m.name==='weaponGlow'));assert.ok(gltf.meshes.some(m=>m.name==='head'));assert.ok(gltf.meshes.some(m=>m.name==='hand_L'));
- assert.match(hub,/avatar:'neutral'/);assert.match(renderer,/v\.portrait&&a\.hideWeapon/);
+ // The playable default is the protagonist asset; the neutral review body stays owned and reachable.
+ assert.match(hub,/avatar:'protagonist'/);assert.match(hub,/owned:\[\.\.\.base,'neutral','protagonist'\]/);assert.match(renderer,/v\.portrait&&a\.hideWeapon/);
 });
 
 test('V01 review uses the original GLB mesh, finite geometry, compact fallback and a static unarmed pose',()=>{
@@ -212,4 +213,38 @@ test('V01 review uses the original GLB mesh, finite geometry, compact fallback a
  assert.ok(r.characterTriangles(a,0,false,'compact').length/27<1800);
  const combat={...a,presentation:'hero',hideWeapon:false};assert.deepEqual(r.characterTriangles(combat,0),r.characterTriangles({...combat,baseCharacterReview:false},0));
  assert.ok(game.indexOf('art/base-character-v01.js')<game.indexOf('art/render3d.js'));
+});
+
+test('protagonist asset is authored, bounded and shares the rig, sockets and materials',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(read('art/protagonist.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const asset=ctx.ProjectGameProtagonist,m=ctx.ProjectGameCharacterParts,r=ctx.window.ProjectGame3D;
+ assert.ok(asset,'protagonist asset must be loaded before the character modules');
+ assert.ok(asset.triangles('master')>asset.triangles('gameplay')&&asset.triangles('gameplay')>asset.triangles('compact'),'authored LODs must actually differ');
+ const look=art.completeAppearance({skin:'protagonist'});
+ assert.equal(m.protagonistPreset(look),true);
+ assert.equal(m.protagonistPreset(art.completeAppearance({skin:'protagonist',body:'B'})),false);
+ assert.equal(m.protagonistPreset(art.completeAppearance({skin:'ranger'})),false);
+ const names=new Set(asset.kits.master.map(p=>p.name));
+ for(const n of ['torso','pelvis','neck','coat_L','coat_R','collar','belt','buckle','sash','pauldron_L','pauldron_R','bracer_L','bracer_R','greave_L','greave_R','hand_L','hand_R','boot_L','boot_R','arm_upper_L','arm_upper_R','arm_lower_L','arm_lower_R','leg_upper_L','leg_upper_R','leg_lower_L','leg_lower_R'])assert.ok(names.has(n),'missing rig part '+n);
+ for(const level of ['compact','gameplay','master'])for(const p of asset.kits[level]){
+  assert.ok(p.verts.length>=3&&p.verts.every(v=>v.length===3&&v.every(Number.isFinite)),level+' '+p.name+' finite vertices');
+  assert.ok(p.faces.length%3===0&&p.faces.every(i=>Number.isInteger(i)&&i>=0&&i<p.verts.length),level+' '+p.name+' valid indices');
+  const family={skin:'skin',cloth:'cloth',dark:'cloth',accent:'cloth',leather:'leather',metal:'metal',trim:'metal'}[p.material];
+  assert.ok(family&&art.materialSystem.material(family),level+' '+p.name+' registered material');
+ }
+ const a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{skin:'protagonist'}},counts={};
+ for(const level of ['compact','gameplay','master']){const d=r.characterTriangles(a,0,false,level);counts[level]=d.length/27;assert.ok(d.every(Number.isFinite));assert.ok(counts[level]<=art.detail[level].bodyTriangles,level+' over budget');}
+ assert.ok(counts.compact<1800,'protagonist compact gate');
+ assert.ok(counts.master>counts.gameplay&&counts.gameplay>counts.compact,'composed LODs must actually differ');
+ assert.ok(counts.master>5000,'master portrait asset must keep its authored outfit detail');
+ assert.ok(counts.gameplay>2500,'gameplay LOD must keep the layered silhouette');
+ const geo=x=>JSON.stringify(x.filter((_,i)=>i%9<3));
+ const bodyCompact=r.characterTriangles(a,0,false,'compact'),w0=geo(r.characterTriangles(a,0,true,'compact').slice(bodyCompact.length));
+ for(const hair of art.character.hair)for(const eyes of art.customizationOptions.eyes)for(const beard of art.customizationOptions.beard){
+  const v={...a,appearance:{skin:'protagonist',hair,eyes,beard}},full=r.characterTriangles(v,0,true,'compact'),body=r.characterTriangles(v,0,false,'compact');
+  assert.equal(geo(full.slice(body.length)),w0,'weapon socket moved with cosmetics');
+  assert.ok(full.every(Number.isFinite));
+ }
+ assert.notEqual(JSON.stringify(r.characterTriangles(a,0,false,'master')),JSON.stringify(r.characterTriangles({...a,appearance:{skin:'ranger'}},0,false,'master')),'protagonist must not reuse the reviewer silhouette');
 });
