@@ -171,6 +171,14 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
    await screenshot(label);
   }
  }
+ if(fs.existsSync(path.join(root,'art/base-character-v02.js'))){
+  await cdp('Page.navigate',{url:url+'?base=2'});await ready();
+  await click('page:appearance');await click('editor:body');
+  await select('body','A');await select('build','Media');await screenshot('45-v02-male');
+  const male=await hash();await select('body','B');await sleep(180);assert.notEqual(await hash(),male,'V02 female geometry must render differently');await screenshot('46-v02-female');
+  await click('editor:head');await select('face','D');await screenshot('47-v02-face-round');const round=await hash();await select('face','E');await sleep(180);assert.notEqual(await hash(),round,'V02 face contours must differ');await screenshot('48-v02-face-long');
+  await cdp('Page.navigate',{url:url+'?base=2&render=2d'});await ready();await click('page:appearance');await click('editor:body');await screenshot('49-v02-fallback');
+ }
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
  console.log('CHARACTER_BROWSER_PASS');

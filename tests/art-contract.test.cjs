@@ -213,3 +213,26 @@ test('V01 review uses the original GLB mesh, finite geometry, compact fallback a
  const combat={...a,presentation:'hero',hideWeapon:false};assert.deepEqual(r.characterTriangles(combat,0),r.characterTriangles({...combat,baseCharacterReview:false},0));
  assert.ok(game.indexOf('art/base-character-v01.js')<game.indexOf('art/render3d.js'));
 });
+
+test('V02 anatomy and face morphs preserve the static V01 topology and respect the compact budget',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ for(const file of ['art/character-parts.js','art/base-character-v01.js','art/base-character-v02.js','art/render3d.js'])vm.runInNewContext(read(file),ctx);
+ const r=ctx.window.ProjectGame3D,v2=ctx.ProjectGameBaseCharacterV02,o=art.customizationOptions,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',presentation:'inspect',hideWeapon:true,baseCharacterReview:true,baseCharacterVersion:2};
+ const kit=(raw,level='master')=>v2.kit(art.completeAppearance(raw),level,o);
+ const signatures=[];
+ for(const body of art.character.body)for(const build of art.character.build){
+  const p=kit({body,build})[0];signatures.push(JSON.stringify(p.vertices));assert.deepEqual(Array.from(p.faces),Array.from(ctx.ProjectGameBaseCharacterV01.master[0].faces));
+ }
+ assert.equal(new Set(signatures).size,6);
+ for(const body of art.character.body){const faces=art.character.face.map(face=>JSON.stringify(kit({body,face}).find(p=>p.name==='head').vertices));assert.equal(new Set(faces).size,5);}
+ for(const key of ['hair','eyes','brows','beard']){const values=key==='hair'?art.character.hair:o[key];const variants=values.map(value=>JSON.stringify(kit({[key]:value}).map(p=>p.vertices)));assert.equal(new Set(variants).size,values.length,key);}
+ for(const body of art.character.body)for(const build of art.character.build)for(const face of art.character.face)for(const level of ['master','compact']){
+  const p=kit({body,build,face,hair:'Treccia',beard:'Corta'},level);const count=p.reduce((n,m)=>n+m.faces.length/3,0);
+  assert.ok(count<=(level==='compact'?1799:50000));for(const m of p){assert.ok(m.vertices.every(Number.isFinite));assert.ok(m.faces.every(i=>Number.isInteger(i)&&i>=0&&i<m.vertices.length/3));assert.ok(['skin','hair','eye','emissive'].includes(m.materialId));}
+ }
+ const body=r.characterTriangles({...a,appearance:{body:'B',face:'E'}},0,true,'master');assert.ok(body.every(Number.isFinite)&&body.length>9000);
+ assert.deepEqual(body,r.characterTriangles({...a,appearance:{body:'B',face:'E'}},2,false,'master'));
+ assert.notDeepEqual(body,r.characterTriangles({...a,appearance:{body:'A',face:'E'}},0,true,'master'));
+ assert.notDeepEqual(kit({tone:'#efd0ae'})[0].color,kit({tone:'#57382e'})[0].color);
+ assert.ok(game.indexOf('art/base-character-v02.js')<game.indexOf('art/render3d.js'));
+});
