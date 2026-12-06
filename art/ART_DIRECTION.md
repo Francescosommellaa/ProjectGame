@@ -1,0 +1,25 @@
+# ProjectGame — Art direction
+
+## Reference hierarchy
+Founder reference, 6 December 2026: stylized faceted fantasy assassin with black sculpted hair, luminous cyan eyes, dark red leather/textile clothing, metal accents and two curved daggers in a dynamic fighting pose. This is the primary reference for characters, weapons, skins and animation. The earlier sunlit low-poly forest is the environmental reference. These are visual targets, not source meshes or assets licensed for redistribution.
+
+## Character design
+- Stylized low-poly action fantasy, expressive faces, sculpted polygonal hair, athletic proportions and clear silhouettes. Avoid generic primitive knights and oversized cartoon heads.
+- Faceted planes, intentional silhouette, controlled material palette: matte cloth/leather, selective metallic surfaces, restrained emissive accents. Preserve legibility at tactical camera scale; small details should enrich close views, not add combat noise.
+- Shared customizable base body (face, hair, body shape and other approved creation options). Skin is cosmetic appearance, not an armor/stat system. No separate armor equipment or shield mechanic. One weapon selection and one ability; the paired daggers count as one weapon selection.
+- A skin can contain independent visual parts: clothing, hair where appropriate, accessories, material accents. Keep cosmetic identity separate from allied/enemy indicators and gameplay state.
+
+## Animation
+Shared compatible skeleton with root, pelvis, spine, head, upper/lower limbs, hands and feet; attach weapon geometry to hand sockets. Prioritize readable idle, locomotion/strafe independent of aim, sprint, weapon-specific windup/strike/recovery, impact and defeat. Use the existing simulation as timing authority; animation cannot delay inputs, translate the authoritative root or modify hitboxes. Paired daggers need two hand sockets. Cloth and hair secondary motion must not obscure attacks.
+
+## Environment and competitive constraints
+Retain the forest reference's layered foliage, warm directional light, cool shadows, faceted rocks and natural paths. Arena silhouettes and VFX must not obscure players, attack indicators or objective zones. Fixed competitive camera coverage across screen sizes; do not grant wider field of play with larger devices.
+
+## Revision plan
+1. Replace primitive character art kit with one production-target character prototype matching this direction, with base/skin/weapon layers and a neutral rig pose.
+2. Validate silhouette and scale in the existing tactical view before expanding skin roster.
+3. Rig and animate that base; validate attachment points, attack timing, and input response.
+4. Iterate environment lighting and characters together.
+5. Verify on real WebGL/mobile hardware before merging.
+
+Current branch contains preliminary static meshes and a WebGL adapter. They are technical prototypes, not final character art. Real GPU and mobile visual validation remains outstanding. This file records the direction; it does not claim that the new character or rig has been implemented.
