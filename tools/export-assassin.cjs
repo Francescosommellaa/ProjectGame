@@ -1,21 +1,21 @@
 /* Export the exact shared runtime model as a portable glTF 2.0 file. No dependencies. */
 'use strict';
-function exportAssassin(styleSource,partsSource,weaponsSource,level='compact'){
+function exportAssassin(styleSource,partsSource,weaponsSource,level='compact',kind='assassin'){
  const c={};c.window=c;
  for(const src of [styleSource,partsSource,weaponsSource])new Function("globalThis","window",src)(c,c);
  const art=c.ProjectGameArt,materials=art.materialSystem,modules=c.ProjectGameCharacterParts,o=art.customizationOptions;
- const look=art.completeAppearance({body:"A",build:"Media",face:"A",hair:"Raccolti",skin:"ranger",eyeGlow:"Lieve"});
- if(!modules.assassinPreset(look))throw Error("Assassin asset not selected");
+ const neutral=kind==='neutral',look=art.completeAppearance({body:'A',build:'Media',face:'A',hair:neutral?'Corti':'Raccolti',skin:neutral?'neutral':'ranger',eyeGlow:neutral?'Spento':'Lieve',eyeColor:neutral?'Ambra':'Ciano',...(neutral?{tint:'#77736c',brows:'Dritte'}:{})});
+ if(!(neutral?modules.neutralPreset(look):modules.assassinPreset(look)))throw Error("Assassin asset not selected");
  const spec=o.skins[look.skin],rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255),shade=(v,k)=>v.map(x=>Math.max(0,Math.min(1,x*k))),mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
  const skin=look.tone,cloth=rgb(spec.cloth),dark=shade(cloth,.72),leather=rgb(spec.leather),metal=rgb(spec.metal),trim=rgb(spec.trim),accent=mix(rgb(spec.accent),look.tint,.24);
  const palette={skin,cloth,dark,leather,metal,trim,accent,torso:accent,pelvis:dark},parts=[];
  function part(name,color,v,f,emissive=false,material=null){const m=name.startsWith('dagger_')?materials.material(material):materials.characterMaterial(name,material,emissive);parts.push({name,color,v,f,emissive,material:m.id});}
  function patch(name,color,v,emissive=false){const f=[];for(let i=1;i<v.length-1;i++)f.push(0,i,i+1);part(name,color,v,f,emissive);}
  function wedge(name,color,base,tip){const v=[...base,tip],f=[];for(let i=0;i<base.length;i++)f.push(i,(i+1)%base.length,base.length);for(let i=1;i<base.length-1;i++)f.push(0,i+1,i);part(name,color,v,f);}
- const g={part,patch,wedge};modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,o);modules.outfit(g,look,o,palette);if(level!=='compact')modules.detail(g,look,palette,level);
+ const g={part,patch,wedge};modules.body(g,look,palette,level);modules.limbs(g,look,palette,level);modules.head(g,look,o,level);modules.outfit(g,look,o,palette,level);if(level!=='compact')modules.detail(g,look,palette,level);
  const rotate=(p,rx,ry)=>{let [x,y,z]=p;[y,z]=[y*Math.cos(rx)-z*Math.sin(rx),y*Math.sin(rx)+z*Math.cos(rx)];return [x*Math.cos(ry)+z*Math.sin(ry),y,-x*Math.sin(ry)+z*Math.cos(ry)]};
- for(const [side,s] of [["L",-1],["R",1]])for(const p of c.PROJECTGAME_WEAPON_MESHES.dagger){const v=[];for(let i=0;i<p.vertices.length;i+=3){const q=rotate(p.vertices.slice(i,i+3),Math.PI*.40,s*.18);v.push([q[0]+s*.45,q[1]+.92,q[2]+.03]);}part("dagger_"+p.name+"_"+side,materials.weaponTint(p.materialId,p.color,look.weaponTint),v,p.faces,false,p.materialId);}
- const doc={asset:{version:"2.0",generator:"ProjectGame assassin asset exporter",extras:{preset:"A / Media / ranger / Raccolti / Lieve",units:"meters (model space)",rig:"Rigid node hierarchy, not weighted skinning",source:"art/character-parts.js and art/mesh-pack.js"}},scene:0,scenes:[{name:"Assassin — founder reference",nodes:[0]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[]};
+ if(!neutral)for(const [side,s] of [["L",-1],["R",1]])for(const p of c.PROJECTGAME_WEAPON_MESHES.dagger){const v=[];for(let i=0;i<p.vertices.length;i+=3){const q=rotate(p.vertices.slice(i,i+3),Math.PI*.40,s*.18);v.push([q[0]+s*.45,q[1]+.92,q[2]+.03]);}part("dagger_"+p.name+"_"+side,materials.weaponTint(p.materialId,p.color,look.weaponTint),v,p.faces,false,p.materialId);}
+ const doc={asset:{version:"2.0",generator:"ProjectGame assassin asset exporter",extras:{preset:neutral?'A / Media / neutral / Corti / Spento':'A / Media / ranger / Raccolti / Lieve',units:"meters (model space)",rig:"Rigid node hierarchy, not weighted skinning",source:"art/character-parts.js and art/mesh-pack.js"}},scene:0,scenes:[{name:neutral?'Neutral master — founder review':'Assassin — founder reference',nodes:[0]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[]};
  const bytes=[],matMap=new Map(),bones={};
  const bone=(name,pivot,parent)=>{const index=doc.nodes.length,prev=parent?bones[parent].pivot:[0,0,0];doc.nodes.push({name,translation:pivot.map((x,i)=>x-prev[i]),children:[]});bones[name]={index,pivot};if(parent)doc.nodes[bones[parent].index].children.push(index);};
  bone("Root",[0,0,0]);bone("Pelvis",[0,.86,0],"Root");bone("Spine",[0,.88,0],"Pelvis");bone("Head",[0,1.52,0],"Spine");
@@ -30,5 +30,5 @@ function exportAssassin(styleSource,partsSource,weaponsSource,level='compact'){
  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let encoded="";for(let i=0;i<bytes.length;i+=3){const v=(bytes[i]<<16)|((bytes[i+1]||0)<<8)|(bytes[i+2]||0);encoded+=alphabet[(v>>18)&63]+alphabet[(v>>12)&63]+(i+1<bytes.length?alphabet[(v>>6)&63]:"=")+(i+2<bytes.length?alphabet[v&63]:"=");}
  doc.buffers.push({byteLength:bytes.length,uri:"data:application/octet-stream;base64,"+encoded});doc.extras={triangles,parts:doc.meshes.length};return doc;
 }
-if(require.main===module){const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');const doc=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'));fs.writeFileSync(path.join(root,'art/assets/assassin-hero.gltf'),JSON.stringify(doc));const master=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'),'master');fs.writeFileSync(path.join(root,'art/assets/assassin-hero-master.gltf'),JSON.stringify(master));console.log({compact:doc.extras,master:master.extras});}
+if(require.main===module){const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');const doc=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'));fs.writeFileSync(path.join(root,'art/assets/assassin-hero.gltf'),JSON.stringify(doc));const master=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'),'master');fs.writeFileSync(path.join(root,'art/assets/assassin-hero-master.gltf'),JSON.stringify(master));const neutral=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'),'master','neutral');fs.writeFileSync(path.join(root,'art/assets/neutral-master.gltf'),JSON.stringify(neutral));console.log({compact:doc.extras,master:master.extras,neutral:neutral.extras});}
 module.exports=exportAssassin;

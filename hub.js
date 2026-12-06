@@ -6,6 +6,7 @@ const weapons=window.ProjectGameArt.weapons;
 const abilities=window.ProjectGameArt.abilities;
 const worlds=[{name:'Foresta delle Origini',level:1,color:'#698566'},{name:'Valle di Pietra',level:8,color:'#918777'},{name:'Terre del Vespro',level:15,color:'#706889'}];
 const skins=[
+{id:'neutral',name:'Base',type:'avatar',color:'#77736c',source:'starter'},
 {id:'ranger',name:'Esploratore',type:'avatar',color:'#558c78',source:'starter'},
 {id:'vanguard',name:'Avanguardia',type:'avatar',color:'#b47c50',source:'starter'},
 {id:'shade',name:'Ombra',type:'avatar',color:'#7774ad',source:'starter'},
@@ -20,7 +21,7 @@ const skins=[
 {id:w+'-frost',name:'Gelo',type:w,color:'#81d5f7',source:'shop',rarity:'Epica',price:90}
 ])];
 const starter=skins.filter(x=>x.source==='starter'), base=Object.keys(weapons).map(w=>w+'-base'), pass=[{lv:1,gems:30},{lv:3,banner:'Viandante'},{lv:5,gems:40},{lv:8,gems:50},{lv:12,skin:'eclipse'},{lv:18,gems:75},{lv:25,banner:'Veterano'},{lv:30,gems:100}];
-const fresh=()=>({created:false,name:'',body:'A',hair:'Corti',face:'A',build:'Media',tone:'#c18c66',xp:0,materials:0,gems:0,owned:[...base],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'ranger',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
+const fresh=()=>({created:false,name:'',body:'A',hair:'Corti',face:'A',build:'Media',tone:'#c18c66',eyeColor:'Ambra',brows:'Dritte',xp:0,materials:0,gems:0,owned:[...base,'neutral'],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'neutral',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
 let s=fresh();try{const raw=JSON.parse(localStorage.getItem(key)||'null');if(raw&&typeof raw==='object')s={...s,...raw};}catch{}
  const art=window.ProjectGameArt;function normalizeCreation(){Object.assign(s,art.creationState(s));}normalizeCreation();
  function currentAppearance(){return art.completeAppearance({...s,skin:s.avatar,tint:find(s.avatar)?.color,weaponTint:find(s.weaponSkins[s.weapon])?.color});}
@@ -56,11 +57,11 @@ const side=()=>'<div class="side menu"><div class="kicker">Equipaggiamento</div>
  if(!head){ctx.fillStyle='#92be9e25';ctx.beginPath();ctx.ellipse(w/2,h*.75,w*.29,h*.07,0,0,Math.PI*2);ctx.fill();}
  const scale=head?Math.min(w/23,h/24):Math.min(w/70,h/95),centerY=head?h*.45+1.73*37.8*Math.sqrt(1-.32*.32)*scale:h*(editor?.84:.78);
  const view={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:d,portrait:true,time:editor?0:now/1000};
- const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,presentation:editor?'inspect':'hero',appearance:currentAppearance()};
+ const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,hideWeapon:editor||look.skin==='neutral',presentation:editor||look.skin==='neutral'?'inspect':'hero',appearance:currentAppearance()};
  if(force2d||!renderer.actors(ctx,view,[actor]))renderer.fallbackActors(ctx,view,[actor]);};previewFrame=requestAnimationFrame(draw);}
 
 let cardFrame=0;
-function drawCards(){cancelAnimationFrame(cardFrame);const cards=Array.from(root.querySelectorAll('canvas[data-model]'));if(!cards.length)return;let tries=0;const paint=()=>{if(active||!cards[0].isConnected)return;const renderer=window.ProjectGame3D;if(!renderer||renderer.state==='loading'){if(++tries<120)cardFrame=requestAnimationFrame(paint);return;}const force2d=new URLSearchParams(location.search).get('render')==='2d';for(const c of cards){const w=c.clientWidth,h=c.clientHeight;if(!w||!h)continue;const d=Math.min(devicePixelRatio||1,1.5);c.width=Math.round(w*d);c.height=Math.round(h*d);const ctx=c.getContext('2d');const v={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale:Math.min(w,h)*.012,centerY:h*.90,dpr:d,portrait:true,time:0};const skin=find(c.dataset.skin),model=c.dataset.model;let ok=false;if(model==='avatar'){const actors=[{x:0,y:0,radius:14,angle:Math.PI/2,weapon:s.weapon,ally:true,appearance:{...currentAppearance(),skin:skin?.id||s.avatar,tint:rgb(skin?.color||'#558c78')}}];ok=(!force2d&&renderer.actors(ctx,v,actors))||renderer.fallbackActors(ctx,v,actors);}else if(weapons[model]){ok=renderer.item(ctx,v,model,skin?rgb(skin.color):null,force2d);}if(ok)c.parentElement.classList.add('has-model');}};cardFrame=requestAnimationFrame(paint);}
+function drawCards(){cancelAnimationFrame(cardFrame);const cards=Array.from(root.querySelectorAll('canvas[data-model]'));if(!cards.length)return;let tries=0;const paint=()=>{if(active||!cards[0].isConnected)return;const renderer=window.ProjectGame3D;if(!renderer||renderer.state==='loading'){if(++tries<120)cardFrame=requestAnimationFrame(paint);return;}const force2d=new URLSearchParams(location.search).get('render')==='2d';for(const c of cards){const w=c.clientWidth,h=c.clientHeight;if(!w||!h)continue;const d=Math.min(devicePixelRatio||1,1.5);c.width=Math.round(w*d);c.height=Math.round(h*d);const ctx=c.getContext('2d');const v={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale:Math.min(w,h)*.012,centerY:h*.90,dpr:d,portrait:true,time:0};const skin=find(c.dataset.skin),model=c.dataset.model;let ok=false;if(model==='avatar'){const actors=[{x:0,y:0,radius:14,angle:Math.PI/2,weapon:s.weapon,ally:true,hideWeapon:true,presentation:'inspect',appearance:{...currentAppearance(),skin:skin?.id||s.avatar,tint:rgb(skin?.color||'#558c78')}}];ok=(!force2d&&renderer.actors(ctx,v,actors))||renderer.fallbackActors(ctx,v,actors);}else if(weapons[model]){ok=renderer.item(ctx,v,model,skin?rgb(skin.color):null,force2d);}if(ok)c.parentElement.classList.add('has-model');}};cardFrame=requestAnimationFrame(paint);}
  function createView(){
  const editing=page==='appearance',c=art.character,o=art.customizationOptions;
  const select=(key,label,values,labels={})=>'<label>'+label+'<select data-field="'+key+'">'+values.map(x=>'<option value="'+safe(x)+'" '+(s[key]===x?'selected':'')+'>'+safe(labels[x]||x)+'</option>').join('')+'</select></label>';

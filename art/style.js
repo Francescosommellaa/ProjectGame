@@ -29,6 +29,7 @@ const customizationOptions=freeze({
  eyeColor:{Ciano:'8fe5ef',Ambra:'d9aa62',Verde:'83ba9e',Viola:'b6a1e2',Grigio:'aeb7c4'},
  eyeGlow:['Spento','Lieve'],brows:['Decise','Dritte','Arcuate'],beard:['Nessuna','Corta','Pizzetto'],
  skins:{
+  neutral:{cloth:'66655f',leather:'413d39',metal:'858681',trim:'a29a85',accent:'66655f',cut:'vest',accessory:'clasp'},
   ranger:{cloth:'352531',leather:'493038',metal:'788c97',trim:'b38d62',accent:'8d303e',cut:'wrap',accessory:'pin'},
   vanguard:{cloth:'38333a',leather:'5b4032',metal:'8a969e',trim:'c2a073',accent:'a36a40',cut:'vest',accessory:'clasp'},
   shade:{cloth:'252536',leather:'393047',metal:'768598',trim:'9d8bb7',accent:'635078',cut:'wrap',accessory:'stud'},

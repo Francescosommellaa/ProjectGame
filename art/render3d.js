@@ -82,7 +82,7 @@ function characterKit(look,level='compact'){
  const spec=window.ProjectGameArt.customizationOptions.skins[look.skin],skin=look.tone,cloth=rgb(spec.cloth),leather=rgb(spec.leather),dark=shade(cloth,.72),steel=rgb(spec.metal),trim=rgb(spec.trim);
  const red=mix(rgb(spec.accent),look.tint,.24),modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
  const palette={skin,cloth,dark,leather,metal:steel,trim,accent:red,torso:red,pelvis:dark},g={part,patch,wedge};
- modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,options);modules.outfit(g,look,options,palette);modules.detail(g,look,palette,level);
+ modules.body(g,look,palette,level);modules.limbs(g,look,palette,level);modules.head(g,look,options,level);modules.outfit(g,look,options,palette,level);modules.detail(g,look,palette,level);
  if(modelCache.size>=24)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
 }
 // Emergency assets for browsers without the compressed mesh decoder.
@@ -122,6 +122,7 @@ function makePose(a,time){
    if(bow){arm=[side==='L'?-1.35:-.78-.38*wind,side==='L'?.10:-.72*wind,sign*(.16+.30*wind)];elbow=[side==='L'?-.06:-.95-.28*wind,0,0];}
    else if(sword){arm=[-.40-.95*wind+.70*swing,sign*(.18+.45*wind-.46*swing),sign*(.12+.27*wind)];elbow=[-.52-.27*wind+.25*swing,0,0];}
    else if(active){arm=[-.34-.98*wind+.90*swing-gait*.23,sign*(.15+.48*wind-.62*swing),sign*(.13+.27*wind+.22*swing)];elbow=[-.45-.30*wind+.20*swing,0,0];}
+   if(inspect&&a.hideWeapon){arm=[-.035,sign*.025,sign*.045];elbow=[-.09,0,0];}
    if(hero&&!bow&&!sword){arm=side==='L'?[-1.42,.64,-.42]:[-.92,-.26,-.53];elbow=side==='L'?[-.56,0,0]:[-.84,0,-.24];}arm[0]+=hit*.22;
   }
   limb[side]={leg,knee,arm,elbow};
@@ -175,8 +176,8 @@ function characterTriangles(a,time=0,includeWeapon=true,level='compact'){
  for(const side of profile.hands)asset(out,weaponParts,a.x,0,a.y,s,heading,(name,original,material)=>materials.weaponTint(material,original,look.weaponTint),[0,0,0],0,p=>pose.socket(p,side,profile.pose==='ranged'?'bow':'blade'));}
  return out;
 }
-function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[],adaptive=v.portrait?'gameplay':adaptiveDetail.update(v.frameMs),stats={master:0,gameplay:0,compact:0,bodyTriangles:0,totalTriangles:0};for(const a of list){if(a.dead)continue;const level=selectDetail(v,a,'webgl',adaptive),body=characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),level);stats[level]++;stats.bodyTriangles+=body.reduce((n,p)=>n+compilePart(p).faces.length/3,0);const data=characterTriangles(a,v.time||0,true,level);for(const n of data)out.push(n);}stats.totalTriangles=out.length/27;lastDetail=stats;const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
-function fallbackActors(ctx,v,list){const live=list.filter(a=>!a.dead),groups=live.map(a=>characterTriangles(a,v.time||0,true,'compact'));lastDetail={master:0,gameplay:0,compact:live.length,bodyTriangles:live.reduce((n,a)=>n+characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),'compact').reduce((s,p)=>s+compilePart(p).faces.length/3,0),0),totalTriangles:groups.reduce((n,d)=>n+d.length/27,0)};return projectTriangles(ctx,v,groups);}
+function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[],adaptive=v.portrait?'gameplay':adaptiveDetail.update(v.frameMs),stats={master:0,gameplay:0,compact:0,bodyTriangles:0,totalTriangles:0};for(const a of list){if(a.dead)continue;const level=selectDetail(v,a,'webgl',adaptive),body=characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),level);stats[level]++;stats.bodyTriangles+=body.reduce((n,p)=>n+compilePart(p).faces.length/3,0);const data=characterTriangles(a,v.time||0,!(v.portrait&&a.hideWeapon),level);for(const n of data)out.push(n);}stats.totalTriangles=out.length/27;lastDetail=stats;const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
+function fallbackActors(ctx,v,list){const live=list.filter(a=>!a.dead),groups=live.map(a=>characterTriangles(a,v.time||0,!(v.portrait&&a.hideWeapon),'compact'));lastDetail={master:0,gameplay:0,compact:live.length,bodyTriangles:live.reduce((n,a)=>n+characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),'compact').reduce((s,p)=>s+compilePart(p).faces.length/3,0),0),totalTriangles:groups.reduce((n,d)=>n+d.length/27,0)};return projectTriangles(ctx,v,groups);}
 // Match the WebGL material response in the Canvas path; no presentation fork.
 function projectTriangles(ctx,v,groups){
  if(v.stage.w<=0||v.stage.h<=0||v.scale<=0)return false;
