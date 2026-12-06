@@ -198,3 +198,18 @@ test('neutral master is an unarmed, independently exportable review model with s
  const gltf=JSON.parse(read('art/assets/neutral-master.gltf')),fn=require('../tools/export-assassin.cjs');assert.deepEqual(fn(read('art/style.js'),parts,read('art/mesh-pack.js'),'master','neutral'),gltf);assert.ok(!gltf.meshes.some(m=>m.name.startsWith('dagger_')));assert.ok(!gltf.materials.some(m=>m.name==='emissive'||m.name==='weaponGlow'));assert.ok(gltf.meshes.some(m=>m.name==='head'));assert.ok(gltf.meshes.some(m=>m.name==='hand_L'));
  assert.match(hub,/avatar:'neutral'/);assert.match(renderer,/v\.portrait&&a\.hideWeapon/);
 });
+
+test('V01 review uses the original GLB mesh, finite geometry, compact fallback and a static unarmed pose',()=>{
+ const asset=read('art/base-character-v01.js'),glb=fs.readFileSync(path.join(__dirname,'../art/assets/base-character-v01.glb'));
+ assert.equal(require('node:crypto').createHash('sha256').update(glb).digest('hex'),'32036e7b84fa0f11eb89cf692affa8c024a08c1dc726394c12f7d0a24980bf79');
+ assert.equal(require('node:crypto').createHash('sha256').update(asset).digest('hex'),'1abe186b26e01b118bb13be96380c8219e946908b4de5f80f81ce5a7256b2d86');
+ const c={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(parts,c);vm.runInNewContext(asset,c);vm.runInNewContext(renderer,c);
+ const models=c.ProjectGameBaseCharacterV01,r=c.window.ProjectGame3D;
+ for(const [tier,expected] of [['master',3360],['gameplay',3360],['compact',1458]]){let count=0;for(const p of models[tier]){assert.ok(['skin','hair','eye'].includes(p.materialId));assert.ok(p.vertices.every(Number.isFinite));assert.ok(p.color.every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert.equal(p.vertices.length%3,0);assert.equal(p.faces.length%3,0);assert.ok(p.faces.every(v=>Number.isInteger(v)&&v>=0&&v<p.vertices.length/3));count+=p.faces.length/3;}assert.equal(count,expected);}
+ const a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{skin:'neutral'},presentation:'inspect',hideWeapon:true,baseCharacterReview:true};
+ const d=r.characterTriangles(a,0,true,'master');assert.ok(d.length/27>3000&&d.length/27<=3360&&d.every(Number.isFinite));assert.deepEqual(d,r.characterTriangles({...a,attacking:true,attackProgress:1},2,false,'master'));
+ assert.ok(r.characterTriangles(a,0,false,'compact').length/27<1800);
+ const combat={...a,presentation:'hero',hideWeapon:false};assert.deepEqual(r.characterTriangles(combat,0),r.characterTriangles({...combat,baseCharacterReview:false},0));
+ assert.ok(game.indexOf('art/base-character-v01.js')<game.indexOf('art/render3d.js'));
+});

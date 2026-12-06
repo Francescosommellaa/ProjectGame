@@ -1,0 +1,3 @@
+# Base character V01 — founder review
+
+Original GLB and exact master mesh (3,360 triangles), compact derivative (1,458 triangles). View from the hub with `?base=1`, or automatically for the neutral avatar in non-editor previews. `?base=1&render=2d` exercises the compact Canvas renderer. The review mesh is static, unarmed and independent of existing appearance controls. Normal customization and combat retain their previous rig and assets; weighted rig, clothing fit, animation and artistic acceptance remain pending. No changes to gameplay, timing, hitboxes, sockets or camera coverage. No new dependencies.

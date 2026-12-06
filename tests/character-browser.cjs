@@ -160,6 +160,17 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
   await change('backend','webgl');await change('lighting','standard');await screenshot('36-material-tactical-neutral');
 
  }
+ // Capture the actual V01 hub route, not a separately rendered concept image.
+ if(fs.existsSync(path.join(root,'art/base-character-v01.js'))){
+  for(const [query,label,backend] of [['?base=1','43-base-v01-hub-webgl','webgl'],['?base=1&render=2d','44-base-v01-hub-canvas','canvas']]){
+   await cdp('Page.navigate',{url:url+query});await ready();
+   await waitFor(()=>evaluate('document.querySelector(".stage-tag")?.textContent.includes("BASE V01")&&ProjectGame3D.detailStats().bodyTriangles>1000'),'V01 hub review rendered');
+   const stats=await evaluate('ProjectGame3D.detailStats()');
+   if(backend==='webgl'){assert.equal(await evaluate('ProjectGame3D.state'),'ready');assert.ok(stats.bodyTriangles>3000&&stats.bodyTriangles<=3360);}
+   else assert.ok(stats.bodyTriangles<1800);
+   await screenshot(label);
+  }
+ }
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
  console.log('CHARACTER_BROWSER_PASS');
