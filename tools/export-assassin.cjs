@@ -4,7 +4,7 @@ function exportAssassin(styleSource,partsSource,weaponsSource,level='compact',ki
  const c={};c.window=c;
  for(const src of [styleSource,partsSource,weaponsSource])new Function("globalThis","window",src)(c,c);
  const art=c.ProjectGameArt,materials=art.materialSystem,modules=c.ProjectGameCharacterParts,o=art.customizationOptions;
- const neutral=kind==='neutral',look=art.completeAppearance({body:'A',build:'Media',face:'A',hair:neutral?'Corti':'Raccolti',skin:neutral?'neutral':'ranger',eyeGlow:neutral?'Spento':'Lieve',eyeColor:neutral?'Ambra':'Ciano',...(neutral?{tint:'#77736c'}:{})});
+ const neutral=kind==='neutral',look=art.completeAppearance({body:'A',build:'Media',face:'A',hair:neutral?'Corti':'Raccolti',skin:neutral?'neutral':'ranger',eyeGlow:neutral?'Spento':'Lieve',eyeColor:neutral?'Ambra':'Ciano',...(neutral?{tint:'#77736c',brows:'Dritte'}:{})});
  if(!(neutral?modules.neutralPreset(look):modules.assassinPreset(look)))throw Error("Assassin asset not selected");
  const spec=o.skins[look.skin],rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255),shade=(v,k)=>v.map(x=>Math.max(0,Math.min(1,x*k))),mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
  const skin=look.tone,cloth=rgb(spec.cloth),dark=shade(cloth,.72),leather=rgb(spec.leather),metal=rgb(spec.metal),trim=rgb(spec.trim),accent=mix(rgb(spec.accent),look.tint,.24);
