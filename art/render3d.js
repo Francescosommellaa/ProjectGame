@@ -60,6 +60,8 @@ function characterKit(look){
  const parts=[];
  function part(name,color,vertices,faces,emissive=false){parts.push({name,color,vertices:vertices.flat(),faces,emissive});}
  function loft(name,color,sections,n=8){
+  // Six-sided secondary trim preserves the silhouette and reduces mobile triangle cost.
+  if(n===8&&/^(boot|bracer|greave|hand|belt|collar|neck|pauldron)/.test(name))n=6;
   const vertices=[],faces=[];
   for(const [y,x,z,w,d] of sections)for(let k=0;k<n;k++){const a=2*Math.PI*k/n;vertices.push([x+w*Math.cos(a),y,z+d*Math.sin(a)]);}
   for(let j=0;j<sections.length-1;j++)for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n,c=a+n,d=b+n;faces.push(a,c,b,b,c,d);}
