@@ -62,6 +62,9 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await click('create');await screenshot('23-hub-hero-forced-canvas');await click('page:weapons');await screenshot('07-armory-forced-canvas');
  await click('page:home');await click('page:worlds');await click('world:0:farm');await screenshot('08-farm-forced-canvas');
  await cdp('Page.navigate',{url:url+'?lab=1'});await waitFor(()=>evaluate('window.ProjectGame3D?.state==="ready"&&typeof window.combatLab?.state==="function"'),'lab ready');await evaluate('document.querySelector("[data-mode=duel]").click()');assert.equal(await evaluate('combatLab.state().mode'),'duel');assert.ok(await evaluate('combatLab.state().enemies>0'));await screenshot('09-duel-webgl');
+ await evaluate('document.querySelector("[data-mode=farm]").click()');assert.equal(await evaluate('combatLab.state().mode'),'farm');assert.ok(await evaluate('combatLab.state().enemies>=4'));await screenshot('34-creatures-webgl');
+ await evaluate('document.querySelector("[data-mode=boss]").click()');assert.equal(await evaluate('combatLab.state().mode'),'boss');assert.equal(await evaluate('combatLab.state().enemies'),1);await screenshot('35-stone-boss-webgl');
+ await evaluate('document.querySelector("[data-mode=duel]").click()');
  // Use the real renderer and packed weapon meshes to render representative
  // frozen phases in a grid, rather than altering the game simulation.
  await evaluate('(()=>{const c=document.createElement("canvas");c.id="phaseEvidence";c.width=852;c.height=393;c.style="position:fixed;inset:0;width:100%;height:100%;z-index:99999;background:#20252e";document.body.appendChild(c);const ctx=c.getContext("2d");const poses=[{}, {vx:100,step:.6,moveAngle:0},{dashing:true},{attacking:true,attackProgress:.6},{attacking:true,attackProgress:1},{recovering:true,recoveryProgress:.5},{flash:.15}];const labels=["Idle","Move","Sprint","Windup","Strike","Recovery","Hit"];const ws=["dagger","sword","bow"];for(let row=0;row<3;row++)for(let i=0;i<7;i++){const x=i*121,y=row*131;const v={stage:{x,y,w:121,h:125},cam:{x:0,y:0},scale:1.55,centerY:y+108,dpr:1,portrait:true,time:0};const actor={x:0,y:0,radius:14,angle:Math.PI/2+.24,ally:row!==1,weapon:ws[row],appearance:{hair:row===0?"Treccia":row===1?"Raccolti":"Lunghi",skin:row===0?"ranger":row===1?"shade":"vanguard",body:row===1?"B":"A",beard:row===2?"Corta":"Nessuna"},...poses[i]};if(!ProjectGame3D.actors(ctx,v,[actor]))throw Error("Phase rendering failed");ctx.fillStyle="#d7dfdc";ctx.font="10px system-ui";ctx.fillText(ws[row]+" · "+labels[i],x+4,y+12);}return true;})()');
@@ -132,6 +135,13 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  if(metrics.frames.length){assert.equal(metrics.frames[0].gameplay,2);assert.equal(metrics.frames[1].compact,2);assert.equal(metrics.frames[2].master,1);assert.equal(metrics.frames[3].compact,1);}
  fs.writeFileSync(path.join(out,'detail-performance.json'),JSON.stringify(metrics,null,2));console.log('DETAIL_PERFORMANCE '+JSON.stringify(metrics));
  
+  const materialPerf=await evaluate('('+function(){
+   const c=document.createElement('canvas');c.width=852;c.height=393;const ctx=c.getContext('2d'),r=ProjectGame3D;
+   const a={x:0,y:0,radius:14,angle:Math.PI/4,ally:true,weapon:'dagger',appearance:{body:'A',build:'Media',skin:'ranger'}};
+   const v={stage:{x:0,y:0,w:852,h:393},cam:{x:0,y:0},scale:.85,centerY:196,dpr:1,time:0,frameMs:12};
+   const result={};for(const backend of ['webgl','canvas']){const times=[],actors=Array.from({length:8},(_,i)=>({...a,x:(i-3.5)*35}));for(let i=0;i<18;i++){const start=performance.now();const ok=backend==='webgl'?r.actors(ctx,v,actors):r.fallbackActors(ctx,v,actors);if(!ok)throw Error('material frame failed');ctx.getImageData(426,196,1,1);if(i>=3)times.push(performance.now()-start);}times.sort((a,b)=>a-b);result[backend]={actors:8,p50Ms:times[7],p95Ms:times[14],detail:r.detailStats()};}return result;
+  }.toString()+')()');
+  fs.writeFileSync(path.join(out,'material-performance.json'),JSON.stringify(materialPerf,null,2));console.log('MATERIAL_PERFORMANCE '+JSON.stringify(materialPerf));
  const hasMaterialLab=await evaluate('typeof ProjectGame3D.materialScene==="function"');
  if(hasMaterialLab){
   await cdp('Page.navigate',{url:url.replace('/index.html','/art/material-lab.html')});
@@ -145,13 +155,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
   await evaluate('document.getElementById("same").click()');await screenshot('32-material-native-colors');
   await change('backend','canvas');await screenshot('33-material-canvas');
   await change('backend','webgl');await change('lighting','standard');
-  const materialPerf=await evaluate('('+function(){
-   const c=document.createElement('canvas');c.width=852;c.height=393;const ctx=c.getContext('2d'),r=ProjectGame3D,art=ProjectGameArt.materialSystem;
-   const a={x:0,y:0,radius:14,angle:Math.PI/4,ally:true,weapon:'dagger',appearance:{body:'A',build:'Media',skin:'ranger'}};
-   const v={stage:{x:0,y:0,w:852,h:393},cam:{x:0,y:0},scale:1.6,centerY:196,dpr:1,time:0,frameMs:12};
-   const result={};for(const backend of ['webgl','canvas']){const times=[],actors=Array.from({length:8},(_,i)=>({...a,x:(i-3.5)*35}));for(let i=0;i<18;i++){const start=performance.now();const ok=backend==='webgl'?r.actors(ctx,v,actors):r.fallbackActors(ctx,v,actors);if(!ok)throw Error('material frame failed');ctx.getImageData(426,196,1,1);if(i>=3)times.push(performance.now()-start);}times.sort((a,b)=>a-b);result[backend]={actors:8,p50Ms:times[7],p95Ms:times[14],detail:r.detailStats()};}return result;
-  }.toString()+')()');
-  fs.writeFileSync(path.join(out,'material-performance.json'),JSON.stringify(materialPerf,null,2));console.log('MATERIAL_PERFORMANCE '+JSON.stringify(materialPerf));
+
  }
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
