@@ -56,7 +56,7 @@ const side=()=>'<div class="side menu"><div class="kicker">Equipaggiamento</div>
  if(!head){ctx.fillStyle='#92be9e25';ctx.beginPath();ctx.ellipse(w/2,h*.75,w*.29,h*.07,0,0,Math.PI*2);ctx.fill();}
  const scale=head?Math.min(w/23,h/24):Math.min(w/70,h/95),centerY=head?h*.45+1.73*37.8*Math.sqrt(1-.32*.32)*scale:h*(editor?.84:.78);
  const view={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:d,portrait:true,time:editor?0:now/1000};
- const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,appearance:currentAppearance()};
+ const actor={x:0,y:0,radius:14,angle:editor?previewAngle:Math.PI/2+Math.sin(view.time*.6)*.25,weapon:s.weapon,ally:true,presentation:editor?'inspect':'hero',appearance:currentAppearance()};
  if(force2d||!renderer.actors(ctx,view,[actor]))renderer.fallbackActors(ctx,view,[actor]);};previewFrame=requestAnimationFrame(draw);}
 
 let cardFrame=0;
