@@ -7,7 +7,7 @@ const zlib=require('node:zlib');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const sandbox={};vm.runInNewContext(read('art/style.js'),sandbox);
 const art=sandbox.ProjectGameArt;
-const game=read('index.html'),hub=read('hub.js'),renderer=read('art/render3d.js');
+const game=read('index.html'),hub=read('hub.js'),renderer=read('art/render3d.js'),parts=read('art/character-parts.js');
 function registry(name){const line=game.match(new RegExp('^const '+name+'=(.*);$','m'));assert.ok(line,'Missing game registry '+name);return vm.runInNewContext('('+line[1]+')',{weighted:(_weight,w)=>w});}
 const weapons=registry('weapons'),heroes=registry('heroes');
 const meshMatch=read('art/mesh-pack.js').match(/PROJECTGAME_MESH_PACK=(.+);/);
@@ -32,7 +32,7 @@ test('creator options are bounded, migrated and presentation-only',()=>{
 });
 test('shared character geometry, pose and fallback stay finite and cosmetic',()=>{
  const context={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
- vm.runInNewContext(renderer,context);
+ vm.runInNewContext(parts,context);vm.runInNewContext(renderer,context);
  const render=context.window.ProjectGame3D,base={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'},c=art.character;
  for(const body of c.body)for(const face of c.face)for(const build of c.build)for(const hair of c.hair){
   const a={...base,appearance:{body,face,build,hair,tone:c.tones[2]}},before=JSON.stringify(a),data=render.characterTriangles(a,0,false);
@@ -59,10 +59,43 @@ test('shared character geometry, pose and fallback stay finite and cosmetic',()=
 
 test('portrait view retains shared Canvas geometry and fitted weapon previews',()=>{
  const context={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
- vm.runInNewContext(renderer,context);
+ vm.runInNewContext(parts,context);vm.runInNewContext(renderer,context);
  const render=context.window.ProjectGame3D,ctx=new Proxy({}, {get:()=>()=>{},set:()=>true});
  const v={stage:{x:0,y:0,w:200,h:180},scale:1,centerY:150,cam:{x:0,y:0},dpr:1,portrait:true};
  for(const id of Object.keys(art.weapons))assert.equal(render.item(ctx,v,id,null,true),true);
  assert.equal(render.fallbackActors(ctx,v,[{x:0,y:0,radius:14,angle:Math.PI/2,weapon:'dagger',ally:true}]),true);
  assert.match(renderer,/uniform vec2 uPitch/);assert.match(hub,/drawCards\(\)/);assert.match(hub,/renderer\.item\(ctx,v,model/);
+});
+
+test('module catalog covers all variants and legacy saves remain valid',()=>{
+ const ctx={};vm.runInNewContext(parts,ctx);const coverage=ctx.ProjectGameCharacterParts.coverage(),o=art.customizationOptions;
+ for(const [a,b] of [[coverage.faces,art.character.face],[coverage.hair,art.character.hair],[coverage.eyes,o.eyes],[coverage.brows,o.brows],[coverage.beard,o.beard]])assert.deepEqual(Array.from(a).sort(),Array.from(b).sort());
+ for(const skin of Object.values(o.skins)){assert.ok(coverage.cuts.includes(skin.cut));assert.ok(coverage.accessories.includes(skin.accessory));}
+ assert.ok(art.character.hair.length>=5);assert.equal(art.creationState({build:'Media'}).build,'Media');
+ const reset=art.creationState();assert.equal(reset.beard,'Nessuna');assert.equal(reset.eyeGlow,'Lieve');
+ for(let i=0;i<50;i++){const state=art.randomCreation(()=>i/50);assert.equal(JSON.stringify(art.creationState(JSON.parse(JSON.stringify(state)))),JSON.stringify(state));assert.ok(!('skin' in state));}
+ assert.equal(art.completeAppearance({skin:'invalid',hairColor:'invalid'}).skin,'ranger');
+ assert.ok(game.indexOf('art/character-parts.js')<game.indexOf('art/render3d.js'));
+});
+test('new modules change geometry, not only color; pose and sockets stay independent of cosmetics',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'};
+ const geometry=arr=>JSON.stringify(arr.filter((_,i)=>i%9<3));
+ const o=art.customizationOptions;
+ for(const [key,values] of [['hair',art.character.hair],['face',art.character.face],['body',art.character.body],['build',art.character.build],['eyes',o.eyes],['brows',o.brows],['beard',o.beard]]){
+  const variants=values.map(value=>geometry(r.characterTriangles({...a,appearance:{[key]:value}},0,false)));
+  assert.equal(new Set(variants).size,values.length,key);
+ }
+ assert.notEqual(geometry(r.characterTriangles({...a,appearance:{skin:'ranger'}},0,false)),geometry(r.characterTriangles({...a,appearance:{skin:'vanguard'}},0,false)));
+ for(const weapon of Object.keys(art.weapons))for(const state of [{},{vx:100,step:.6,moveAngle:0},{dashing:true},{attacking:true,attackProgress:.6},{attacking:true,attackProgress:1},{recovering:true,recoveryProgress:.5},{flash:.15}]){
+  const base={...a,weapon,...state},w0=r.characterTriangles(base,0).slice(r.characterTriangles(base,0,false).length);
+  for(const hair of art.character.hair)for(const skin of Object.keys(o.skins)){
+   const v={...base,appearance:{body:'B',build:'Muscolosa',face:'C',hair,skin,beard:'Corta',eyes:'Aperti'}};
+   const body=r.characterTriangles(v,0,false),full=r.characterTriangles(v,0);
+   assert.ok(full.every(Number.isFinite));assert.equal(geometry(full.slice(body.length)),geometry(w0),'socket must be unchanged');
+   assert.ok(body.length/27<1800,'mobile triangle budget');
+  }
+ }
+ assert.match(hub,/pointermove/);assert.match(hub,/appearanceReset/);assert.match(hub,/appearanceRandom/);
 });
