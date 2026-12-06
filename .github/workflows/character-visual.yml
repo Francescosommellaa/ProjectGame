@@ -4,6 +4,7 @@ on:
     branches:
       - visual/character-customization-v3
       - 'character/**'
+      - 'art/**'
       - main
     paths:
       - 'art/**'
@@ -24,7 +25,7 @@ jobs:
       - name: Candidate browser verification
         run: node --experimental-websocket tests/character-browser.cjs
       - name: Capture the same scenes from branch baseline
-        if: always() && startsWith(github.ref, 'refs/heads/character/')
+        if: always() && (startsWith(github.ref, 'refs/heads/character/') || startsWith(github.ref, 'refs/heads/art/'))
         run: |
           git fetch origin main
           git worktree add --detach /tmp/pg-baseline "$(git merge-base HEAD origin/main)"

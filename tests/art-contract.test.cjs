@@ -120,9 +120,9 @@ test('authored weapon assets are shared by gameplay and forced Canvas fallback',
  const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
  vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
  const assets=ctx.window.PROJECTGAME_WEAPON_MESHES,r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true};
- for(const id of Object.keys(art.weapons)){assert.ok(assets[id].length>=6);for(const p of assets[id]){assert.ok(p.vertices.every(Number.isFinite));assert.ok(p.faces.every(i=>Number.isInteger(i)&&i>=0&&i<p.vertices.length/3));assert.ok(p.material>=3&&p.material<=5);}const body=r.characterTriangles({...a,weapon:id},0,false),full=r.characterTriangles({...a,weapon:id},0,true);assert.ok(full.length>body.length);assert.ok(full.every(Number.isFinite));}
+ for(const id of Object.keys(art.weapons)){assert.ok(assets[id].length>=6);for(const p of assets[id]){assert.ok(p.vertices.every(Number.isFinite));assert.ok(p.faces.every(i=>Number.isInteger(i)&&i>=0&&i<p.vertices.length/3));const expected=p.name==='blade_inlay'?'weaponGlow':/^wood/.test(p.name)?'wood':/^grip/.test(p.name)?'leather':p.name==='string'?'cloth':'metal';assert.equal(p.materialId,expected);assert.equal(p.material,art.materialSystem.material(expected).code);}const body=r.characterTriangles({...a,weapon:id},0,false),full=r.characterTriangles({...a,weapon:id},0,true);assert.ok(full.length>body.length);assert.ok(full.every(Number.isFinite));}
  const body=r.characterTriangles({...a,weapon:'dagger'},0,false),materials=new Set();for(let i=0;i<body.length;i+=9)materials.add(Math.round(Math.hypot(...body.slice(i+6,i+9))));for(const id of [2,3,4,5,6,7])assert.ok(materials.has(id),'missing material '+id);
- assert.match(renderer,/weaponParts=weaponAsset\(weapon\)/);assert.match(renderer,/parts=weaponAsset\(name\)/);assert.match(renderer,/shadeMaterial\(c,normal,m,tilt,rise\)/);
+ assert.match(renderer,/weaponParts=weaponAsset\(weapon\)/);assert.match(renderer,/parts=weaponAsset\(name\)/);assert.match(renderer,/shadeMaterial\(m<\.1\?0:Math.round\(m\),c,normal\)/);assert.match(renderer,/materials\.shading\(/);assert.match(renderer,/materials\.glsl\(\)/);
 });
 
 test('limb catalog is indexed, and inspection and hero poses are cosmetic',()=>{const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);const r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'};const before=JSON.stringify(a);assert.notDeepEqual(r.characterTriangles({...a,presentation:'inspect'},0,false),r.characterTriangles({...a,presentation:'hero'},0,false));assert.equal(JSON.stringify(a),before);assert.doesNotMatch(renderer,/function loft\(/);assert.match(renderer,/modules\.limbs\(/);});
@@ -158,3 +158,34 @@ test('all supported body/build/skin options preserve the compact gate and high t
 });
 
 test('master glTF export reproduces the authored portrait geometry without changing the compact artifact',()=>{const fn=require('../tools/export-assassin.cjs'),saved=JSON.parse(read('art/assets/assassin-hero-master.gltf')),compact=JSON.parse(read('art/assets/assassin-hero.gltf'));assert.deepEqual(fn(read('art/style.js'),parts,read('art/mesh-pack.js'),'master'),saved);assert.ok(saved.extras.triangles>compact.extras.triangles);assert.ok(saved.extras.triangles<art.detail.master.bodyTriangles+2*art.detail.master.weaponTriangles);});
+
+test('central materials have stable IDs, bounded physical-inspired properties and strict registration',()=>{
+ const m=art.materialSystem;
+ for(const id of ['skin','cloth','leather','hair','metal','wood','stone','emissive','weaponGlow'])assert.equal(m.material(id).id,id);
+ const codes=new Set();for(const d of Object.values(m.materials)){assert.ok(!codes.has(d.code));codes.add(d.code);assert.equal(m.material(d.code),d);assert.ok(Object.isFrozen(d));for(const key of ['roughness','metalness','specular','emissiveIntensity','highlight','anisotropy'])assert.ok(d[key]>=0&&d[key]<=1);assert.ok(['flat','smooth'].includes(d.normalShading));}
+ assert.throws(()=>m.material('unknown'),/Unregistered material/);
+ assert.throws(()=>m.characterMaterial('new_part',null),/Explicit material required/);
+ for(const [asset,parts] of Object.entries(meshes))for(const [name] of parts)assert.ok(m.packedMaterial(asset,name).id);
+ assert.throws(()=>m.packedMaterial('tree','new_part'),/Missing/);
+ assert.ok(m.material('metal').specular>m.material('leather').specular);assert.ok(m.material('leather').specular>m.material('cloth').specular);
+ assert.ok(m.material('metal').metalness>.5);assert.equal(m.material('cloth').metalness,0);assert.ok(m.material('stone').roughness>m.material('metal').roughness);
+ const view=[0,.32,.9474],color=[.53,.39,.33],normal=[-.3,.65,.7],light=m.lighting();
+ const signatures=['skin','cloth','leather','hair','metal','wood','stone'].map(id=>JSON.stringify(m.shade(id,color,normal,view,light)));assert.equal(new Set(signatures).size,7);
+ const red=[.8,.1,.1];assert.notDeepEqual(m.weaponTint('metal',color,red),color);assert.equal(m.weaponTint('wood',color,red),color);
+ const c=m.materialInstance('metal','#af332e');assert.equal(c.materialId,'metal');assert.equal(m.material(c.materialId).metalness,m.material('metal').metalness);
+ for(const id of Object.keys(m.materials))for(const light of Object.values(m.lights))for(const normal of [[0,1,0],[0,-1,0],[1,0,0],[0,0,1]])assert.ok(m.shade(id,color,normal,view,light).every(x=>Number.isFinite(x)&&x>=0&&x<=1));
+ const em=m.shade('emissive',color,normal,view,m.lighting('warm'));assert.deepEqual(em,m.shade('emissive',color,normal,view,m.lighting('cool')));assert.ok(m.material('weaponGlow').emissiveIntensity<=.2);
+});
+test('all generated actor surfaces resolve registered materials across cosmetics and LODs',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const r=ctx.window.ProjectGame3D,m=art.materialSystem,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'bow'};
+ for(const skin of Object.keys(art.customizationOptions.skins))for(const body of art.character.body)for(const hair of art.character.hair)for(const level of ['compact','master']){const d=r.characterTriangles({...a,appearance:{skin,body,hair}},0,true,level);for(let i=0;i<d.length;i+=9){const code=Math.round(Math.hypot(...d.slice(i+6,i+9)));assert.ok(m.material(code));}}
+ const normal=r.characterTriangles(a,0,true),tinted=r.characterTriangles({...a,appearance:{weaponTint:'#ff2233'}},0,true);
+ for(let i=0;i<normal.length;i+=9){assert.deepEqual(normal.slice(i,i+3),tinted.slice(i,i+3));assert.deepEqual(normal.slice(i+6,i+9),tinted.slice(i+6,i+9));}
+ assert.notDeepEqual(normal,tinted);
+ assert.match(game,/surfaceColor\('stone'/);assert.match(game,/surfaceColor\('skin'/);assert.match(renderer,/materials\.packedMaterial/);
+});
+
+test('non-gameplay material presentation has its own registered studio response without changing tactical lighting',()=>{const m=art.materialSystem;assert.equal(m.lightingFor({portrait:true}),m.lights.presentation);assert.equal(m.lightingFor({portrait:false}),m.lights.standard);assert.equal(m.lightingFor({portrait:true,lighting:'warm'}),m.lights.warm);assert.notDeepEqual(m.shade('metal',[.6,.6,.6],[0,.8,.6],[0,.32,.9474],m.lights.presentation),m.shade('metal',[.6,.6,.6],[0,.8,.6],[0,.32,.9474],m.lights.standard));assert.match(renderer,/materials\.lightingFor\(v\)/);});
+
+test('studio reflections selectively enrich metal without turning cloth or leather into metal',()=>{const m=art.materialSystem,light=m.lights.presentation,plain={...light,reflection:0},c=[.6,.15,.14],n=[-.24,.38,1],v=[0,.32,.9474];const metal=m.shade('metal',c,n,v,light),matte=m.shade('metal',c,n,v,plain);assert.ok(metal.some((x,i)=>x>matte[i]+.03));for(const id of ['skin','cloth','leather','hair','wood','stone'])assert.deepEqual(m.shade(id,c,n,v,light),m.shade(id,c,n,v,plain));assert.match(m.glsl(),/uReflection\*metalness/);});
