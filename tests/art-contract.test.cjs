@@ -115,3 +115,12 @@ test('authored body catalog emits six distinct torso geometries without loft bui
  for(const body of art.character.body)for(const build of art.character.build)modules.body(g,{body,build},{torso:[1,0,0],pelvis:[0,0,0]});
  assert.equal(seen.length,12);assert.equal(new Set(seen.filter(x=>x.name==='torso').map(x=>JSON.stringify(x.vertices))).size,6);
 });
+
+test('authored weapon assets are shared by gameplay and forced Canvas fallback',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const assets=ctx.window.PROJECTGAME_WEAPON_MESHES,r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true};
+ for(const id of Object.keys(art.weapons)){assert.ok(assets[id].length>=6);for(const p of assets[id]){assert.ok(p.vertices.every(Number.isFinite));assert.ok(p.faces.every(i=>Number.isInteger(i)&&i>=0&&i<p.vertices.length/3));assert.ok(p.material>=3&&p.material<=5);}const body=r.characterTriangles({...a,weapon:id},0,false),full=r.characterTriangles({...a,weapon:id},0,true);assert.ok(full.length>body.length);assert.ok(full.every(Number.isFinite));}
+ const body=r.characterTriangles({...a,weapon:'dagger'},0,false),materials=new Set();for(let i=0;i<body.length;i+=9)materials.add(Math.round(Math.hypot(...body.slice(i+6,i+9))));for(const id of [2,3,4,5,6,7])assert.ok(materials.has(id),'missing material '+id);
+ assert.match(renderer,/weaponParts=weaponAsset\(weapon\)/);assert.match(renderer,/parts=weaponAsset\(name\)/);assert.match(renderer,/shadeMaterial\(c,normal,m,tilt,rise\)/);
+});
