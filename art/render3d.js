@@ -212,7 +212,7 @@ function materialScene(ctx,v,{ids=Object.keys(materials.materials),sameColor=fal
   for(let i=0;i<faces.length;i+=3)tri(out,vertices[faces[i]],vertices[faces[i+1]],vertices[faces[i+2]],base,false,id);
  }
  if(environment){asset(out,'tree',-3,0,0,1.5,.4);asset(out,'rock',0,0,0,1.8,.4);asset(out,'grass',2.4,0,0,1.5,.4);}
- else ids.forEach((id,i)=>sample(id,((i%cols)-(Math.min(cols,ids.length)-1)/2)*step,Math.floor(i/cols)*3.2, sameColor&&id!=='emissive'&&id!=='weaponGlow'?[.53,.39,.33]:materials.material(id).baseColor));
+ else ids.forEach((id,i)=>sample(id,((i%cols)-(Math.min(cols,ids.length)-1)/2)*step,Math.floor(i/cols)*5.4, sameColor&&id!=='emissive'&&id!=='weaponGlow'?[.53,.39,.33]:materials.material(id).baseColor));
  if(force2d||!prepare(v))return projectTriangles(ctx,v,[out]);
  const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)return false;composite(ctx,v);return true;
 }
