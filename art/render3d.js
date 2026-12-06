@@ -59,51 +59,12 @@ function characterKit(look){
  const {weaponTint,...geometryLook}=look,key=JSON.stringify(geometryLook);if(modelCache.has(key))return modelCache.get(key);
  const parts=[];
  function part(name,color,vertices,faces,emissive=false,material=null){const m=material??(/^(hair|brow|beard)/.test(name)?6:/^eye/.test(name)?7:color===skin||/^(head|nose|mouth|ear|neck|cheek)/.test(name)?2:color===steel||color===trim||/^(buckle|accessory|outfit_closure)/.test(name)?5:color===leather||/^(belt|crossstrap|bracer|boot)/.test(name)?4:3);parts.push({name,color,vertices:vertices.flat(),faces,emissive,material:m});}
- function loft(name,color,sections,n=8){
-  // Six-sided secondary trim preserves the silhouette and reduces mobile triangle cost.
-  if(n===8&&/^(boot|bracer|greave|hand|belt|collar|neck|pauldron)/.test(name))n=6;
-  const vertices=[],faces=[];
-  for(const [y,x,z,w,d] of sections)for(let k=0;k<n;k++){const a=2*Math.PI*k/n;vertices.push([x+w*Math.cos(a),y,z+d*Math.sin(a)]);}
-  for(let j=0;j<sections.length-1;j++)for(let k=0;k<n;k++){const a=j*n+k,b=j*n+(k+1)%n,c=a+n,d=b+n;faces.push(a,c,b,b,c,d);}
-  const end=(sections.length-1)*n;for(let k=1;k<n-1;k++)faces.push(0,k,k+1,end,end+k+1,end+k);
-  part(name,color,vertices,faces);
- }
  function patch(name,color,vertices,emissive=false){const faces=[];for(let k=1;k<vertices.length-1;k++)faces.push(0,k,k+1);part(name,color,vertices,faces,emissive);}
  function wedge(name,color,base,tip){const vertices=[...base,tip],faces=[];for(let k=0;k<base.length;k++)faces.push(k,(k+1)%base.length,base.length);for(let k=1;k<base.length-1;k++)faces.push(0,k+1,k);part(name,color,vertices,faces);}
  const spec=window.ProjectGameArt.customizationOptions.skins[look.skin],skin=look.tone,cloth=rgb(spec.cloth),leather=rgb(spec.leather),dark=shade(cloth,.72),steel=rgb(spec.metal),trim=rgb(spec.trim);
- const red=mix(rgb(spec.accent),look.tint,.24),sash=shade(red,1.25);
- const shape={Snella:{shoulder:.93,waist:.88,hip:.95,depth:.91,limb:.9},Media:{shoulder:1,waist:1,hip:1,depth:1,limb:1},Muscolosa:{shoulder:1.08,waist:1.03,hip:1.02,depth:1.10,limb:1.13}}[look.build],build=shape.limb,body=look.body==='B',shoulder=(body?.275:.305)*shape.shoulder,waist=(body?.175:.195)*shape.waist,hip=(body?.235:.215)*shape.hip;
- const modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
- modules.body({part},look,{torso:red,pelvis:dark});
- loft('collar',cloth,[[1.39,0,0,.255,.16],[1.46,0,0,.21,.17],[1.51,0,0,.135,.11]]);
- loft('neck',skin,[[1.44,0,0,body?.069:.082,body?.070:.079],[1.59,0,0,body?.072:.085,body?.077:.085]]);
- loft('belt',leather,[[.89,0,0,hip+.012,.158],[.97,0,0,waist+.025,.159]]);
- patch('buckle',trim,[[-.055,.905,.163],[.055,.905,.163],[.055,.962,.163],[-.055,.962,.163]]);
- patch('buckle_inset',dark,[[-.028,.918,.166],[.028,.918,.166],[.028,.947,.166],[-.028,.947,.166]]);
- patch('crossstrap',leather,[[-shoulder*.75,1.42,.155],[-shoulder*.51,1.43,.169],[.145,1.01,.156],[.072,1.01,.16]]);
- patch('crossstrap_edge',trim,[[-shoulder*.75,1.42,.157],[-shoulder*.69,1.42,.163],[.087,1.01,.162],[.072,1.01,.162]]);
- for(const [side,s] of [['L',-1],['R',1]]){
-  const x=s*.16,ax=s*.39;
-  loft('leg_upper_'+side,cloth,[[.46,x,0,.09,.09],[.65,x,0,.12*build,.13],[.84,x,0,.126*build,.136],[.92,x,0,.10,.10]]);
-  loft('leg_lower_'+side,dark,[[.12,x,0,.082,.08],[.26,x,0,.088,.09],[.46,x,0,.10,.102],[.51,x,0,.093,.092]]);
-  loft('boot_'+side,leather,[[.02,x,.065,.105,.15],[.095,x,.065,.105,.15],[.17,x,0,.084,.093],[.25,x,0,.094,.094]]);
-  loft('greave_'+side,steel,[[.24,x,.028,.075,.08],[.40,x,.036,.089,.092],[.50,x,.02,.095,.086]]);
-  patch('greave_'+side,dark,[[x-.06,.25,.115],[x+.035,.27,.12],[x+.06,.43,.13],[x-.025,.46,.13]]);
-  loft('boot_'+side,trim,[[.16,x,0,.093,.098],[.19,x,0,.093,.098]]);
-  loft('arm_upper_'+side,red,[[1.16,ax,0,.078,.082],[1.30,s*.35,0,.108*build,.107],[1.43,s*.30,0,.11,.11],[1.46,s*.28,0,.08,.09]]);
-  loft('arm_lower_'+side,skin,[[.99,s*.45,.03,.063,.065],[1.08,s*.43,.01,.078,.083],[1.22,ax,0,.078,.078]]);
-  loft('bracer_'+side,leather,[[.99,s*.45,.03,.074,.074],[1.08,s*.43,.014,.091,.092],[1.18,s*.40,0,.09,.086]]);
-  loft('bracer_'+side,steel,[[1.045,s*.44,.018,.079,.081],[1.077,s*.433,.013,.084,.085]]);
-  loft('hand_'+side,skin,[[.865,s*.45,.03,.055,.06],[.92,s*.45,.03,.073,.072],[.99,s*.45,.03,.063,.062]]);
-  loft('hand_'+side,leather,[[.94,s*.45,.03,.076,.075],[.98,s*.45,.03,.07,.07]]);
-  loft('pauldron_'+side,side==='L'?dark:leather,[[1.33,s*.32,0,.102,.107],[1.40,s*.31,0,.142,.135],[1.47,s*.29,0,.124,.12]]);
-  patch('pauldron_'+side,side==='L'?steel:trim,[[s*.21,1.44,.115],[s*.38,1.42,.113],[s*.40,1.37,.102],[s*.26,1.39,.132]]);
-  const outer=s*(hip+.025);
-  patch('coat_'+side,side==='L'?red:sash,[[s*.045,.94,.171],[outer,.94,.115],[s*(hip+.045),.68,.125],[s*.10,.72,.166]]);
-  patch('coat_'+side,shade(red,.72),[[s*.045,.94,-.155],[outer,.94,-.11],[s*(hip+.035),.70,-.12],[s*.10,.73,-.17]]);
- }
- modules.head({part,loft,patch,wedge},look,options);
- modules.outfit({loft,patch,wedge},look,options,.164);
+ const red=mix(rgb(spec.accent),look.tint,.24),modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
+ const palette={skin,cloth,dark,leather,metal:steel,trim,accent:red,torso:red,pelvis:dark},g={part,patch,wedge};
+ modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,options);modules.outfit(g,look,options,palette);
  if(modelCache.size>=24)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
 }
 // Emergency assets for browsers without the compressed mesh decoder.
@@ -131,19 +92,19 @@ function makePose(a,time){
  const wind=a.attacking?smooth(Math.min(1,charge/.78))*(1-smooth((charge-.78)/.22)):0;
  const swing=a.attacking?smooth((charge-.78)/.22):a.recovering?1-smooth(recovery):0;
  const dash=!!a.dashing,hit=saturate((a.flash||0)/.15),profile=window.ProjectGameArt.weapon(a.weapon),bow=profile.pose==='ranged',sword=profile.pose==='heavy';
- const breath=Math.sin(time*2.7),twist=sword?.57:.40;
- const torso=[dash?.32:hit*-.18+speed*.10,-twist*wind+twist*swing+(bow?-.22:0),-.06*Math.sin(rel)*speed+.025*breath*(1-speed)];
- const bob=dash?.025:Math.abs(walk)*.028+(1-speed)*breath*.009;
+ const breath=Math.sin(time*2.7),twist=sword?.57:.40,hero=a.presentation==='hero',inspect=a.presentation==='inspect',stance=inspect?0:hero?1:Math.max(0,1-speed);
+ const torso=[dash?.38:hit*-.18+speed*.14+stance*.08,-twist*wind+twist*swing+(bow?-.22:0)+(hero?.25:0),-.06*Math.sin(rel)*speed+.025*breath*(1-speed)+(hero?-.13:0)];
+ const bob=dash?-.025:Math.abs(walk)*.025+(1-speed)*breath*.009-stance*(hero?.08:.021);const hip=[dash?.12:0,torso[1]*.18,hero?-.035:0];const pelvis=p=>joint(p,[0,.86,0],hip).map((v,i)=>i===1?v+bob:v);
  const limb={};
  for(const [side,sign] of [['L',-1],['R',1]]){
-  const gait=walk*sign,leg=[dash?sign*.42:gait*.56*Math.cos(rel),0,gait*.30*Math.sin(rel)],knee=[dash?.36:Math.max(0,-gait)*.55,0,0];
+  const gait=walk*sign,leg=[dash?sign*.48:gait*.60*Math.cos(rel)+stance*(hero?(sign===1?-.42:.20):sign*.08),0,gait*.30*Math.sin(rel)+sign*stance*.09],knee=[dash?.42:Math.max(0,-gait)*.61+stance*(hero?(sign===1?.75:.22):.12),0,0];
   const active=profile.hands.includes(side);
   let arm=[dash?-.68:-gait*.42-.15,0,sign*.15],elbow=[-.20,0,0];
   if(!dash){
    if(bow){arm=[side==='L'?-1.35:-.78-.38*wind,side==='L'?.10:-.72*wind,sign*(.16+.30*wind)];elbow=[side==='L'?-.06:-.95-.28*wind,0,0];}
    else if(sword){arm=[-.40-.95*wind+.70*swing,sign*(.18+.45*wind-.46*swing),sign*(.12+.27*wind)];elbow=[-.52-.27*wind+.25*swing,0,0];}
    else if(active){arm=[-.34-.98*wind+.90*swing-gait*.23,sign*(.15+.48*wind-.62*swing),sign*(.13+.27*wind+.22*swing)];elbow=[-.45-.30*wind+.20*swing,0,0];}
-   arm[0]+=hit*.22;
+   if(hero&&!bow&&!sword){arm=[side==='L'?-1.03:-.62,sign*.55,sign*.24];elbow=[side==='L'?-.86:-1.12,0,0];}arm[0]+=hit*.22;
   }
   limb[side]={leg,knee,arm,elbow};
  }
@@ -152,16 +113,16 @@ function makePose(a,time){
   if(m){const side=m[1],sign=side==='L'?-1:1,j=limb[side];
    if(/^(leg_|boot_|greave_)/.test(name)){
     if(/^(leg_lower|boot|greave)_/.test(name))p=joint(p,[sign*.16,.49,0],j.knee);
-    return joint(p,[sign*.16,.86,0],j.leg);
+    return pelvis(joint(p,[sign*.16,.86,0],j.leg));
    }
    if(/^(arm_|hand_|bracer_|pauldron_)/.test(name)){
     if(/^(arm_lower|hand|bracer)_/.test(name))p=joint(p,[sign*.39,1.20,0],j.elbow);
     p=joint(p,[sign*.30,1.43,0],j.arm);
    }
-   if(/^coat_/.test(name))p=joint(p,[sign*.18,.94,0],[walk*.12+wind*.12,-wind*.07,sign*(.035+speed*.08)]);
+   if(/^coat_/.test(name))return pelvis(joint(p,[sign*.18,.94,0],[walk*.12+wind*.12,-wind*.07,sign*(.035+speed*.08)]));
   }
   if(/^(head|eye|nose|brow|mouth|cheek|ear|hair|beard)/.test(name))p=joint(p,[0,1.52,0],[-torso[0]*.45,-torso[1]*.45,-torso[2]*.5]);
-  return joint(p,[0,.88,0],torso).map((v,i)=>i===1?v+bob:v);
+  if(/^(pelvis|belt|buckle)/.test(name))return pelvis(p);return pelvis(joint(p,[0,.88,0],torso));
  }
  function socket(p,side,weapon){const sign=side==='L'?-1:1;const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40,weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
  return {part,socket};
