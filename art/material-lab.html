@@ -9,9 +9,9 @@ function renderMaterialLab(){
  const r=ProjectGame3D,lighting=$('lighting').value,force2d=$('backend').value==='canvas',sameColor=$('same').checked;
  const ctx=id=>{const c=$(id),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);return g;};
  const v=(id,scale,centerY,camY=0)=>({stage:{x:0,y:0,w:$(id).width,h:$(id).height},cam:{x:0,y:camY},scale,centerY,dpr:1,portrait:true,time:0,lighting});
- const c=ctx('samples'),view=v('samples',76,120);
+ const c=ctx('samples'),view=v('samples',76,144);
  const ok=r.materialScene(c,view,{ids,sameColor,force2d});if(!ok)throw Error('material samples failed');
- c.font='600 13px system-ui';c.fillStyle='#ded9e3';c.textAlign='center';ids.forEach((id,i)=>c.fillText(id,560+((i%5)-2)*2.6*76,147+Math.floor(i/5)*3.2*.32*76));
+ c.font='600 13px system-ui';c.fillStyle='#ded9e3';c.textAlign='center';ids.forEach((id,i)=>c.fillText(id,560+((i%5)-2)*2.6*76,169+Math.floor(i/5)*5.4*.32*76));
  const a={x:0,y:0,radius:14,angle:Math.PI/4,ally:true,weapon:'dagger',presentation:'inspect',appearance:{body:'A',build:'Media',skin:'ranger',hair:'Raccolti',eyeGlow:'Lieve'}};
  const hero=ctx('hero'),hv=v('hero',3.3,275);if(!(force2d?r.fallbackActors(hero,hv,[a]):r.actors(hero,hv,[a])))throw Error('hero failed');
  const w=ctx('weapons');for(const [i,id,tint] of [[0,'sword',null],[1,'sword',[.85,.08,.08]],[2,'bow',[.85,.08,.08]]]){const cell={stage:{x:i*116,y:0,w:116,h:300},cam:{x:0,y:0},scale:1,centerY:150,dpr:1,portrait:true,lighting};if(!r.item(w,cell,id,tint,force2d))throw Error('weapon failed');}
