@@ -82,7 +82,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
    if(!args.close){ctx.fillStyle='#0f121688';ctx.beginPath();ctx.ellipse(w*.5,centerY,scale*18,scale*6,0,0,Math.PI*2);ctx.fill();}
    const v={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:1,portrait:true,time:0},r=ProjectGame3D;
    const ok=args.force2d?r.fallbackActors(ctx,v,[a]):r.actors(ctx,v,[a]);if(!ok)throw Error('Character plate render failed: '+r.error);
-   return {triangles:r.characterTriangles(a,0).length/27,state:r.state,backend:args.force2d?'canvas':'webgl'};
+   return {triangles:r.detailStats?.().totalTriangles??r.characterTriangles(a,0).length/27,detail:r.detailStats?.(),state:r.state,backend:args.force2d?'canvas':'webgl'};
   }.toString()+')('+JSON.stringify(args)+')');
   console.log('PLATE '+name+' '+JSON.stringify(data));await screenshot(name);
  };
