@@ -69,12 +69,14 @@ const materials=freeze(Object.fromEntries([
 const byCode=Object.freeze(Object.fromEntries(Object.values(materials).map(m=>[m.code,m])));
 function material(id){const m=typeof id==='number'?byCode[id]:Object.hasOwn(materials,id)?materials[id]:null;if(!m)throw Error('Unregistered material: '+id);return m;}
 const lights=freeze({
+ presentation:{key:[-.58,.85,.66],fill:[.84,.38,-.54],keyColor:[1,.87,.72],fillColor:[.48,.78,1],intensity:1.13,fillIntensity:.29,ambient:.76},
  standard:{key:[-.65,.85,.75],fill:[.7,.35,-.65],keyColor:[1,.92,.82],fillColor:[.72,.88,1],intensity:1,fillIntensity:.16,ambient:1},
  warm:{key:[-.85,.65,.45],fill:[.75,.4,-.5],keyColor:[1,.81,.61],fillColor:[.65,.78,1],intensity:1.04,fillIntensity:.16,ambient:.91},
  cool:{key:[.7,.73,.5],fill:[-.7,.45,-.5],keyColor:[.69,.85,1],fillColor:[.95,.68,.56],intensity:.89,fillIntensity:.23,ambient:.88}
 });
 const matClamp=x=>Math.max(0,Math.min(1,x)),matUnit=v=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[0,1,0];},matDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function lighting(name='standard'){return requireEntry(lights,name,'lighting preset');}
+function lightingFor(view){return lighting(view.lighting||(view.portrait?'presentation':'standard'));}
 function materialInstance(id,tint=null){const m=material(id);return {materialId:m.id,baseColor:tint===null?m.baseColor:rgb(tint,'#ffffff')};}
 function shadeMaterial(id,color,normal,view=[0,.32,Math.sqrt(1-.32*.32)],light=lights.standard){
  const m=material(id),c=color??m.baseColor;
@@ -109,7 +111,7 @@ function characterMaterial(name,id,emissive=false){if(emissive){if(id!==null&&id
 function weaponTint(id,color,tint){const m=material(id);return tint&&(m.id==='metal')?color.map((x,i)=>x*.58+tint[i]*.42):color;}
 const cssCache=new Map();
 function materialCSS(id,tint,normal=[0,1,0],light='standard'){const key=JSON.stringify([id,tint,normal,light]);if(cssCache.has(key))return cssCache.get(key);const m=material(id),c=shadeMaterial(id,tint?rgb(tint,'#ffffff'):m.baseColor,normal,[0,.88,.47497368],lighting(light));const result='rgb('+c.map(x=>Math.round(x*255)).join(',')+')';if(cssCache.size>1024)cssCache.clear();cssCache.set(key,result);return result;}
-const materialSystem=Object.freeze({materials,material,materialInstance,lighting,lights,shade:shadeMaterial,glsl:materialGLSL,packedMaterial,characterMaterial,weaponTint,css:materialCSS});
+const materialSystem=Object.freeze({materials,material,materialInstance,lighting,lightingFor,lights,shade:shadeMaterial,glsl:materialGLSL,packedMaterial,characterMaterial,weaponTint,css:materialCSS});
 
 root.ProjectGameArt=Object.freeze({version:5,detail,materialSystem,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
 })(globalThis);
