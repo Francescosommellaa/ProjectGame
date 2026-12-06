@@ -94,17 +94,17 @@ function makePose(a,time){
  const dash=!!a.dashing,hit=saturate((a.flash||0)/.15),profile=window.ProjectGameArt.weapon(a.weapon),bow=profile.pose==='ranged',sword=profile.pose==='heavy';
  const breath=Math.sin(time*2.7),twist=sword?.57:.40,hero=a.presentation==='hero',inspect=a.presentation==='inspect',stance=inspect?0:hero?1:Math.max(0,1-speed);
  const torso=[dash?.38:hit*-.18+speed*.14+stance*.08,-twist*wind+twist*swing+(bow?-.22:0)+(hero?.25:0),-.06*Math.sin(rel)*speed+.025*breath*(1-speed)+(hero?-.13:0)];
- const bob=dash?-.025:Math.abs(walk)*.025+(1-speed)*breath*.009-stance*(hero?.08:.021);const hip=[dash?.12:0,torso[1]*.18,hero?-.035:0];const pelvis=p=>joint(p,[0,.86,0],hip).map((v,i)=>i===1?v+bob:v);
+ const bob=dash?-.025:Math.abs(walk)*.025+(1-speed)*breath*.009-stance*(hero?.045:.021);const hip=[dash?.12:0,torso[1]*.18,hero?-.035:0];const pelvis=p=>joint(p,[0,.86,0],hip).map((v,i)=>i===1?v+bob:v);
  const limb={};
  for(const [side,sign] of [['L',-1],['R',1]]){
-  const gait=walk*sign,leg=[dash?sign*.48:gait*.60*Math.cos(rel)+stance*(hero?(sign===1?-.42:.20):sign*.08),0,gait*.30*Math.sin(rel)+sign*stance*.09],knee=[dash?.42:Math.max(0,-gait)*.61+stance*(hero?(sign===1?.75:.22):.12),0,0];
+  const gait=walk*sign,leg=[dash?sign*.48:gait*.60*Math.cos(rel)+stance*(hero?(sign===1?-.70:.14):sign*.08),0,gait*.30*Math.sin(rel)+sign*stance*.09],knee=[dash?.42:Math.max(0,-gait)*.61+stance*(hero?(sign===1?1.12:.22):.12),0,0];
   const active=profile.hands.includes(side);
   let arm=[dash?-.68:-gait*.42-.15,0,sign*.15],elbow=[-.20,0,0];
   if(!dash){
    if(bow){arm=[side==='L'?-1.35:-.78-.38*wind,side==='L'?.10:-.72*wind,sign*(.16+.30*wind)];elbow=[side==='L'?-.06:-.95-.28*wind,0,0];}
    else if(sword){arm=[-.40-.95*wind+.70*swing,sign*(.18+.45*wind-.46*swing),sign*(.12+.27*wind)];elbow=[-.52-.27*wind+.25*swing,0,0];}
    else if(active){arm=[-.34-.98*wind+.90*swing-gait*.23,sign*(.15+.48*wind-.62*swing),sign*(.13+.27*wind+.22*swing)];elbow=[-.45-.30*wind+.20*swing,0,0];}
-   if(hero&&!bow&&!sword){arm=[side==='L'?-1.03:-.62,sign*.55,sign*.24];elbow=[side==='L'?-.86:-1.12,0,0];}arm[0]+=hit*.22;
+   if(hero&&!bow&&!sword){arm=side==='L'?[-1.42,.64,-.42]:[-.92,-.26,-.53];elbow=side==='L'?[-.56,0,0]:[-.84,0,-.24];}arm[0]+=hit*.22;
   }
   limb[side]={leg,knee,arm,elbow};
  }
@@ -124,7 +124,7 @@ function makePose(a,time){
   if(/^(head|eye|nose|brow|mouth|cheek|ear|hair|beard)/.test(name))p=joint(p,[0,1.52,0],[-torso[0]*.45,-torso[1]*.45,-torso[2]*.5]);
   if(/^(pelvis|belt|buckle)/.test(name))return pelvis(p);return pelvis(joint(p,[0,.88,0],torso));
  }
- function socket(p,side,weapon){const sign=side==='L'?-1:1;const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40,weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
+ function socket(p,side,weapon){const sign=side==='L'?-1:1;const reverse=hero&&!bow&&!sword&&side==='R';const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40+(reverse?Math.PI:0),weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
  return {part,socket};
 }
 function characterTriangles(a,time=0,includeWeapon=true){
