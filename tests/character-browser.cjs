@@ -154,7 +154,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
   await change('lighting','cool');await screenshot('31-material-cool');
   await evaluate('document.getElementById("same").click()');await screenshot('32-material-native-colors');
   await change('backend','canvas');await screenshot('33-material-canvas');
-  await change('backend','webgl');await change('lighting','standard');
+  await change('backend','webgl');await change('lighting','standard');await screenshot('36-material-tactical-neutral');
 
  }
  assert.deepEqual(errors,[],'uncaught browser errors');
