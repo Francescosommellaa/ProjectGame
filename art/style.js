@@ -51,7 +51,7 @@ const detail=freeze({master:{bodyTriangles:50000,weaponTriangles:4000},gameplay:
 // All numbers are authored once; the GPU shader and Canvas evaluator use this catalog.
 const materials=freeze(Object.fromEntries([
  // id, code, baseColor, roughness, metalness, specular, ambient, directional, rim, anisotropy, normalMode, emissiveColor, emissiveIntensity
- ['emissive',0,'#8fe5ef',1,0,0,0,0,0,0,'flat','#d6ffff',.34],
+ ['emissive',0,'#8fe5ef',1,0,0,0,0,0,0,'flat','#ffffff',.24],
  ['foliage',1,'#78935c',.94,0,.015,.68,.33,.02,0,'flat','#000000',0],
  ['skin',2,'#c18c66',.76,0,.065,.51,.51,.045,0,'flat','#000000',0],
  ['cloth',3,'#493039',.94,0,.018,.49,.59,.055,0,'flat','#000000',0],
@@ -78,7 +78,7 @@ function lighting(name='standard'){return requireEntry(lights,name,'lighting pre
 function materialInstance(id,tint=null){const m=material(id);return {materialId:m.id,baseColor:tint===null?m.baseColor:rgb(tint,'#ffffff')};}
 function shadeMaterial(id,color,normal,view=[0,.32,Math.sqrt(1-.32*.32)],light=lights.standard){
  const m=material(id),c=color??m.baseColor;
- if(m.code===0)return c.map((x,j)=>matClamp(x*(1-m.emissiveIntensity)+m.emissiveColor[j]*m.emissiveIntensity));
+ if(m.code===0)return c.map((x,j)=>matClamp(x*(1+m.emissiveColor[j]*m.emissiveIntensity)));
  const n=matUnit(normal),k=matUnit(light.key),f=matUnit(light.fill),v=matUnit(view),h=matUnit(k.map((x,j)=>x+v[j]));
  const kd=Math.max(0,matDot(n,k)),fd=Math.max(0,matDot(n,f)),ndh=Math.max(0,matDot(n,h)),nv=Math.max(0,matDot(n,v));
  const power=4+44*(1-m.roughness)**2,dir=(1-m.anisotropy)+m.anisotropy*(1-Math.abs(n[1]))**2;
@@ -93,7 +93,7 @@ function materialGLSL(){
  'if(code<'+f(m.code+.5)+'){ambient='+f(m.ambient)+';directional='+f(m.directional)+';specular='+f(m.specular)+';power='+f(4+44*(1-m.roughness)**2)+';metalness='+f(m.metalness)+';rimStrength='+f(m.highlight)+';anisotropy='+f(m.anisotropy)+';emission='+v(m.emissiveColor.map(x=>x*m.emissiveIntensity))+';}'
  ).join('else ');
  const glow=materials.emissive;
- return 'uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uKeyColor;uniform vec3 uFillColor;uniform vec3 uLight;vec3 materialShade(vec3 c,vec3 packed,vec3 view){float code=length(packed);if(code<.1)return clamp(mix(c,'+v(glow.emissiveColor)+','+f(glow.emissiveIntensity)+'),0.,1.);vec3 n=normalize(packed);vec3 k=uKey;vec3 f=uFill;vec3 h=normalize(k+view);float ambient=0.,directional=0.,specular=0.,power=4.,metalness=0.,rimStrength=0.,anisotropy=0.;vec3 emission=vec3(0.);'+cases+'float kd=max(0.,dot(n,k));float fd=max(0.,dot(n,f));float ndh=max(0.,dot(n,h));float nv=max(0.,dot(n,view));float dir=mix(1.,pow(1.-abs(n.y),2.),anisotropy);float shine=pow(ndh,power)*specular*kd*dir*uLight.x;float rim=pow(1.-nv,3.)*fd*rimStrength;return clamp(c*(ambient*uLight.z+directional*kd*uLight.x*uKeyColor+fd*uLight.y*uFillColor)+mix(vec3(1.),c,metalness)*shine*uKeyColor+rim*uFillColor+emission,0.,1.);}';
+ return 'uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uKeyColor;uniform vec3 uFillColor;uniform vec3 uLight;vec3 materialShade(vec3 c,vec3 packed,vec3 view){float code=length(packed);if(code<.1)return clamp(c*(vec3(1.)+'+v(glow.emissiveColor.map(x=>x*glow.emissiveIntensity))+'),0.,1.);vec3 n=normalize(packed);vec3 k=uKey;vec3 f=uFill;vec3 h=normalize(k+view);float ambient=0.,directional=0.,specular=0.,power=4.,metalness=0.,rimStrength=0.,anisotropy=0.;vec3 emission=vec3(0.);'+cases+'float kd=max(0.,dot(n,k));float fd=max(0.,dot(n,f));float ndh=max(0.,dot(n,h));float nv=max(0.,dot(n,view));float dir=mix(1.,pow(1.-abs(n.y),2.),anisotropy);float shine=pow(ndh,power)*specular*kd*dir*uLight.x;float rim=pow(1.-nv,3.)*fd*rimStrength;return clamp(c*(ambient*uLight.z+directional*kd*uLight.x*uKeyColor+fd*uLight.y*uFillColor)+mix(vec3(1.),c,metalness)*shine*uKeyColor+rim*uFillColor+emission,0.,1.);}';
 }
 const legacyMaterialMap=freeze({
  armor_knight:{buckle:'metal',belt:'leather',chest_ridge:'metal',cuirass:'metal',bracer_R:'metal',pauldron_R:'metal',greave_R:'metal',boot_R:'leather',bracer_L:'metal',pauldron_L:'metal',greave_L:'metal',boot_L:'leather'},
@@ -105,7 +105,7 @@ const legacyMaterialMap=freeze({
  tree:{canopy_3:'foliage',canopy_2:'foliage',canopy_1:'foliage',canopy_0:'foliage',branch_R:'wood',branch_L:'wood',trunk:'wood'}
 });
 function packedMaterial(asset,part){return material(requireEntry(requireEntry(legacyMaterialMap,asset,'packed asset materials'),part,'packed part material'));}
-function characterMaterial(name,id,emissive=false){if(emissive)return material('emissive');if(id!==null&&id!==undefined)return material(id);if(/^(head|nose|ear|neck|mouth|cheek)$/.test(name))return material('skin');throw Error('Explicit material required for character part: '+name);}
+function characterMaterial(name,id,emissive=false){if(emissive){if(id!==null&&id!==undefined)material(id);return material('emissive');}if(id!==null&&id!==undefined)return material(id);if(/^(head|nose|ear|neck|mouth|cheek)$/.test(name))return material('skin');throw Error('Explicit material required for character part: '+name);}
 function weaponTint(id,color,tint){const m=material(id);return tint&&(m.id==='metal')?color.map((x,i)=>x*.58+tint[i]*.42):color;}
 const cssCache=new Map();
 function materialCSS(id,tint,normal=[0,1,0],light='standard'){const key=JSON.stringify([id,tint,normal,light]);if(cssCache.has(key))return cssCache.get(key);const m=material(id),c=shadeMaterial(id,tint?rgb(tint,'#ffffff'):m.baseColor,normal,[0,.88,.47497368],lighting(light));const result='rgb('+c.map(x=>Math.round(x*255)).join(',')+')';if(cssCache.size>1024)cssCache.clear();cssCache.set(key,result);return result;}
