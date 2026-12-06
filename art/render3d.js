@@ -15,19 +15,19 @@ async function init(){
   for(const name of ['sword','dagger','bow','tree','rock','grass'])if(!mesh[name]?.length)throw Error('Missing '+name);
   gl=canvas.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true,premultipliedAlpha:true,depth:true});
   if(!gl)throw Error('WebGL unavailable');
-  const vs='attribute vec3 aPos;attribute vec3 aColor;attribute vec3 aNormal;uniform vec4 uView;uniform vec2 uCam;uniform vec2 uPitch;varying vec3 vColor;void main(){float x=uView.x*.5+(aPos.x-uCam.x)*uView.z;float y=uView.w+((aPos.z-uCam.y)*uPitch.x-aPos.y*uPitch.y)*uView.z;gl_Position=vec4(x/uView.x*2.-1.,1.-y/uView.y*2.,-(aPos.z*uPitch.y+aPos.y*uPitch.x)/2048.,1.);float d=max(0.,dot(normalize(aNormal),normalize(vec3(-.6,.9,-.45))));vColor=length(aNormal)<.1?aColor:aColor*(.70+.30*d)+vec3(.035,.025,.008)*d;}';
+  const vs='attribute vec3 aPos;attribute vec3 aColor;attribute vec3 aNormal;uniform vec4 uView;uniform vec2 uCam;uniform vec2 uPitch;varying vec3 vColor;void main(){float x=uView.x*.5+(aPos.x-uCam.x)*uView.z;float y=uView.w+((aPos.z-uCam.y)*uPitch.x-aPos.y*uPitch.y)*uView.z;gl_Position=vec4(x/uView.x*2.-1.,1.-y/uView.y*2.,-(aPos.z*uPitch.y+aPos.y*uPitch.x)/2048.,1.);float m=length(aNormal);if(m<.1){vColor=aColor;}else{vec3 n=normalize(aNormal);if(m<1.5){float d=max(0.,dot(n,normalize(vec3(-.6,.9,-.45))));vColor=aColor*(.70+.30*d)+vec3(.035,.025,.008)*d;}else{vec3 k=normalize(vec3(-.65,.85,.75)),f=normalize(vec3(.7,.35,-.65)),v=vec3(0.,uPitch.x,uPitch.y);float kd=max(0.,dot(n,k)),fd=max(0.,dot(n,f)),ambient=.47,diff=.46,spec=.07,power=18.;if(m<2.5){ambient=.52;diff=.43;spec=.08;power=16.;}else if(m<3.5){ambient=.49;diff=.45;spec=.018;power=8.;}else if(m<4.5){ambient=.43;diff=.49;spec=.17;power=18.;}else if(m<5.5){ambient=.36;diff=.51;spec=.43;power=28.;}else if(m<6.5){ambient=.43;diff=.48;spec=.12;power=22.;}else{ambient=.60;diff=.34;spec=.14;power=20.;}float shine=pow(max(0.,dot(n,normalize(k+v))),power)*spec*kd;float rim=pow(1.-max(0.,dot(n,v)),3.)*fd;vColor=aColor*(ambient+diff*kd+.14*fd)+vec3(1.,.88,.73)*shine+vec3(.18,.44,.60)*rim*.10;}}}';
   const fs='precision mediump float;varying vec3 vColor;void main(){gl_FragColor=vec4(vColor,1.);}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   loc={pos:gl.getAttribLocation(program,'aPos'),color:gl.getAttribLocation(program,'aColor'),normal:gl.getAttribLocation(program,'aNormal'),view:gl.getUniformLocation(program,'uView'),cam:gl.getUniformLocation(program,'uCam'),pitch:gl.getUniformLocation(program,'uPitch')};staticBuffer=gl.createBuffer();dynamicBuffer=gl.createBuffer();api.state='ready';
  }catch(e){fail(e);}
 }
-function tri(out,a,b,c,color,emissive=false){const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n);if(l<1e-8)return;n=emissive?[0,0,0]:n.map(v=>v/l);for(const p of [a,b,c])out.push(...p,...color,...n);}
+function tri(out,a,b,c,color,emissive=false,material=1){const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n);if(l<1e-8)return;n=emissive?[0,0,0]:n.map(v=>v/l*material);for(const p of [a,b,c])out.push(...p,...color,...n);}
 function asset(out,key,x,y,z,s,heading=0,tint=null,local=[0,0,0],pitch=0,deform=null){
  const sn=Math.sin(heading),cs=Math.cos(heading),sp=Math.sin(pitch),cp=Math.cos(pitch);
  for(const p of (typeof key==='string'?mesh[key]:key)){const color=typeof tint==='function'?(tint(p.name,p.color)||p.color):tint&&/^(cuirass|shield_face)$/.test(p.name)?tint:p.color;const v=p.vertices,pts=[];
   for(let i=0;i<v.length;i+=3){const [px,py,pz]=deform?deform([v[i],v[i+1],v[i+2]],p.name):[v[i]+local[0],v[i+1]*cp-v[i+2]*sp+local[1],v[i+1]*sp+v[i+2]*cp+local[2]];pts.push([x+s*(px*cs+pz*sn),y+s*py,z+s*(-px*sn+pz*cs)]);}
-  for(let i=0;i<p.faces.length;i+=3)tri(out,pts[p.faces[i]],pts[p.faces[i+1]],pts[p.faces[i+2]],color,p.emissive);
+  for(let i=0;i<p.faces.length;i+=3)tri(out,pts[p.faces[i]],pts[p.faces[i+1]],pts[p.faces[i+2]],color,p.emissive,p.material||1);
  }
 }
 function rgb(hex){return [parseInt(hex.slice(0,2),16)/255,parseInt(hex.slice(2,4),16)/255,parseInt(hex.slice(4,6),16)/255];}
@@ -58,7 +58,7 @@ const modelCache=new Map();
 function characterKit(look){
  const {weaponTint,...geometryLook}=look,key=JSON.stringify(geometryLook);if(modelCache.has(key))return modelCache.get(key);
  const parts=[];
- function part(name,color,vertices,faces,emissive=false){parts.push({name,color,vertices:vertices.flat(),faces,emissive});}
+ function part(name,color,vertices,faces,emissive=false,material=null){const m=material??(/^(hair|brow|beard)/.test(name)?6:/^eye/.test(name)?7:color===skin||/^(head|nose|mouth|ear|neck|cheek)/.test(name)?2:color===steel||color===trim||/^(buckle|accessory|outfit_closure)/.test(name)?5:color===leather||/^(belt|crossstrap|bracer|boot)/.test(name)?4:3);parts.push({name,color,vertices:vertices.flat(),faces,emissive,material:m});}
  function loft(name,color,sections,n=8){
   // Six-sided secondary trim preserves the silhouette and reduces mobile triangle cost.
   if(n===8&&/^(boot|bracer|greave|hand|belt|collar|neck|pauldron)/.test(name))n=6;
@@ -117,6 +117,8 @@ function backupWeapon(id){
  throw Error('Missing backup weapon: '+id);
 }
 
+function weaponAsset(id){return window.PROJECTGAME_WEAPON_MESHES?.[id]||mesh[id]||backupWeapon(id);}
+
 // Rigid-part hierarchical rig; no simulation writes. Coordinates in model units.
 const saturate=x=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
 const smooth=x=>{x=saturate(x);return x*x*(3-2*x);};
@@ -168,18 +170,28 @@ function characterTriangles(a,time=0,includeWeapon=true){
  const out=[];if(a.dead)return out;
  const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.completeAppearance(a.appearance,a.ally),pose=makePose(a,time),kit=characterKit(look),hit=saturate((a.flash||0)/.15);
  asset(out,kit,a.x,0,a.y,s,heading,(name,c)=>hit&&!/^eye/.test(name)?mix(c,[1,.72,.47],hit*.25):c,[0,0,0],0,pose.part);
- if(includeWeapon){const profile=window.ProjectGameArt.weapon(a.weapon),weapon=profile.mesh,weaponParts=mesh[weapon]||backupWeapon(weapon);
+ if(includeWeapon){const profile=window.ProjectGameArt.weapon(a.weapon),weapon=profile.mesh,weaponParts=weaponAsset(weapon);
  for(const side of profile.hands)asset(out,weaponParts,a.x,0,a.y,s,heading,(name,original)=>/grip|handle|string|leather|wood/i.test(name)?original:mix(original,look.weaponTint,.42),[0,0,0],0,p=>pose.socket(p,side,profile.pose==='ranged'?'bow':'blade'));}
  return out;
 }
 function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(const a of list)for(const n of characterTriangles(a,v.time||0))out.push(n);const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
 function fallbackActors(ctx,v,list){return projectTriangles(ctx,v,list.map(a=>characterTriangles(a,v.time||0)));}
+// Match the WebGL material response in the Canvas path; no presentation fork.
+function shadeMaterial(c,normal,m,tilt,rise){
+ if(m<.1)return c;
+ const unit=v=>{const l=Math.hypot(...v);return v.map(n=>n/l);},dot=(a,b)=>a.reduce((s,n,i)=>s+n*b[i],0),n=unit(normal);
+ if(m<1.5){const d=Math.max(0,dot(n,unit([-.6,.9,-.45])));return c.map((x,j)=>x*(.70+.30*d)+[.035,.025,.008][j]*d);}
+ const k=unit([-.65,.85,.75]),f=unit([.7,.35,-.65]),v=[0,tilt,rise],kd=Math.max(0,dot(n,k)),fd=Math.max(0,dot(n,f));
+ const [ambient,diff,spec,power]=m<2.5?[.52,.43,.08,16]:m<3.5?[.49,.45,.018,8]:m<4.5?[.43,.49,.17,18]:m<5.5?[.36,.51,.43,28]:m<6.5?[.43,.48,.12,22]:[.60,.34,.14,20];
+ const h=unit(k.map((x,i)=>x+v[i])),shine=Math.pow(Math.max(0,dot(n,h)),power)*spec*kd,rim=Math.pow(1-Math.max(0,Math.min(1,dot(n,v))),3)*fd;
+ return c.map((x,j)=>x*(ambient+diff*kd+.14*fd)+[1,.88,.73][j]*shine+[.18,.44,.60][j]*rim*.10);
+}
 function projectTriangles(ctx,v,groups){
  if(v.stage.w<=0||v.stage.h<=0||v.scale<=0)return false;
  const tilt=v.portrait?.32:.88,rise=Math.sqrt(1-tilt*tilt),faces=[],light=[-.6,.9,-.45],len=Math.hypot(...light);
  for(const data of groups){for(let i=0;i<data.length;i+=27){
-  const normal=data.slice(i+6,i+9),c=data.slice(i+3,i+6),emissive=Math.hypot(...normal)<.1,d=Math.max(0,normal.reduce((sum,n,j)=>sum+n*light[j]/len,0));
-  const color=c.map((n,j)=>Math.round(255*Math.max(0,Math.min(1,emissive?n:n*(.70+.30*d)+[.035,.025,.008][j]*d))));
+  const normal=data.slice(i+6,i+9),c=data.slice(i+3,i+6),m=Math.hypot(...normal);
+  const shaded=shadeMaterial(c,normal,m,tilt,rise);const color=shaded.map(n=>Math.round(255*Math.max(0,Math.min(1,n))));
   const pts=[],depth=[];for(let k=0;k<3;k++){const j=i+k*9,x=data[j],y=data[j+1],z=data[j+2];pts.push([v.stage.x+v.stage.w*.5+(x-v.cam.x)*v.scale,v.centerY+((z-v.cam.y)*tilt-y*rise)*v.scale]);depth.push(z*rise+y*tilt);}
   faces.push({pts,depth:(depth[0]+depth[1]+depth[2])/3,color:'rgb('+color.join(',')+')'});
  }}
@@ -187,7 +199,7 @@ function projectTriangles(ctx,v,groups){
 }
 
 function item(ctx,v,id,tint,force2d=false){try{
- const profile=window.ProjectGameArt.weapon(id),name=profile.mesh,parts=mesh[name]||backupWeapon(name);
+ const profile=window.ProjectGameArt.weapon(id),name=profile.mesh,parts=weaponAsset(name);
  const out=[];asset(out,parts,0,0,0,1,.28,tint?((part,original)=>/grip|handle|string|leather|wood/i.test(part)?original:mix(original,tint,.42)):null,[0,0,0],.25);
  if(!out.length)return false;
  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
