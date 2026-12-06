@@ -1,6 +1,6 @@
 /* Export the exact shared runtime model as a portable glTF 2.0 file. No dependencies. */
 'use strict';
-function exportAssassin(styleSource,partsSource,weaponsSource){
+function exportAssassin(styleSource,partsSource,weaponsSource,level='compact'){
  const c={};c.window=c;
  for(const src of [styleSource,partsSource,weaponsSource])new Function("globalThis","window",src)(c,c);
  const art=c.ProjectGameArt,modules=c.ProjectGameCharacterParts,o=art.customizationOptions;
@@ -12,7 +12,7 @@ function exportAssassin(styleSource,partsSource,weaponsSource){
  function part(name,color,v,f,emissive=false,material=null){parts.push({name,color,v,f,emissive,material:material??(/^(hair|brow|beard)/.test(name)?6:/^eye/.test(name)?7:2)});}
  function patch(name,color,v,emissive=false){const f=[];for(let i=1;i<v.length-1;i++)f.push(0,i,i+1);part(name,color,v,f,emissive);}
  function wedge(name,color,base,tip){const v=[...base,tip],f=[];for(let i=0;i<base.length;i++)f.push(i,(i+1)%base.length,base.length);for(let i=1;i<base.length-1;i++)f.push(0,i+1,i);part(name,color,v,f);}
- const g={part,patch,wedge};modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,o);modules.outfit(g,look,o,palette);
+ const g={part,patch,wedge};modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,o);modules.outfit(g,look,o,palette);if(level!=='compact')modules.detail(g,look,palette,level);
  const rotate=(p,rx,ry)=>{let [x,y,z]=p;[y,z]=[y*Math.cos(rx)-z*Math.sin(rx),y*Math.sin(rx)+z*Math.cos(rx)];return [x*Math.cos(ry)+z*Math.sin(ry),y,-x*Math.sin(ry)+z*Math.cos(ry)]};
  for(const [side,s] of [["L",-1],["R",1]])for(const p of c.PROJECTGAME_WEAPON_MESHES.dagger){const v=[];for(let i=0;i<p.vertices.length;i+=3){const q=rotate(p.vertices.slice(i,i+3),Math.PI*.40,s*.18);v.push([q[0]+s*.45,q[1]+.92,q[2]+.03]);}part("dagger_"+p.name+"_"+side,/grip|handle|string|leather|wood/i.test(p.name)?p.color:mix(p.color,look.weaponTint,.42),v,p.faces,false,p.material||5);}
  const doc={asset:{version:"2.0",generator:"ProjectGame assassin asset exporter",extras:{preset:"A / Media / ranger / Raccolti / Lieve",units:"meters (model space)",rig:"Rigid node hierarchy, not weighted skinning",source:"art/character-parts.js and art/mesh-pack.js"}},scene:0,scenes:[{name:"Assassin — founder reference",nodes:[0]}],nodes:[],meshes:[],materials:[],accessors:[],bufferViews:[],buffers:[]};
@@ -30,5 +30,5 @@ function exportAssassin(styleSource,partsSource,weaponsSource){
  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let encoded="";for(let i=0;i<bytes.length;i+=3){const v=(bytes[i]<<16)|((bytes[i+1]||0)<<8)|(bytes[i+2]||0);encoded+=alphabet[(v>>18)&63]+alphabet[(v>>12)&63]+(i+1<bytes.length?alphabet[(v>>6)&63]:"=")+(i+2<bytes.length?alphabet[v&63]:"=");}
  doc.buffers.push({byteLength:bytes.length,uri:"data:application/octet-stream;base64,"+encoded});doc.extras={triangles,parts:doc.meshes.length};return doc;
 }
-if(require.main===module){const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');const doc=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'));fs.writeFileSync(path.join(root,'art/assets/assassin-hero.gltf'),JSON.stringify(doc));console.log(doc.extras);}
+if(require.main===module){const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');const doc=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'));fs.writeFileSync(path.join(root,'art/assets/assassin-hero.gltf'),JSON.stringify(doc));const master=exportAssassin(read('art/style.js'),read('art/character-parts.js'),read('art/mesh-pack.js'),'master');fs.writeFileSync(path.join(root,'art/assets/assassin-hero-master.gltf'),JSON.stringify(master));console.log({compact:doc.extras,master:master.extras});}
 module.exports=exportAssassin;
