@@ -37,7 +37,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await cdp('Emulation.setDeviceMetricsOverride',{width:852,height:393,deviceScaleFactor:1,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});
  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
  await cdp('Page.navigate',{url});await ready();
- assert.equal(await evaluate('window.ProjectGame3D.state'),'ready','WebGL must initialize in Chromium');
+ assert.equal(await evaluate('window.ProjectGame3D.state'),'ready','WebGL must initialize in Chromium: '+await evaluate('window.ProjectGame3D.error'));
  await waitFor(()=>evaluate('document.querySelector("#hubPreview").width>50'),'preview dimensions');
  await screenshot('01-body-webgl');
  await click('editor:head');await select('face','C');await select('eyes','Aperti');await select('eyeColor','Ambra');await select('eyeGlow','Spento');
