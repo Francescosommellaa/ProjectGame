@@ -10,3 +10,7 @@ Prototipo browser 0.5 — hub e progressione locale. Aprire `index.html` da un s
 - Laboratorio combattimento precedente: aggiungere `?lab=1` all'URL. Controlli touch: joystick sinistro movimento, destro mira, pulsanti schivata e abilità. Campo competitivo fisso 16:9.
 
 Le quantità di XP, le percentuali di drop e i prezzi sono provvisori. Le varianti dei mondi e i cosmetici usano gli asset esistenti; non sono contenuti grafici definitivi.
+
+## Sviluppo e coerenza visiva
+
+Leggere [AGENTS.md](AGENTS.md), [Art direction](art/ART_DIRECTION.md) e [Style contract](art/STYLE_CONTRACT.md). Il catalogo condiviso è `art/style.js`. Eseguire `node --test tests/art-contract.test.cjs` prima di ogni modifica ai contenuti.
