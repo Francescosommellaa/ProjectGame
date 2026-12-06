@@ -1,7 +1,7 @@
 /* ProjectGame 3D presentation adapter. Simulation stays in the original 2D coordinates. */
 (function(){
 'use strict';
-const api={state:'loading',error:null,ground,actors,item,fallbackActors,characterTriangles};window.ProjectGame3D=api;
+const api={state:'loading',error:null,ground,actors,item,fallbackActors,characterTriangles,createDetailController,selectDetail,detailStats:()=>({...lastDetail})};window.ProjectGame3D=api;
 const canvas=document.createElement('canvas'), tilt=.88, rise=Math.sqrt(1-tilt*tilt);
 let gl,program,staticBuffer,dynamicBuffer,loc,mesh={},groundKey='',groundCount=0;
 function fail(e){api.state='fallback';api.error=String(e);console.warn('ProjectGame 3D fallback:',e);}
@@ -55,8 +55,25 @@ function ground(ctx,v){try{if(!prepare(v))return false;const key=v.world.x+':'+v
 const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
 const shade=(c,f)=>c.map(v=>Math.max(0,Math.min(1,v*f)));
 const modelCache=new Map();
-function characterKit(look){
- const {weaponTint,...geometryLook}=look,key=JSON.stringify(geometryLook);if(modelCache.has(key))return modelCache.get(key);
+const detailRules=window.ProjectGameArt.detail;
+function createDetailController(){
+ let compact=false,slow=0,fast=0;
+ return {update(ms){if(!Number.isFinite(ms)||ms<=0||ms>250)return compact?'compact':'gameplay';
+  if(ms>detailRules.performance.slowMs){slow++;fast=0;}else if(ms<detailRules.performance.recoverMs){fast++;slow=0;}else{slow=0;fast=0;}
+  if(slow>=detailRules.performance.slowFrames){compact=true;slow=0;}
+  if(fast>=detailRules.performance.recoverFrames){compact=false;fast=0;}
+  return compact?'compact':'gameplay';
+ },get level(){return compact?'compact':'gameplay';}};
+}
+const adaptiveDetail=createDetailController();let lastDetail={master:0,gameplay:0,compact:0,bodyTriangles:0,totalTriangles:0};
+function selectDetail(v,a,backend='webgl',adaptive='gameplay'){
+ if(backend==='canvas')return 'compact';
+ if(v.portrait)return 'master';
+ const height=a.radius*2.7*2*Math.sqrt(1-.88*.88)*v.scale;
+ return adaptive==='compact'||height<detailRules.performance.smallActorPx?'compact':'gameplay';
+}
+function characterKit(look,level='compact'){
+ const {weaponTint,...geometryLook}=look,key=level+':'+JSON.stringify(geometryLook);if(modelCache.has(key))return modelCache.get(key);
  const parts=[];
  function part(name,color,vertices,faces,emissive=false,material=null){const m=material??(/^(hair|brow|beard)/.test(name)?6:/^eye/.test(name)?7:color===skin||/^(head|nose|mouth|ear|neck|cheek)/.test(name)?2:color===steel||color===trim||/^(buckle|accessory|outfit_closure)/.test(name)?5:color===leather||/^(belt|crossstrap|bracer|boot)/.test(name)?4:3);parts.push({name,color,vertices:vertices.flat(),faces,emissive,material:m});}
  function patch(name,color,vertices,emissive=false){const faces=[];for(let k=1;k<vertices.length-1;k++)faces.push(0,k,k+1);part(name,color,vertices,faces,emissive);}
@@ -64,7 +81,7 @@ function characterKit(look){
  const spec=window.ProjectGameArt.customizationOptions.skins[look.skin],skin=look.tone,cloth=rgb(spec.cloth),leather=rgb(spec.leather),dark=shade(cloth,.72),steel=rgb(spec.metal),trim=rgb(spec.trim);
  const red=mix(rgb(spec.accent),look.tint,.24),modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
  const palette={skin,cloth,dark,leather,metal:steel,trim,accent:red,torso:red,pelvis:dark},g={part,patch,wedge};
- modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,options);modules.outfit(g,look,options,palette);
+ modules.body(g,look,palette);modules.limbs(g,look,palette);modules.head(g,look,options);modules.outfit(g,look,options,palette);modules.detail(g,look,palette,level);
  if(modelCache.size>=24)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
 }
 // Emergency assets for browsers without the compressed mesh decoder.
@@ -127,16 +144,38 @@ function makePose(a,time){
  function socket(p,side,weapon){const sign=side==='L'?-1:1;const reverse=hero&&!bow&&!sword&&side==='R';const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40+(reverse?Math.PI:0),weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
  return {part,socket};
 }
-function characterTriangles(a,time=0,includeWeapon=true){
+const compiledMesh=new WeakMap();
+function compilePart(p){
+ if(compiledMesh.has(p))return compiledMesh.get(p);
+ const normals=[],faces=[],v=p.vertices;
+ for(let i=0;i<p.faces.length;i+=3){const a=p.faces[i]*3,b=p.faces[i+1]*3,c=p.faces[i+2]*3,ux=v[b]-v[a],uy=v[b+1]-v[a+1],uz=v[b+2]-v[a+2],vx=v[c]-v[a],vy=v[c+1]-v[a+1],vz=v[c+2]-v[a+2];const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.hypot(x,y,z);if(l<1e-10)continue;const m=p.emissive?0:(p.material||1)/l;normals.push(x*m,y*m,z*m);faces.push(a,b,c);}
+ const result={normals,faces};compiledMesh.set(p,result);return result;
+}
+function posedAsset(out,parts,a,heading,scale,pose,tint){
+ const sn=Math.sin(heading),cs=Math.cos(heading),matrices=new Map();
+ for(const p of parts){
+  let m=matrices.get(p.name);if(!m){
+   const o=pose([0,0,0],p.name),ex=pose([1,0,0],p.name).map((x,i)=>x-o[i]),ey=pose([0,1,0],p.name).map((x,i)=>x-o[i]),ez=pose([0,0,1],p.name).map((x,i)=>x-o[i]);
+   const rotate=q=>[q[0]*cs+q[2]*sn,q[1],-q[0]*sn+q[2]*cs];
+   m=[rotate(o),rotate(ex),rotate(ey),rotate(ez)];matrices.set(p.name,m);
+  }
+  const [o,x,y,z]=m,v=p.vertices,pts=new Float64Array(v.length),{normals,faces}=compilePart(p),color=tint?tint(p.name,p.color):p.color;
+  for(let i=0;i<v.length;i+=3){const u=v[i],w=v[i+1],q=v[i+2];pts[i]=a.x+scale*(o[0]+x[0]*u+y[0]*w+z[0]*q);pts[i+1]=scale*(o[1]+x[1]*u+y[1]*w+z[1]*q);pts[i+2]=a.y+scale*(o[2]+x[2]*u+y[2]*w+z[2]*q);}
+  for(let i=0;i<faces.length;i+=3){const u=normals[i],w=normals[i+1],q=normals[i+2],nx=x[0]*u+y[0]*w+z[0]*q,ny=x[1]*u+y[1]*w+z[1]*q,nz=x[2]*u+y[2]*w+z[2]*q;
+   for(let j=i;j<i+3;j++){const k=faces[j];out.push(pts[k],pts[k+1],pts[k+2],color[0],color[1],color[2],nx,ny,nz);}
+  }
+ }
+}
+function characterTriangles(a,time=0,includeWeapon=true,level='compact'){
  const out=[];if(a.dead)return out;
- const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.completeAppearance(a.appearance,a.ally),pose=makePose(a,time),kit=characterKit(look),hit=saturate((a.flash||0)/.15);
- asset(out,kit,a.x,0,a.y,s,heading,(name,c)=>hit&&!/^eye/.test(name)?mix(c,[1,.72,.47],hit*.25):c,[0,0,0],0,pose.part);
+ const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.completeAppearance(a.appearance,a.ally),pose=makePose(a,time),kit=characterKit(look,Object.hasOwn(detailRules,level)&&level!=='performance'?level:'compact'),hit=saturate((a.flash||0)/.15);
+ posedAsset(out,kit,a,heading,s,pose.part,(name,c)=>hit&&!/^eye/.test(name)?mix(c,[1,.72,.47],hit*.25):c);
  if(includeWeapon){const profile=window.ProjectGameArt.weapon(a.weapon),weapon=profile.mesh,weaponParts=weaponAsset(weapon);
  for(const side of profile.hands)asset(out,weaponParts,a.x,0,a.y,s,heading,(name,original)=>/grip|handle|string|leather|wood/i.test(name)?original:mix(original,look.weaponTint,.42),[0,0,0],0,p=>pose.socket(p,side,profile.pose==='ranged'?'bow':'blade'));}
  return out;
 }
-function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(const a of list)for(const n of characterTriangles(a,v.time||0))out.push(n);const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
-function fallbackActors(ctx,v,list){return projectTriangles(ctx,v,list.map(a=>characterTriangles(a,v.time||0)));}
+function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[],adaptive=v.portrait?'gameplay':adaptiveDetail.update(v.frameMs),stats={master:0,gameplay:0,compact:0,bodyTriangles:0,totalTriangles:0};for(const a of list){if(a.dead)continue;const level=selectDetail(v,a,'webgl',adaptive),body=characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),level);stats[level]++;stats.bodyTriangles+=body.reduce((n,p)=>n+compilePart(p).faces.length/3,0);const data=characterTriangles(a,v.time||0,true,level);for(const n of data)out.push(n);}stats.totalTriangles=out.length/27;lastDetail=stats;const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
+function fallbackActors(ctx,v,list){const live=list.filter(a=>!a.dead),groups=live.map(a=>characterTriangles(a,v.time||0,true,'compact'));lastDetail={master:0,gameplay:0,compact:live.length,bodyTriangles:live.reduce((n,a)=>n+characterKit(window.ProjectGameArt.completeAppearance(a.appearance,a.ally),'compact').reduce((s,p)=>s+compilePart(p).faces.length/3,0),0),totalTriangles:groups.reduce((n,d)=>n+d.length/27,0)};return projectTriangles(ctx,v,groups);}
 // Match the WebGL material response in the Canvas path; no presentation fork.
 function shadeMaterial(c,normal,m,tilt,rise){
  if(m<.1)return c;

@@ -82,7 +82,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
    if(!args.close){ctx.fillStyle='#0f121688';ctx.beginPath();ctx.ellipse(w*.5,centerY,scale*18,scale*6,0,0,Math.PI*2);ctx.fill();}
    const v={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:1,portrait:true,time:0},r=ProjectGame3D;
    const ok=args.force2d?r.fallbackActors(ctx,v,[a]):r.actors(ctx,v,[a]);if(!ok)throw Error('Character plate render failed: '+r.error);
-   return {triangles:r.characterTriangles(a,0).length/27,state:r.state,backend:args.force2d?'canvas':'webgl'};
+   return {triangles:r.detailStats?.().totalTriangles??r.characterTriangles(a,0).length/27,detail:r.detailStats?.(),state:r.state,backend:args.force2d?'canvas':'webgl'};
   }.toString()+')('+JSON.stringify(args)+')');
   console.log('PLATE '+name+' '+JSON.stringify(data));await screenshot(name);
  };
@@ -106,6 +106,31 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await paint('27-assassin-reference-face',{...male,hair:'Raccolti',eyeGlow:'Lieve'},Math.PI/2,{presentation:'inspect'},'dagger',true);
  await paint('28-assassin-reference-canvas',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'},'dagger',false,true);
 
+ // Benchmark the real geometry assembly path and record actual selected runtime levels.
+ // The baseline is the identical scenario on the parent commit; no timing pass/fail on shared CI hardware.
+ const metrics=await evaluate('('+function(){
+  const r=ProjectGame3D,a={x:0,y:0,radius:14,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{body:'A',build:'Media',hair:'Raccolti',skin:'ranger'}};
+  const results={backend:r.state,assembly:[],frames:[]};
+  const levels=r.selectDetail?['compact','gameplay','master']:['compact'];
+  for(const level of levels){const times=[];let triangles=0;for(let i=0;i<8;i++)r.characterTriangles(a,0,true,level);
+   for(let i=0;i<36;i++){const start=performance.now();for(let j=0;j<8;j++){const d=r.characterTriangles({...a,angle:i*.1,step:i*.15,vx:80,vy:20},i*.016,true,level);triangles=d.length/27;}times.push(performance.now()-start);}
+   times.sort((a,b)=>a-b);results.assembly.push({level,actors:8,trianglesPerActor:triangles,p50Ms:times[18],p95Ms:times[34]});
+  }
+  if(r.selectDetail){const c=document.createElement('canvas');c.width=852;c.height=393;const ctx=c.getContext('2d'),v={stage:{x:0,y:0,w:852,h:393},cam:{x:0,y:0},scale:2,centerY:196,dpr:1,time:0,frameMs:12};
+   // Observe the actual controller state before injecting deterministic frame samples.
+   r.actors(ctx,v,[a,{...a,x:70,ally:false}]);results.observedCombat=r.detailStats();
+   // CI software rendering may legitimately have downgraded during prior scenes.
+   // Explicitly exercise real renderer recovery/degradation with synthetic frame intervals.
+   for(let i=0;i<120;i++)r.actors(ctx,v,[]);
+   r.actors(ctx,v,[a,{...a,x:70,ally:false}]);results.frames.push({context:'combat-recovered',...r.detailStats()});
+   for(let i=0;i<24;i++)r.actors(ctx,{...v,frameMs:25},[]);
+   r.actors(ctx,{...v,frameMs:25},[a,{...a,x:70,ally:false}]);results.frames.push({context:'combat-slow',...r.detailStats()});
+   r.actors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'portrait',...r.detailStats()});
+   r.fallbackActors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'canvas',...r.detailStats()});
+  }return results;
+ }.toString()+')()');
+ if(metrics.frames.length){assert.equal(metrics.frames[0].gameplay,2);assert.equal(metrics.frames[1].compact,2);assert.equal(metrics.frames[2].master,1);assert.equal(metrics.frames[3].compact,1);}
+ fs.writeFileSync(path.join(out,'detail-performance.json'),JSON.stringify(metrics,null,2));console.log('DETAIL_PERFORMANCE '+JSON.stringify(metrics));
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
  console.log('CHARACTER_BROWSER_PASS');

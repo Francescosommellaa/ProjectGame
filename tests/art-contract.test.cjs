@@ -130,3 +130,31 @@ test('limb catalog is indexed, and inspection and hero poses are cosmetic',()=>{
 test('approved assassin preset uses the new mesh modules and retains all cosmetic options',()=>{const c={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(parts,c);vm.runInNewContext(renderer,c);const m=c.ProjectGameCharacterParts,r=c.window.ProjectGame3D,o=art.customizationOptions,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'};assert.equal(m.assassinPreset(art.completeAppearance({})),true);assert.equal(m.assassinPreset(art.completeAppearance({body:'B'})),false);for(const face of art.character.face)for(const hair of art.character.hair)for(const eyes of o.eyes)for(const beard of o.beard){const v={...a,appearance:{face,hair,eyes,beard}};const d=r.characterTriangles(v,0,false);assert.ok(d.length/27<1800&&d.every(Number.isFinite));}assert.notEqual(JSON.stringify(r.characterTriangles({...a,appearance:{hair:'Corti'}},0,false)),JSON.stringify(r.characterTriangles({...a,appearance:{hair:'Raccolti'}},0,false)));});
 
 test('portable glTF is a reproducible export of the exact shared runtime asset',()=>{const exportAssassin=require('../tools/export-assassin.cjs'),actual=exportAssassin(read('art/style.js'),parts,read('art/mesh-pack.js')),saved=JSON.parse(read('art/assets/assassin-hero.gltf'));assert.deepEqual(actual,saved);assert.equal(saved.asset.version,'2.0');assert.ok(saved.meshes.length>50);assert.ok(saved.extras.triangles>1500);const bytes=Buffer.from(saved.buffers[0].uri.split(',')[1],'base64');assert.equal(bytes.length,saved.buffers[0].byteLength);for(const v of saved.bufferViews)assert.ok(v.byteOffset%4===0&&v.byteOffset+v.byteLength<=bytes.length);for(const m of saved.meshes){const p=m.primitives[0],a=saved.accessors[p.attributes.POSITION],n=saved.accessors[p.attributes.NORMAL];assert.equal(a.count,n.count);assert.equal(a.count%3,0);}assert.ok(saved.nodes.some(n=>n.name==='Hand_L'));assert.ok(saved.nodes.some(n=>n.name==='Hand_R'));});
+
+test('contextual mesh detail is explicit, bounded and never changes sockets or simulation',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{body:'A',build:'Media',skin:'ranger'}},before=JSON.stringify(a),geo=x=>JSON.stringify(x.filter((_,i)=>i%9<3));
+ const counts={};for(const level of ['compact','gameplay','master']){const d=r.characterTriangles(a,0,false,level);counts[level]=d.length/27;assert.ok(counts[level]<=art.detail[level].bodyTriangles);assert.ok(d.every(Number.isFinite));}
+ assert.ok(counts.master>counts.gameplay&&counts.gameplay>counts.compact);
+ for(const weapon of Object.keys(art.weapons))for(const state of [{},{vx:100,step:.6,moveAngle:0},{dashing:true},{attacking:true,attackProgress:.6},{attacking:true,attackProgress:1},{recovering:true,recoveryProgress:.5},{flash:.15}]){
+  const actor={...a,weapon,...state},w0=geo(r.characterTriangles(actor,0,true,'compact').slice(r.characterTriangles(actor,0,false,'compact').length));
+  for(const level of ['gameplay','master']){const d=r.characterTriangles(actor,0,false,level),full=r.characterTriangles(actor,0,true,level);assert.ok(d.every(Number.isFinite)&&full.every(Number.isFinite));assert.equal(geo(full.slice(d.length)),w0);assert.ok((full.length-d.length)/27<=art.detail[level].weaponTriangles*art.weapons[weapon].hands.length);}
+ }
+ assert.equal(JSON.stringify(a),before);
+ assert.equal(r.selectDetail({portrait:true,scale:1},a),'master');assert.equal(r.selectDetail({portrait:true,scale:1},a,'canvas'),'compact');
+ assert.equal(r.selectDetail({scale:2},a),'gameplay');assert.equal(r.selectDetail({scale:.1},a),'compact');
+ const c=r.createDetailController();for(let i=0;i<23;i++)assert.equal(c.update(24),'gameplay');assert.equal(c.update(24),'compact');for(let i=0;i<119;i++)assert.equal(c.update(12),'compact');assert.equal(c.update(12),'gameplay');
+ assert.equal(c.update(1000),'gameplay');
+ assert.match(game,/frameMs:dt\*1000/);
+});
+test('all supported body/build/skin options preserve the compact gate and high tier ceilings',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const r=ctx.window.ProjectGame3D;
+ for(const body of art.character.body)for(const build of art.character.build)for(const skin of Object.keys(art.customizationOptions.skins))for(const level of ['compact','gameplay','master']){
+  const a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger',appearance:{body,build,skin,face:'C',hair:'Treccia',beard:'Corta',eyes:'Aperti'}};
+  const d=r.characterTriangles(a,0,false,level);assert.ok(d.length/27<=art.detail[level].bodyTriangles);assert.ok(d.every(Number.isFinite));for(let i=0;i<d.length;i+=9){assert.ok(Math.abs(d[i])<a.radius*2);assert.ok(d[i+1]<a.radius*5.5);assert.ok(Math.abs(d[i+2])<a.radius*2);}
+ }
+});
+
+test('master glTF export reproduces the authored portrait geometry without changing the compact artifact',()=>{const fn=require('../tools/export-assassin.cjs'),saved=JSON.parse(read('art/assets/assassin-hero-master.gltf')),compact=JSON.parse(read('art/assets/assassin-hero.gltf'));assert.deepEqual(fn(read('art/style.js'),parts,read('art/mesh-pack.js'),'master'),saved);assert.ok(saved.extras.triangles>compact.extras.triangles);assert.ok(saved.extras.triangles<art.detail.master.bodyTriangles+2*art.detail.master.weaponTriangles);});

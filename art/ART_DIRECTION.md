@@ -23,3 +23,6 @@ Retain the forest reference's layered foliage, warm directional light, cool shad
 5. Verify on real WebGL/mobile hardware before merging.
 
 The current prototype includes preliminary meshes, a WebGL adapter and rigid-part animation. These are technical prototypes, not final character art. Real GPU and mobile visual validation remains outstanding. Follow the mandatory [style contract](STYLE_CONTRACT.md) and repository [AGENTS.md](../AGENTS.md) for all extensions.
+
+## Detail priorities by context
+The founder approved quality-first master assets for hub, creator and armory, with simplified but recognizable geometry in the fixed tactical view. Lower frame rate in the hub is acceptable (target 30–60); gameplay responsiveness and stable frame pacing take precedence (target 60, optional 120 on suitable devices). Author deliberate mesh detail; avoid arbitrary triangle caps as an artistic ceiling. Keep the existing identity, color palette, rig and weapon silhouettes across LODs. See STYLE_CONTRACT.md for context budgets and required verification.
