@@ -185,3 +185,5 @@ test('all generated actor surfaces resolve registered materials across cosmetics
  assert.notDeepEqual(normal,tinted);
  assert.match(game,/surfaceColor\('stone'/);assert.match(game,/surfaceColor\('skin'/);assert.match(renderer,/materials\.packedMaterial/);
 });
+
+test('non-gameplay material presentation has its own registered studio response without changing tactical lighting',()=>{const m=art.materialSystem;assert.equal(m.lightingFor({portrait:true}),m.lights.presentation);assert.equal(m.lightingFor({portrait:false}),m.lights.standard);assert.equal(m.lightingFor({portrait:true,lighting:'warm'}),m.lights.warm);assert.notDeepEqual(m.shade('metal',[.6,.6,.6],[0,.8,.6],[0,.32,.9474],m.lights.presentation),m.shade('metal',[.6,.6,.6],[0,.8,.6],[0,.32,.9474],m.lights.standard));assert.match(renderer,/materials\.lightingFor\(v\)/);});
