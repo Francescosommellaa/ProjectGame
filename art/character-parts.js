@@ -31,8 +31,8 @@ const hairStyles={
  Corti(g,h,l){
   g.loft('hair',h,[[1.76,0,-.035,.166,.13],[1.86,0,-.029,.174,.151],[1.93,0,-.033,.125,.11],[1.955,0,-.047,.042,.06]],10);
   g.wedge('hair',l,[[-.14,1.86,.052],[-.035,1.925,.11],[.09,1.89,.113],[.02,1.84,.151]],[-.047,1.975,-.015]);
-  g.wedge('hair',h,[[-.134,1.86,.085],[-.048,1.91,.132],[.008,1.84,.169]],[-.135,1.60,.085]);
-  g.wedge('hair',l,[[.005,1.912,.104],[.105,1.875,.099],[.13,1.81,.12]],[.055,1.65,.16]);
+  g.wedge('hair',h,[[-.145,1.86,.085],[-.073,1.91,.132],[-.045,1.84,.153]],[-.143,1.62,.075]);
+  g.wedge('hair',l,[[.025,1.912,.104],[.105,1.875,.099],[.13,1.81,.12]],[.126,1.675,.127]);
   g.wedge('hair',h,[[.11,1.87,.04],[.17,1.80,.04],[.15,1.80,-.08]],[.13,1.62,.08]);
  },
  Lunghi(g,h,l){hairStyles.Corti(g,h,l);for(const s of [-1,1])g.wedge('hair',s===1?h:l,[[s*.12,1.83,-.06],[s*.173,1.78,-.03],[s*.12,1.77,-.155]],[s*.12,1.49,-.13]);g.wedge('hair',h,[[-.10,1.8,-.13],[.10,1.8,-.13],[0,1.85,-.20]],[.015,1.46,-.18]);},
@@ -60,11 +60,11 @@ function head(g,look,options){
  g.loft('head',skin,rings.map(([y,w,d,z])=>[y,0,z,w,d]),12);
  const put=(name,color,points,offset=.004,emissive=false)=>g.patch(name,color,points.map(([x,y])=>[x,y,surface(rings,x,y)+offset]),emissive);
  for(const s of [-1,1]){
-  const ear=s*(rings[2][1]+.005);g.loft('ear',shade(skin,.86),[[1.62,ear,-.01,.018,.022],[1.69,ear,-.01,.032,.037],[1.73,ear,-.01,.018,.021]],6);
+  const ear=s*(rings[2][1]+.005);g.loft('ear',shade(skin,.86),[[1.62,ear,-.01,.018,.022],[1.69,ear,-.01,.024,.030],[1.73,ear,-.01,.018,.021]],6);
   put('cheek',shade(skin,.89),[[s*.036,1.648],[s*.12,1.66],[s*.091,1.602],[s*.042,1.58]],.003);
   const pts=eyes[look.eyes].map(([x,y])=>[x*s,y]);const mid=[s*.073,1.706];
-  put('eye_socket',rgb('392b34'),pts.map(([x,y])=>[mid[0]+(x-mid[0])*1.20,mid[1]+(y-mid[1])*1.36]),.007);
-  put('eye',rgb('c5c6bc'),pts,.012);
+  put('eye_socket',rgb('392b34'),pts.map(([x,y])=>[mid[0]+(x-mid[0])*1.14,mid[1]+(y-mid[1])*1.24]),.007);
+  put('eye',rgb('aeb4ac'),pts,.012);
   const iris=rgb(options.eyeColor[look.eyeColor]),cx=s*.072;
   if(look.eyeGlow==='Lieve')put('eye',shade(iris,1.12),pts.map(([x,y])=>[cx+(x-cx)*.83,1.706+(y-1.706)*.85]),.017,true);
   else {put('eye',iris,[[cx-.016,1.697],[cx-.013,1.717],[cx+.013,1.717],[cx+.016,1.697]],.018);put('eye',rgb('282733'),[[cx-.006,1.699],[cx-.005,1.716],[cx+.005,1.716],[cx+.006,1.699]],.021);}

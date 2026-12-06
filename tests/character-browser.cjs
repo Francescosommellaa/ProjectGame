@@ -27,7 +27,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  ws.addEventListener('message',ev=>{const m=JSON.parse(ev.data);if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}else if(m.method==='Runtime.exceptionThrown'){errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);}});
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
- const click=action=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-hub="'+action+'"]')+');if(!e||e.disabled)throw Error("Missing action");e.click();return true;})()');
+ const click=action=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-hub="'+action+'"]')+');if(!e||e.disabled)throw Error("Missing action: "+"requested selector");e.click();return true;})()');
  const select=(key,value)=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-field="'+key+'"]')+');if(!e)throw Error("Missing field");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));return e.value;})()');
  const hash=()=>evaluate('document.querySelector("#hubPreview").toDataURL()');
  const screenshot=async(name)=>{await sleep(160);const r=await cdp('Page.captureScreenshot',{format:'jpeg',quality:78,fromSurface:true});fs.writeFileSync(path.join(out,name+'.jpg'),Buffer.from(r.data,'base64'));console.log('SCREENSHOT '+name+' '+r.data);};
@@ -60,7 +60,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await cdp('Page.navigate',{url:url+'?render=2d'});await ready();await click('editor:hair');
  assert.equal(await evaluate('ProjectHub.state().hair'),'Raccolti');await screenshot('06-hair-forced-canvas');
  await click('create');await click('page:weapons');await screenshot('07-armory-forced-canvas');
- await click('page:worlds');await click('world:0:farm');await screenshot('08-farm-forced-canvas');
+ await click('page:home');await click('page:worlds');await click('world:0:farm');await screenshot('08-farm-forced-canvas');
  await cdp('Page.navigate',{url:url+'?lab=1'});await waitFor(()=>evaluate('window.ProjectGame3D?.state==="ready"&&typeof init==="function"'),'lab ready');await evaluate('init("duel","dagger","guardian")');await screenshot('09-duel-webgl');
  // Use the real renderer and packed weapon meshes to render representative
  // frozen phases in a grid, rather than altering the game simulation.
