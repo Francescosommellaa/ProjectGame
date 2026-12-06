@@ -56,7 +56,7 @@ const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
 const shade=(c,f)=>c.map(v=>Math.max(0,Math.min(1,v*f)));
 const modelCache=new Map();
 function characterKit(look){
- const key=JSON.stringify(look);if(modelCache.has(key))return modelCache.get(key);
+ const {weaponTint,...geometryLook}=look,key=JSON.stringify(geometryLook);if(modelCache.has(key))return modelCache.get(key);
  const parts=[];
  function part(name,color,vertices,faces,emissive=false){parts.push({name,color,vertices:vertices.flat(),faces,emissive});}
  function loft(name,color,sections,n=8){
@@ -68,11 +68,11 @@ function characterKit(look){
  }
  function patch(name,color,vertices,emissive=false){const faces=[];for(let k=1;k<vertices.length-1;k++)faces.push(0,k,k+1);part(name,color,vertices,faces,emissive);}
  function wedge(name,color,base,tip){const vertices=[...base,tip],faces=[];for(let k=0;k<base.length;k++)faces.push(k,(k+1)%base.length,base.length);for(let k=1;k<base.length-1;k++)faces.push(0,k+1,k);part(name,color,vertices,faces);}
- const skin=look.tone,cloth=rgb('352531'),leather=rgb('493038'),dark=rgb('242632'),steel=rgb('788c97'),trim=rgb('b38d62');
- const red=mix(rgb('8d303e'),look.tint,.42),sash=mix(rgb('b9444d'),look.tint,.45),hair=rgb('24232e'),hairLight=rgb('393846');
- const build=({Snella:.92,Media:1,Muscolosa:1.08})[look.build],body=look.body==='B',shoulder=(body?.275:.305)*build,waist=(body?.175:.195)*build,hip=(body?.235:.215)*build;
+ const spec=window.ProjectGameArt.customizationOptions.skins[look.skin],skin=look.tone,cloth=rgb(spec.cloth),leather=rgb(spec.leather),dark=shade(cloth,.72),steel=rgb(spec.metal),trim=rgb(spec.trim);
+ const red=mix(rgb(spec.accent),look.tint,.24),sash=shade(red,1.25);
+ const shape={Snella:{shoulder:.93,waist:.88,hip:.95,depth:.91,limb:.9},Media:{shoulder:1,waist:1,hip:1,depth:1,limb:1},Muscolosa:{shoulder:1.08,waist:1.03,hip:1.02,depth:1.10,limb:1.13}}[look.build],build=shape.limb,body=look.body==='B',shoulder=(body?.275:.305)*shape.shoulder,waist=(body?.175:.195)*shape.waist,hip=(body?.235:.215)*shape.hip;
  loft('pelvis',dark,[[.75,0,0,.17,.12],[.87,0,0,hip,.15],[1.00,0,0,waist,.14]]);
- loft('torso',red,[[.93,0,0,waist,.145],[1.12,0,0,waist*.91,.15],[1.33,0,0,shoulder,.18],[1.44,0,0,shoulder*.83,.14],[1.49,0,0,.12,.10]]);
+ loft('torso',red,[[.93,0,0,waist,.145],[1.12,0,0,waist*.91,.15*shape.depth],[1.33,0,body?.018:0,shoulder,(body?.186:.18)*shape.depth],[1.44,0,0,shoulder*.83,.14],[1.49,0,0,.12,.10]]);
  loft('collar',cloth,[[1.39,0,0,.255,.16],[1.46,0,0,.21,.17],[1.51,0,0,.135,.11]]);
  loft('neck',skin,[[1.44,0,0,.08,.075],[1.59,0,0,.084,.085]]);
  loft('belt',leather,[[.89,0,0,hip+.012,.158],[.97,0,0,waist+.025,.159]]);
@@ -100,29 +100,10 @@ function characterKit(look){
   patch('coat_'+side,side==='L'?red:sash,[[s*.045,.94,.171],[outer,.94,.115],[s*(hip+.045),.68,.125],[s*.10,.72,.166]]);
   patch('coat_'+side,shade(red,.72),[[s*.045,.94,-.155],[outer,.94,-.11],[s*(hip+.035),.70,-.12],[s*.10,.73,-.17]]);
  }
- const [jaw,cheek,brow,nose]={A:[.115,.162,.148,.165],B:[.093,.149,.153,.151],C:[.137,.171,.16,.179]}[look.face];
- loft('head',skin,[[body?1.535:1.525,0,.012,.055,.068],[1.58,0,.005,jaw,.112],[1.69,0,0,cheek,.15],[1.77,0,-.008,brow,.145],[1.86,0,-.017,.12,.125],[1.89,0,-.025,.045,.06]],12);
- for(const s of [-1,1]){
-  const ear=s*(cheek+.005);
-  loft('ear',shade(skin,.86),[[1.62,ear,-.01,.018,.022],[1.69,ear,-.01,.032,.037],[1.73,ear,-.01,.018,.021]],6);
-  patch('cheek',shade(skin,.89),[[s*.036,1.648,.143],[s*.12,1.66,.111],[s*.091,1.602,.106],[s*.042,1.58,.114]]);
-  patch('eye_socket',rgb('3b2933'),[[s*.025,1.685,.151],[s*.113,1.695,.121],[s*.117,1.731,.123],[s*.028,1.72,.151]]);
-  patch('eye',rgb('aaf9ff'),[[s*.035,1.693,.155],[s*.105,1.701,.131],[s*.102,1.719,.132],[s*.036,1.713,.155]],true);
-  patch('brow',hair,[[s*.022,1.733,.151],[s*.12,1.748,.114],[s*.119,1.76,.116],[s*.027,1.748,.151]]);
- }
- wedge('nose',shade(skin,1.035),[[-.033,1.665,.148],[0,1.744,.148],[.033,1.665,.148],[0,1.646,.147]],[0,1.666,nose+.019]);
- patch('mouth',shade(skin,.58),[[-.042,1.604,.117],[.043,1.604,.117],[.029,1.614,.122],[-.025,1.611,.122]]);
- if(look.hair==='Rasati')loft('hair',hair,[[1.765,0,-.018,.153,.133],[1.85,0,-.021,.135,.135],[1.902,0,-.021,.066,.087]],10);
- else{
-  loft('hair',hair,[[1.76,0,-.035,.166,.13],[1.86,0,-.029,.174,.151],[1.93,0,-.033,.125,.11],[1.955,0,-.047,.042,.06]],10);
-  wedge('hair',hairLight,[[-.14,1.86,.052],[-.035,1.925,.11],[.09,1.89,.113],[.02,1.84,.151]],[-.047,1.975,-.015]);
-  wedge('hair',hair,[[-.134,1.86,.085],[-.048,1.91,.132],[.008,1.84,.169]],[-.135,1.60,.085]);
-  wedge('hair',hairLight,[[.005,1.912,.104],[.105,1.875,.099],[.13,1.81,.12]], [.055,1.65,.16]);
-  wedge('hair',hair,[[.11,1.87,.04],[.17,1.80,.04],[.15,1.80,-.08]], [.13,1.62,.08]);
-  if(look.hair==='Lunghi'){for(const s of [-1,1])wedge('hair',s===1?hair:hairLight,[[s*.12,1.83,-.06],[s*.173,1.78,-.03],[s*.12,1.77,-.155]], [s*.12,1.43,-.13]);wedge('hair',hair,[[-.10,1.8,-.13],[.10,1.8,-.13],[0,1.85,-.20]],[.015,1.43,-.18]);}
-  else wedge('hair',hair,[[.045,1.91,-.06],[.125,1.87,-.085],[-.04,1.91,-.12]],[.08,1.975,-.155]);
- }
- if(modelCache.size>=64)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
+ const modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
+ modules.head({loft,patch,wedge},look,options);
+ modules.outfit({loft,patch,wedge},look,options,.164);
+ if(modelCache.size>=24)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
 }
 // Emergency assets for browsers without the compressed mesh decoder.
 function backupWeapon(id){
@@ -176,7 +157,7 @@ function makePose(a,time){
    }
    if(/^coat_/.test(name))p=joint(p,[sign*.18,.94,0],[walk*.12+wind*.12,-wind*.07,sign*(.035+speed*.08)]);
   }
-  if(/^(head|eye|nose|brow|mouth|cheek|ear|hair)/.test(name))p=joint(p,[0,1.52,0],[-torso[0]*.45,-torso[1]*.45,-torso[2]*.5]);
+  if(/^(head|eye|nose|brow|mouth|cheek|ear|hair|beard)/.test(name))p=joint(p,[0,1.52,0],[-torso[0]*.45,-torso[1]*.45,-torso[2]*.5]);
   return joint(p,[0,.88,0],torso).map((v,i)=>i===1?v+bob:v);
  }
  function socket(p,side,weapon){const sign=side==='L'?-1:1;const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40,weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
@@ -184,7 +165,7 @@ function makePose(a,time){
 }
 function characterTriangles(a,time=0,includeWeapon=true){
  const out=[];if(a.dead)return out;
- const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.appearance(a.appearance,a.ally),pose=makePose(a,time),kit=characterKit(look),hit=saturate((a.flash||0)/.15);
+ const heading=Math.PI/2-a.angle,s=a.radius*2.7,look=window.ProjectGameArt.completeAppearance(a.appearance,a.ally),pose=makePose(a,time),kit=characterKit(look),hit=saturate((a.flash||0)/.15);
  asset(out,kit,a.x,0,a.y,s,heading,(name,c)=>hit&&!/^eye/.test(name)?mix(c,[1,.72,.47],hit*.25):c,[0,0,0],0,pose.part);
  if(includeWeapon){const profile=window.ProjectGameArt.weapon(a.weapon),weapon=profile.mesh,weaponParts=mesh[weapon]||backupWeapon(weapon);
  for(const side of profile.hands)asset(out,weaponParts,a.x,0,a.y,s,heading,(name,original)=>/grip|handle|string|leather|wood/i.test(name)?original:mix(original,look.weaponTint,.42),[0,0,0],0,p=>pose.socket(p,side,profile.pose==='ranged'?'bow':'blade'));}
