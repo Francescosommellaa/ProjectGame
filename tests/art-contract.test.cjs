@@ -72,7 +72,7 @@ test('module catalog covers all variants and legacy saves remain valid',()=>{
  for(const [a,b] of [[coverage.faces,art.character.face],[coverage.hair,art.character.hair],[coverage.eyes,o.eyes],[coverage.brows,o.brows],[coverage.beard,o.beard]])assert.deepEqual(Array.from(a).sort(),Array.from(b).sort());
  for(const skin of Object.values(o.skins)){assert.ok(coverage.cuts.includes(skin.cut));assert.ok(coverage.accessories.includes(skin.accessory));}
  assert.ok(art.character.hair.length>=5);assert.equal(art.creationState({build:'Media'}).build,'Media');
- const reset=art.creationState();assert.equal(reset.beard,'Nessuna');assert.equal(reset.eyeGlow,'Lieve');
+ const reset=art.creationState();assert.equal(reset.beard,'Nessuna');assert.equal(reset.eyeGlow,'Spento');
  for(let i=0;i<50;i++){const state=art.randomCreation(()=>i/50);assert.equal(JSON.stringify(art.creationState(JSON.parse(JSON.stringify(state)))),JSON.stringify(state));assert.ok(!('skin' in state));}
  assert.equal(art.completeAppearance({skin:'invalid',hairColor:'invalid'}).skin,'ranger');
  assert.ok(game.indexOf('art/character-parts.js')<game.indexOf('art/render3d.js'));
@@ -99,3 +99,30 @@ test('new modules change geometry, not only color; pose and sockets stay indepen
  }
  assert.match(hub,/pointermove/);assert.match(hub,/appearanceReset/);assert.match(hub,/appearanceRandom/);
 });
+
+test('eyes are non-emissive by default, explicit legacy glow remains cosmetic',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'},render=ctx.window.ProjectGame3D;
+ const count=data=>{let n=0;for(let i=0;i<data.length;i+=9)if(Math.hypot(...data.slice(i+6,i+9))<.1)n++;return n;};
+ assert.equal(art.completeAppearance({}).eyeGlow,'Spento');assert.equal(art.completeAppearance({eyeGlow:'Lieve'}).eyeGlow,'Lieve');
+ assert.equal(count(render.characterTriangles(a,0,false)),0);assert.ok(count(render.characterTriangles({...a,appearance:{eyeGlow:'Lieve'}},0,false))>0);
+ for(let i=0;i<50;i++)assert.equal(art.randomCreation(()=>i/50).eyeGlow,'Spento');
+});
+test('authored body catalog emits six distinct torso geometries without loft builders',()=>{
+ const ctx={};vm.runInNewContext(parts,ctx);const modules=ctx.ProjectGameCharacterParts,seen=[];
+ const g={part:(name,color,vertices,faces)=>{seen.push({name,vertices});assert.ok(faces.length%3===0);for(const i of faces)assert.ok(Number.isInteger(i)&&i>=0&&i<vertices.length);}};
+ for(const body of art.character.body)for(const build of art.character.build)modules.body(g,{body,build},{torso:[1,0,0],pelvis:[0,0,0]});
+ assert.equal(seen.length,12);assert.equal(new Set(seen.filter(x=>x.name==='torso').map(x=>JSON.stringify(x.vertices))).size,6);
+});
+
+test('authored weapon assets are shared by gameplay and forced Canvas fallback',()=>{
+ const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(read('art/mesh-pack.js'),ctx);vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);
+ const assets=ctx.window.PROJECTGAME_WEAPON_MESHES,r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true};
+ for(const id of Object.keys(art.weapons)){assert.ok(assets[id].length>=6);for(const p of assets[id]){assert.ok(p.vertices.every(Number.isFinite));assert.ok(p.faces.every(i=>Number.isInteger(i)&&i>=0&&i<p.vertices.length/3));assert.ok(p.material>=3&&p.material<=5);}const body=r.characterTriangles({...a,weapon:id},0,false),full=r.characterTriangles({...a,weapon:id},0,true);assert.ok(full.length>body.length);assert.ok(full.every(Number.isFinite));}
+ const body=r.characterTriangles({...a,weapon:'dagger'},0,false),materials=new Set();for(let i=0;i<body.length;i+=9)materials.add(Math.round(Math.hypot(...body.slice(i+6,i+9))));for(const id of [2,3,4,5,6,7])assert.ok(materials.has(id),'missing material '+id);
+ assert.match(renderer,/weaponParts=weaponAsset\(weapon\)/);assert.match(renderer,/parts=weaponAsset\(name\)/);assert.match(renderer,/shadeMaterial\(c,normal,m,tilt,rise\)/);
+});
+
+test('limb catalog is indexed, and inspection and hero poses are cosmetic',()=>{const ctx={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};vm.runInNewContext(parts,ctx);vm.runInNewContext(renderer,ctx);const r=ctx.window.ProjectGame3D,a={x:0,y:0,radius:11,angle:Math.PI/2,ally:true,weapon:'dagger'};const before=JSON.stringify(a);assert.notDeepEqual(r.characterTriangles({...a,presentation:'inspect'},0,false),r.characterTriangles({...a,presentation:'hero'},0,false));assert.equal(JSON.stringify(a),before);assert.doesNotMatch(renderer,/function loft\(/);assert.match(renderer,/modules\.limbs\(/);});

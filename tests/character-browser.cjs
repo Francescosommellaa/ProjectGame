@@ -6,7 +6,7 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const os=require('node:os');
 const {createHash}=require('node:crypto');
-const root=path.resolve(__dirname,'..'),out=path.join(root,'character-evidence');
+const root=path.resolve(process.env.PG_ROOT||path.join(__dirname,'..')),out=path.resolve(process.env.PG_OUT||path.join(root,'character-evidence'));
 fs.mkdirSync(out,{recursive:true});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const server=http.createServer((req,res)=>{
@@ -30,7 +30,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  const click=action=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-hub="'+action+'"]')+');if(!e||e.disabled)throw Error("Missing action: "+"requested selector");e.click();return true;})()');
  const select=(key,value)=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[data-field="'+key+'"]')+');if(!e)throw Error("Missing field");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));return e.value;})()');
  const hash=()=>evaluate('document.querySelector("#hubPreview").toDataURL()');
- const screenshot=async(name)=>{await sleep(160);const r=await cdp('Page.captureScreenshot',{format:'jpeg',quality:78,fromSurface:true});fs.writeFileSync(path.join(out,name+'.jpg'),Buffer.from(r.data,'base64'));console.log('SCREENSHOT '+name+' '+r.data);};
+ const screenshot=async(name)=>{await sleep(160);const r=await cdp('Page.captureScreenshot',{format:'jpeg',quality:78,fromSurface:true});fs.writeFileSync(path.join(out,name+'.jpg'),Buffer.from(r.data,'base64'));console.log('SCREENSHOT '+(process.env.PG_LABEL||'candidate')+'/'+name+' '+r.data);};
  const ready=async()=>{await waitFor(()=>evaluate('!!window.ProjectHub&&!!document.querySelector("#hubPreview")&&window.ProjectGame3D.state!=="loading"'),'hub ready');};
  const url='http://127.0.0.1:'+server.address().port+'/index.html';
  await cdp('Page.enable');await cdp('Runtime.enable');
@@ -59,14 +59,50 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await click('editor:hair');await select('hair','Raccolti');await select('hairColor','Ramato');
  await cdp('Page.navigate',{url:url+'?render=2d'});await ready();await click('editor:hair');
  assert.equal(await evaluate('ProjectHub.state().hair'),'Raccolti');await screenshot('06-hair-forced-canvas');
- await click('create');await click('page:weapons');await screenshot('07-armory-forced-canvas');
+ await click('create');await screenshot('23-hub-hero-forced-canvas');await click('page:weapons');await screenshot('07-armory-forced-canvas');
  await click('page:home');await click('page:worlds');await click('world:0:farm');await screenshot('08-farm-forced-canvas');
  await cdp('Page.navigate',{url:url+'?lab=1'});await waitFor(()=>evaluate('window.ProjectGame3D?.state==="ready"&&typeof window.combatLab?.state==="function"'),'lab ready');await evaluate('document.querySelector("[data-mode=duel]").click()');assert.equal(await evaluate('combatLab.state().mode'),'duel');assert.ok(await evaluate('combatLab.state().enemies>0'));await screenshot('09-duel-webgl');
  // Use the real renderer and packed weapon meshes to render representative
  // frozen phases in a grid, rather than altering the game simulation.
  await evaluate('(()=>{const c=document.createElement("canvas");c.id="phaseEvidence";c.width=852;c.height=393;c.style="position:fixed;inset:0;width:100%;height:100%;z-index:99999;background:#20252e";document.body.appendChild(c);const ctx=c.getContext("2d");const poses=[{}, {vx:100,step:.6,moveAngle:0},{dashing:true},{attacking:true,attackProgress:.6},{attacking:true,attackProgress:1},{recovering:true,recoveryProgress:.5},{flash:.15}];const labels=["Idle","Move","Sprint","Windup","Strike","Recovery","Hit"];const ws=["dagger","sword","bow"];for(let row=0;row<3;row++)for(let i=0;i<7;i++){const x=i*121,y=row*131;const v={stage:{x,y,w:121,h:125},cam:{x:0,y:0},scale:1.55,centerY:y+108,dpr:1,portrait:true,time:0};const actor={x:0,y:0,radius:14,angle:Math.PI/2+.24,ally:row!==1,weapon:ws[row],appearance:{hair:row===0?"Treccia":row===1?"Raccolti":"Lunghi",skin:row===0?"ranger":row===1?"shade":"vanguard",body:row===1?"B":"A",beard:row===2?"Corta":"Nessuna"},...poses[i]};if(!ProjectGame3D.actors(ctx,v,[actor]))throw Error("Phase rendering failed");ctx.fillStyle="#d7dfdc";ctx.font="10px system-ui";ctx.fillText(ws[row]+" · "+labels[i],x+4,y+12);}return true;})()');
  await screenshot('10-weapon-phase-grid-webgl');
+
+ // Full-sized character plates use the same runtime model, material and rig path.
+ // No concept art or separately drawn assets count as evidence.
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await cdp('Emulation.setDeviceMetricsOverride',{width:1200,height:800,deviceScaleFactor:1,mobile:false});
+ const paint=async(name,appearance,angle=Math.PI/2,pose={},weapon='dagger',close=false,force2d=false,ally=true)=>{
+  const args={appearance,angle,pose,weapon,close,force2d,ally};
+  const data=await evaluate('('+function(args){
+   let c=document.getElementById('phaseEvidence');if(!c){c=document.createElement('canvas');c.id='phaseEvidence';document.body.appendChild(c);}
+   const w=innerWidth,h=innerHeight;c.width=w;c.height=h;c.style='position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;background:#241c2d';
+   const ctx=c.getContext('2d'),grd=ctx.createRadialGradient(w*.5,h*.45,10,w*.5,h*.5,h*.72);grd.addColorStop(0,'#383044');grd.addColorStop(1,'#21192b');ctx.fillStyle=grd;ctx.fillRect(0,0,w,h);
+   const scale=args.close?Math.min(w/24,h/18):Math.min(w/96,h/90),centerY=args.close?h*.5+1.72*37.8*Math.sqrt(1-.32*.32)*scale:h*.91;
+   const a={x:0,y:0,radius:14,angle:args.angle,weapon:args.weapon,ally:args.ally,appearance:args.appearance,...args.pose};
+   if(!args.close){ctx.fillStyle='#0f121688';ctx.beginPath();ctx.ellipse(w*.5,centerY,scale*18,scale*6,0,0,Math.PI*2);ctx.fill();}
+   const v={stage:{x:0,y:0,w,h},cam:{x:0,y:0},scale,centerY,dpr:1,portrait:true,time:0},r=ProjectGame3D;
+   const ok=args.force2d?r.fallbackActors(ctx,v,[a]):r.actors(ctx,v,[a]);if(!ok)throw Error('Character plate render failed: '+r.error);
+   return {triangles:r.characterTriangles(a,0).length/27,state:r.state,backend:args.force2d?'canvas':'webgl'};
+  }.toString()+')('+JSON.stringify(args)+')');
+  console.log('PLATE '+name+' '+JSON.stringify(data));await screenshot(name);
+ };
+ const male={body:'A',build:'Media',face:'A',hair:'Corti',skin:'ranger',tone:'#c18c66',eyeGlow:'Spento'};
+ const female={body:'B',build:'Snella',face:'B',hair:'Treccia',skin:'vanguard',tone:'#dca77c',eyeGlow:'Spento'};
+ await paint('11-male-front',male);
+ await paint('12-male-three-quarter',male,Math.PI/4);
+ await paint('13-male-profile',male,0);
+ await paint('14-male-back',male,-Math.PI/2);
+ await paint('15-male-face',male,Math.PI/2,{},'dagger',true);
+ await paint('16-female-full',female);
+ await paint('17-female-face',female,Math.PI/4,{},'dagger',true);
+ await paint('18-muscular-long-hair-sword',{...male,build:'Muscolosa',face:'C',hair:'Lunghi',skin:'shade'},Math.PI/4,{},'sword');
+ await paint('19-athletic-bow',{...female,build:'Media',hair:'Raccolti',skin:'aurora'},Math.PI/4,{},'bow');
+ await paint('20-combat-strike',male,Math.PI/4,{attacking:true,attackProgress:1});
+ await paint('21-forced-canvas',female,Math.PI/4,{attacking:true,attackProgress:.6},'bow',false,true,false);
+ await paint('22-glow-opt-in',{...male,eyeGlow:'Lieve'},Math.PI/2,{},'dagger',true);
+ await paint('24-hero-presentation',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'});
+
  assert.deepEqual(errors,[],'uncaught browser errors');
- fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel and phase grid. Physical GPU/mobile and exhaustive intersection review not verified.\n');
+ fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
  console.log('CHARACTER_BROWSER_PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{ws?.close();chrome?.kill();server.close();if(profile)setTimeout(()=>{try{fs.rmSync(profile,{recursive:true,force:true});}catch{}},500).unref();});

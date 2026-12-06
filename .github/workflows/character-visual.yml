@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - visual/character-customization-v3
+      - 'character/**'
       - main
     paths:
       - 'art/**'
@@ -15,10 +16,19 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: node --experimental-websocket tests/character-browser.cjs
+        with:
+          fetch-depth: 0
+      - name: Candidate browser verification
+        run: node --experimental-websocket tests/character-browser.cjs
+      - name: Capture the same scenes from branch baseline
+        if: always() && startsWith(github.ref, 'refs/heads/character/')
+        run: |
+          git fetch origin main
+          git worktree add --detach /tmp/pg-baseline "$(git merge-base HEAD origin/main)"
+          PG_ROOT=/tmp/pg-baseline PG_OUT=character-evidence/baseline PG_LABEL=baseline node --experimental-websocket tests/character-browser.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
