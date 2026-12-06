@@ -59,7 +59,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await click('editor:hair');await select('hair','Raccolti');await select('hairColor','Ramato');
  await cdp('Page.navigate',{url:url+'?render=2d'});await ready();await click('editor:hair');
  assert.equal(await evaluate('ProjectHub.state().hair'),'Raccolti');await screenshot('06-hair-forced-canvas');
- await click('create');await click('page:weapons');await screenshot('07-armory-forced-canvas');
+ await click('create');await screenshot('23-hub-hero-forced-canvas');await click('page:weapons');await screenshot('07-armory-forced-canvas');
  await click('page:home');await click('page:worlds');await click('world:0:farm');await screenshot('08-farm-forced-canvas');
  await cdp('Page.navigate',{url:url+'?lab=1'});await waitFor(()=>evaluate('window.ProjectGame3D?.state==="ready"&&typeof window.combatLab?.state==="function"'),'lab ready');await evaluate('document.querySelector("[data-mode=duel]").click()');assert.equal(await evaluate('combatLab.state().mode'),'duel');assert.ok(await evaluate('combatLab.state().enemies>0'));await screenshot('09-duel-webgl');
  // Use the real renderer and packed weapon meshes to render representative
@@ -100,6 +100,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await paint('20-combat-strike',male,Math.PI/4,{attacking:true,attackProgress:1});
  await paint('21-forced-canvas',female,Math.PI/4,{attacking:true,attackProgress:.6},'bow',false,true,false);
  await paint('22-glow-opt-in',{...male,eyeGlow:'Lieve'},Math.PI/2,{},'dagger',true);
+ await paint('24-hero-presentation',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'});
 
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
