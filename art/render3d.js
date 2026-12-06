@@ -22,10 +22,10 @@ async function init(){
  }catch(e){fail(e);}
 }
 function tri(out,a,b,c,color){const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n);if(l<1e-8)return;n=n.map(v=>v/l);for(const p of [a,b,c])out.push(...p,...color,...n);}
-function asset(out,key,x,y,z,s,heading=0,tint=null,local=[0,0,0],pitch=0){
+function asset(out,key,x,y,z,s,heading=0,tint=null,local=[0,0,0],pitch=0,deform=null){
  const sn=Math.sin(heading),cs=Math.cos(heading),sp=Math.sin(pitch),cp=Math.cos(pitch);
  for(const p of mesh[key]){const color=tint&&/^(cuirass|shield_face)$/.test(p.name)?tint:p.color;const v=p.vertices,pts=[];
-  for(let i=0;i<v.length;i+=3){const px=v[i]+local[0],py=v[i+1]*cp-v[i+2]*sp+local[1],pz=v[i+1]*sp+v[i+2]*cp+local[2];pts.push([x+s*(px*cs+pz*sn),y+s*py,z+s*(-px*sn+pz*cs)]);}
+  for(let i=0;i<v.length;i+=3){const [px,py,pz]=deform?deform([v[i],v[i+1],v[i+2]],p.name):[v[i]+local[0],v[i+1]*cp-v[i+2]*sp+local[1],v[i+1]*sp+v[i+2]*cp+local[2]];pts.push([x+s*(px*cs+pz*sn),y+s*py,z+s*(-px*sn+pz*cs)]);}
   for(let i=0;i<p.faces.length;i+=3)tri(out,pts[p.faces[i]],pts[p.faces[i+1]],pts[p.faces[i+2]],color);
  }
 }
@@ -48,12 +48,44 @@ function prepare(v){if(api.state!=='ready'||gl.isContextLost()||v.stage.w<=0||v.
 function draw(buffer,count){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(const [attr,offset] of [[loc.pos,0],[loc.color,12],[loc.normal,24]]){gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,3,gl.FLOAT,false,36,offset);}gl.drawArrays(gl.TRIANGLES,0,count);}
 function composite(ctx,v){ctx.save();try{ctx.setTransform(v.dpr,0,0,v.dpr,0,0);ctx.drawImage(canvas,v.stage.x,v.stage.y,v.stage.w,v.stage.h);}finally{ctx.restore();}}
 function ground(ctx,v){try{if(!prepare(v))return false;const key=v.world.x+':'+v.world.y+':'+v.farm;if(groundKey!==key){const data=buildGround(v.world,v.farm);gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);groundCount=data.length/9;groundKey=key;}draw(staticBuffer,groundCount);if(gl.getError()!==gl.NO_ERROR)throw Error('ground draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
+
+// Rigid-part hierarchical rig; no simulation writes. Coordinates in model units.
+const saturate=x=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
+const smooth=x=>{x=saturate(x);return x*x*(3-2*x);};
+function rotatePoint(p,rx=0,ry=0,rz=0){let [x,y,z]=p,c=Math.cos(rx),s=Math.sin(rx);[y,z]=[y*c-z*s,y*s+z*c];c=Math.cos(ry);s=Math.sin(ry);[x,z]=[x*c+z*s,-x*s+z*c];c=Math.cos(rz);s=Math.sin(rz);return [x*c-y*s,x*s+y*c,z];}
+function joint(p,pivot,angles){return rotatePoint(p.map((x,i)=>x-pivot[i]),...angles).map((x,i)=>x+pivot[i]);}
+function makePose(a,time){
+ const speed=saturate(Math.hypot(a.vx||0,(a.vy||0)*.88)/125),phase=(a.step||0)*2;
+ const rel=(a.moveAngle??a.angle)-a.angle,walk=Math.sin(phase)*speed;
+ const charge=a.attacking?smooth(a.attackProgress):0, recovery=a.recovering?saturate(a.recoveryProgress):1;
+ const swing=a.attacking?Math.max(0,(charge-.72)/.28):a.recovering?1-smooth(recovery):0;
+ const wind=a.attacking?Math.sin(charge*Math.PI):0;
+ const dash=!!a.dashing,hit=saturate((a.flash||0)/.15),bow=a.weapon==='bow',sword=a.weapon==='sword';
+ const torso=[dash?-.25:hit*.11-speed*.045,bow?-.25*wind:(-.40*wind+.40*swing)*(sword?1:.75),-.07*Math.sin(rel)*speed];
+ const bob=dash?.025:Math.abs(walk)*.025+(1-speed)*Math.sin(time*2.7)*.012;
+ const limb={};
+ for(const [side,sign] of [['L',-1],['R',1]]){
+  const gait=walk*sign,leg=[dash?sign*.38:gait*.50*Math.cos(rel),0,gait*.28*Math.sin(rel)];
+  const active=bow?side==='L':side==='R'||a.weapon==='dagger';
+  const arm=[dash?-.65:-gait*.42+ (active?(-.65*wind-1.10*swing):0)+(bow&&active?-.70:0),active&&!bow?sign*(.55*wind-.65*swing):0,sign*(.09+(active?.22*wind+.35*swing:0))];
+  limb[side]={leg,arm};
+ }
+ function part(p,name){const m=name.match(/_([LR])$/);if(m){const side=m[1],sign=side==='L'?-1:1,j=limb[side];if(/^(leg|boot|greave)_/.test(name))return joint(p,[sign*.17,.86,0],j.leg);if(/^(arm|hand|bracer|pauldron)_/.test(name))p=joint(p,[sign*.33,1.43,0],j.arm);}
+  return joint(p,[0,.88,0],torso).map((v,i)=>i===1?v+bob:v);
+ }
+ function socket(p,side,weapon){const sign=side==='L'?-1:1;const local=rotatePoint(p,weapon==='bow'?0:Math.PI*.40,weapon==='bow'?Math.PI/2:sign*.18,0);return part([local[0]+sign*.45,local[1]+.92,local[2]+.03],'hand_'+side);}
+ return {part,socket};
+}
+
 function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(const a of list){if(a.dead)continue;const heading=Math.PI/2-a.angle,s=a.radius*2.7,tint=a.ally?[.28,.45,.58]:[.63,.32,.28];const y=0;
- asset(out,'character_base',a.x,y,a.y,s,heading);
- asset(out,'armor_knight',a.x,y,a.y,s,heading,a.flash?[1,.86,.61]:tint);
- // Sword and dagger are cosmetic equipment; no shield mechanic is introduced.
- if(a.weapon==='sword')asset(out,'shield',a.x,y,a.y,s,heading,tint,[-.42,1.13,-.04]);
- const weapon=mesh[a.weapon]?a.weapon:'dagger';asset(out,weapon,a.x,y,a.y,s,heading,null,[.45,.96,.04],weapon==='bow'?0:-(.3+a.attackProgress*.9));
+ const pose=makePose(a,v.time||0);
+ asset(out,'character_base',a.x,y,a.y,s,heading,null,[0,0,0],0,pose.part);
+ asset(out,'armor_knight',a.x,y,a.y,s,heading,a.flash?[1,.86,.61]:tint,[0,0,0],0,pose.part);
+ const weapon=mesh[a.weapon]?a.weapon:'dagger';
+ for(const side of weapon==='dagger'?['R','L']:weapon==='bow'?['L']:['R']){
+  asset(out,weapon,a.x,y,a.y,s,heading,null,[0,0,0],0,p=>pose.socket(p,side,weapon));
+ }
+
  }
  const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
  init();
