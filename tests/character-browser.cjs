@@ -131,6 +131,28 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  }.toString()+')()');
  if(metrics.frames.length){assert.equal(metrics.frames[0].gameplay,2);assert.equal(metrics.frames[1].compact,2);assert.equal(metrics.frames[2].master,1);assert.equal(metrics.frames[3].compact,1);}
  fs.writeFileSync(path.join(out,'detail-performance.json'),JSON.stringify(metrics,null,2));console.log('DETAIL_PERFORMANCE '+JSON.stringify(metrics));
+ 
+ const hasMaterialLab=await evaluate('typeof ProjectGame3D.materialScene==="function"');
+ if(hasMaterialLab){
+  await cdp('Page.navigate',{url:url.replace('/index.html','/art/material-lab.html')});
+  await waitFor(()=>evaluate('window.materialLabReady===true'),'material lab ready');
+  await screenshot('29-material-studio-same-color');
+  const hashSamples=()=>evaluate('document.getElementById("samples").toDataURL()');
+  const studio=await hashSamples();
+  const change=async(id,value)=>evaluate('(()=>{const e=document.getElementById('+JSON.stringify(id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change"));return window.materialLabReady;})()');
+  await change('lighting','warm');assert.notEqual(await hashSamples(),studio,'light direction must change actual rendered pixels');await screenshot('30-material-warm');
+  await change('lighting','cool');await screenshot('31-material-cool');
+  await evaluate('document.getElementById("same").click()');await screenshot('32-material-native-colors');
+  await change('backend','canvas');await screenshot('33-material-canvas');
+  await change('backend','webgl');await change('lighting','standard');
+  const materialPerf=await evaluate('('+function(){
+   const c=document.createElement('canvas');c.width=852;c.height=393;const ctx=c.getContext('2d'),r=ProjectGame3D,art=ProjectGameArt.materialSystem;
+   const a={x:0,y:0,radius:14,angle:Math.PI/4,ally:true,weapon:'dagger',appearance:{body:'A',build:'Media',skin:'ranger'}};
+   const v={stage:{x:0,y:0,w:852,h:393},cam:{x:0,y:0},scale:1.6,centerY:196,dpr:1,time:0,frameMs:12};
+   const result={};for(const backend of ['webgl','canvas']){const times=[],actors=Array.from({length:8},(_,i)=>({...a,x:(i-3.5)*35}));for(let i=0;i<18;i++){const start=performance.now();const ok=backend==='webgl'?r.actors(ctx,v,actors):r.fallbackActors(ctx,v,actors);if(!ok)throw Error('material frame failed');ctx.getImageData(426,196,1,1);if(i>=3)times.push(performance.now()-start);}times.sort((a,b)=>a-b);result[backend]={actors:8,p50Ms:times[7],p95Ms:times[14],detail:r.detailStats()};}return result;
+  }.toString()+')()');
+  fs.writeFileSync(path.join(out,'material-performance.json'),JSON.stringify(materialPerf,null,2));console.log('MATERIAL_PERFORMANCE '+JSON.stringify(materialPerf));
+ }
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
  console.log('CHARACTER_BROWSER_PASS');
