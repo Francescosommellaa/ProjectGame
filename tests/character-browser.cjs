@@ -117,10 +117,19 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
    times.sort((a,b)=>a-b);results.assembly.push({level,actors:8,trianglesPerActor:triangles,p50Ms:times[18],p95Ms:times[34]});
   }
   if(r.selectDetail){const c=document.createElement('canvas');c.width=852;c.height=393;const ctx=c.getContext('2d'),v={stage:{x:0,y:0,w:852,h:393},cam:{x:0,y:0},scale:2,centerY:196,dpr:1,time:0,frameMs:12};
-   r.actors(ctx,v,[a,{...a,x:70,ally:false}]);results.frames.push({context:'combat',...r.detailStats()});r.actors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'portrait',...r.detailStats()});r.fallbackActors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'canvas',...r.detailStats()});
+   // Observe the actual controller state before injecting deterministic frame samples.
+   r.actors(ctx,v,[a,{...a,x:70,ally:false}]);results.observedCombat=r.detailStats();
+   // CI software rendering may legitimately have downgraded during prior scenes.
+   // Explicitly exercise real renderer recovery/degradation with synthetic frame intervals.
+   for(let i=0;i<120;i++)r.actors(ctx,v,[]);
+   r.actors(ctx,v,[a,{...a,x:70,ally:false}]);results.frames.push({context:'combat-recovered',...r.detailStats()});
+   for(let i=0;i<24;i++)r.actors(ctx,{...v,frameMs:25},[]);
+   r.actors(ctx,{...v,frameMs:25},[a,{...a,x:70,ally:false}]);results.frames.push({context:'combat-slow',...r.detailStats()});
+   r.actors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'portrait',...r.detailStats()});
+   r.fallbackActors(ctx,{...v,portrait:true},[a]);results.frames.push({context:'canvas',...r.detailStats()});
   }return results;
  }.toString()+')()');
- if(metrics.frames.length){assert.equal(metrics.frames[0].gameplay,2);assert.equal(metrics.frames[1].master,1);assert.equal(metrics.frames[2].compact,1);}
+ if(metrics.frames.length){assert.equal(metrics.frames[0].gameplay,2);assert.equal(metrics.frames[1].compact,2);assert.equal(metrics.frames[2].master,1);assert.equal(metrics.frames[3].compact,1);}
  fs.writeFileSync(path.join(out,'detail-performance.json'),JSON.stringify(metrics,null,2));console.log('DETAIL_PERFORMANCE '+JSON.stringify(metrics));
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
