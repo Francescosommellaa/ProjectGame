@@ -46,5 +46,70 @@ function randomCreation(random=Math.random){const pick=xs=>xs[Math.min(xs.length
 // Context-specific art budgets are ceilings, not polygon-count targets.
 // Compact preserves the original compatibility gate; higher levels require measured frame performance.
 const detail=freeze({master:{bodyTriangles:50000,weaponTriangles:4000},gameplay:{bodyTriangles:12000,weaponTriangles:2000},compact:{bodyTriangles:1799,weaponTriangles:2000},performance:{targetFps:60,highRefreshFps:120,portraitFps:30,slowMs:20,recoverMs:15,slowFrames:24,recoverFrames:120,smallActorPx:32}});
-root.ProjectGameArt=Object.freeze({version:4,detail,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
+
+// Stable IDs; code is the existing packed-normal channel, not an asset-specific shader.
+// All numbers are authored once; the GPU shader and Canvas evaluator use this catalog.
+const materials=freeze(Object.fromEntries([
+ // id, code, baseColor, roughness, metalness, specular, ambient, directional, rim, anisotropy, normalMode, emissiveColor, emissiveIntensity
+ ['emissive',0,'#8fe5ef',1,0,0,0,0,0,0,'flat','#d6ffff',.34],
+ ['foliage',1,'#78935c',.94,0,.015,.68,.33,.02,0,'flat','#000000',0],
+ ['skin',2,'#c18c66',.76,0,.065,.51,.51,.045,0,'flat','#000000',0],
+ ['cloth',3,'#493039',.94,0,.018,.49,.59,.055,0,'flat','#000000',0],
+ ['leather',4,'#634438',.58,0,.21,.45,.60,.09,0,'flat','#000000',0],
+ ['metal',5,'#9babb4',.29,.78,.62,.34,.69,.19,0,'flat','#000000',0],
+ ['hair',6,'#302d39',.55,0,.18,.43,.58,.11,.62,'flat','#000000',0],
+ ['eye',7,'#c4c6bf',.46,0,.15,.57,.42,.04,0,'smooth','#000000',0],
+ ['wood',8,'#976e47',.86,0,.035,.56,.47,.03,0,'flat','#000000',0],
+ ['stone',9,'#89938f',.97,0,.012,.55,.49,.025,0,'flat','#000000',0],
+ ['weaponGlow',10,'#75c0c6',.35,.35,.23,.47,.48,.10,0,'flat','#a7e8e8',.16],
+ ['water',11,'#579c9a',.43,.05,.22,.59,.38,.07,0,'flat','#000000',0],
+ ['earth',12,'#b8a477',1,0,.008,.68,.30,.015,0,'flat','#000000',0],
+].map(([id,code,baseColor,roughness,metalness,specular,ambient,directional,highlight,anisotropy,normalShading,emissiveColor,emissiveIntensity])=>[id,{id,code,baseColor:rgb(baseColor),roughness,metalness,specular,ambient,directional,highlight,anisotropy,normalShading,emissiveColor:rgb(emissiveColor),emissiveIntensity}])));
+
+const byCode=Object.freeze(Object.fromEntries(Object.values(materials).map(m=>[m.code,m])));
+function material(id){const m=typeof id==='number'?byCode[id]:Object.hasOwn(materials,id)?materials[id]:null;if(!m)throw Error('Unregistered material: '+id);return m;}
+const lights=freeze({
+ standard:{key:[-.65,.85,.75],fill:[.7,.35,-.65],keyColor:[1,.92,.82],fillColor:[.72,.88,1],intensity:1,fillIntensity:.16,ambient:1},
+ warm:{key:[-.85,.65,.45],fill:[.75,.4,-.5],keyColor:[1,.81,.61],fillColor:[.65,.78,1],intensity:1.04,fillIntensity:.16,ambient:.91},
+ cool:{key:[.7,.73,.5],fill:[-.7,.45,-.5],keyColor:[.69,.85,1],fillColor:[.95,.68,.56],intensity:.89,fillIntensity:.23,ambient:.88}
+});
+const matClamp=x=>Math.max(0,Math.min(1,x)),matUnit=v=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[0,1,0];},matDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function lighting(name='standard'){return requireEntry(lights,name,'lighting preset');}
+function materialInstance(id,tint=null){const m=material(id);return {materialId:m.id,baseColor:tint===null?m.baseColor:rgb(tint,'#ffffff')};}
+function shadeMaterial(id,color,normal,view=[0,.32,Math.sqrt(1-.32*.32)],light=lights.standard){
+ const m=material(id),c=color??m.baseColor;
+ if(m.code===0)return c.map((x,j)=>matClamp(x*(1-m.emissiveIntensity)+m.emissiveColor[j]*m.emissiveIntensity));
+ const n=matUnit(normal),k=matUnit(light.key),f=matUnit(light.fill),v=matUnit(view),h=matUnit(k.map((x,j)=>x+v[j]));
+ const kd=Math.max(0,matDot(n,k)),fd=Math.max(0,matDot(n,f)),ndh=Math.max(0,matDot(n,h)),nv=Math.max(0,matDot(n,v));
+ const power=4+44*(1-m.roughness)**2,dir=(1-m.anisotropy)+m.anisotropy*(1-Math.abs(n[1]))**2;
+ const shine=Math.pow(ndh,power)*m.specular*kd*dir*light.intensity;
+ const rim=(1-nv)**3*fd*m.highlight;
+ return c.map((x,j)=>matClamp(x*(m.ambient*light.ambient+m.directional*kd*light.intensity*light.keyColor[j]+fd*light.fillIntensity*light.fillColor[j])+(1-m.metalness+m.metalness*x)*shine*light.keyColor[j]+rim*light.fillColor[j]+m.emissiveColor[j]*m.emissiveIntensity));
+}
+// Generate the GPU branches from the same material definitions. One vertex shader, 9-float stride.
+function materialGLSL(){
+ const f=n=>Number(n).toFixed(6),v=a=>'vec3('+a.map(f).join(',')+')';
+ const cases=Object.values(materials).filter(m=>m.code!==0).sort((a,b)=>a.code-b.code).map(m=>
+ 'if(code<'+f(m.code+.5)+'){ambient='+f(m.ambient)+';directional='+f(m.directional)+';specular='+f(m.specular)+';power='+f(4+44*(1-m.roughness)**2)+';metalness='+f(m.metalness)+';rimStrength='+f(m.highlight)+';anisotropy='+f(m.anisotropy)+';emission='+v(m.emissiveColor.map(x=>x*m.emissiveIntensity))+';}'
+ ).join('else ');
+ const glow=materials.emissive;
+ return 'uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uKeyColor;uniform vec3 uFillColor;uniform vec3 uLight;vec3 materialShade(vec3 c,vec3 packed,vec3 view){float code=length(packed);if(code<.1)return clamp(mix(c,'+v(glow.emissiveColor)+','+f(glow.emissiveIntensity)+'),0.,1.);vec3 n=normalize(packed);vec3 k=uKey;vec3 f=uFill;vec3 h=normalize(k+view);float ambient=0.,directional=0.,specular=0.,power=4.,metalness=0.,rimStrength=0.,anisotropy=0.;vec3 emission=vec3(0.);'+cases+'float kd=max(0.,dot(n,k));float fd=max(0.,dot(n,f));float ndh=max(0.,dot(n,h));float nv=max(0.,dot(n,view));float dir=mix(1.,pow(1.-abs(n.y),2.),anisotropy);float shine=pow(ndh,power)*specular*kd*dir*uLight.x;float rim=pow(1.-nv,3.)*fd*rimStrength;return clamp(c*(ambient*uLight.z+directional*kd*uLight.x*uKeyColor+fd*uLight.y*uFillColor)+mix(vec3(1.),c,metalness)*shine*uKeyColor+rim*uFillColor+emission,0.,1.);}';
+}
+const legacyMaterialMap=freeze({
+ armor_knight:{buckle:'metal',belt:'leather',chest_ridge:'metal',cuirass:'metal',bracer_R:'metal',pauldron_R:'metal',greave_R:'metal',boot_R:'leather',bracer_L:'metal',pauldron_L:'metal',greave_L:'metal',boot_L:'leather'},
+ bow:{bowstring:'cloth',bow_segment_3:'wood',bow_segment_2:'wood',bow_segment_1:'wood',bow_segment_0:'wood'},
+ character_base:{hair:'hair',head:'skin',neck:'skin',torso:'cloth',hand_R:'skin',arm_R:'skin',leg_R:'cloth',hand_L:'skin',arm_L:'skin',leg_L:'cloth'},
+ dagger:{pommel:'metal',grip:'leather',guard:'metal',blade:'metal'},sword:{pommel:'metal',grip:'leather',guard:'metal',blade:'metal'},
+ grass:{blade_2:'foliage',blade_1:'foliage',blade_0:'foliage'},rock:{moss:'foliage',stone:'stone'},
+ shield:{shield_crest:'metal',shield_face:'wood',shield_border:'metal'},
+ tree:{canopy_3:'foliage',canopy_2:'foliage',canopy_1:'foliage',canopy_0:'foliage',branch_R:'wood',branch_L:'wood',trunk:'wood'}
+});
+function packedMaterial(asset,part){return material(requireEntry(requireEntry(legacyMaterialMap,asset,'packed asset materials'),part,'packed part material'));}
+function characterMaterial(name,id,emissive=false){if(emissive)return material('emissive');if(id!==null&&id!==undefined)return material(id);if(/^(head|nose|ear|neck|mouth|cheek)$/.test(name))return material('skin');throw Error('Explicit material required for character part: '+name);}
+function weaponTint(id,color,tint){const m=material(id);return tint&&(m.id==='metal')?color.map((x,i)=>x*.58+tint[i]*.42):color;}
+const cssCache=new Map();
+function materialCSS(id,tint,normal=[0,1,0],light='standard'){const key=JSON.stringify([id,tint,normal,light]);if(cssCache.has(key))return cssCache.get(key);const m=material(id),c=shadeMaterial(id,tint?rgb(tint,'#ffffff'):m.baseColor,normal,[0,.88,.47497368],lighting(light));const result='rgb('+c.map(x=>Math.round(x*255)).join(',')+')';if(cssCache.size>1024)cssCache.clear();cssCache.set(key,result);return result;}
+const materialSystem=Object.freeze({materials,material,materialInstance,lighting,lights,shade:shadeMaterial,glsl:materialGLSL,packedMaterial,characterMaterial,weaponTint,css:materialCSS});
+
+root.ProjectGameArt=Object.freeze({version:5,detail,materialSystem,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
 })(globalThis);
