@@ -1,7 +1,7 @@
 /* ProjectGame 3D presentation adapter. Simulation stays in the original 2D coordinates. */
 (function(){
 'use strict';
-const api={state:'loading',error:null,ground,actors};window.ProjectGame3D=api;
+const api={state:'loading',error:null,ground,actors,item};window.ProjectGame3D=api;
 const canvas=document.createElement('canvas'), tilt=.88, rise=Math.sqrt(1-tilt*tilt);
 let gl,program,staticBuffer,dynamicBuffer,loc,mesh,groundKey='',groundCount=0;
 function fail(e){api.state='fallback';api.error=String(e);console.warn('ProjectGame 3D fallback:',e);}
@@ -14,11 +14,11 @@ async function init(){
   const decoded=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).json();
   mesh=Object.fromEntries(Object.entries(decoded).map(([key,parts])=>[key,parts.map(([name,color,vertices,faces])=>({name,color:color.map(v=>v/255),vertices:vertices.map(v=>v/1000),faces}))]));
   for(const name of ['character_base','armor_knight','sword','dagger','bow','shield','tree','rock','grass'])if(!mesh[name]?.length)throw Error('Missing '+name);
-  const vs='attribute vec3 aPos;attribute vec3 aColor;attribute vec3 aNormal;uniform vec4 uView;uniform vec2 uCam;varying vec3 vColor;void main(){float x=uView.x*.5+(aPos.x-uCam.x)*uView.z;float y=uView.w+((aPos.z-uCam.y)*.88-aPos.y*.47497368)*uView.z;gl_Position=vec4(x/uView.x*2.-1.,1.-y/uView.y*2.,-(aPos.z*.47497368+aPos.y*.88)/2048.,1.);float d=max(0.,dot(normalize(aNormal),normalize(vec3(-.6,.9,-.45))));vColor=aColor*(.70+.30*d)+vec3(.035,.025,.008)*d;}';
+  const vs='attribute vec3 aPos;attribute vec3 aColor;attribute vec3 aNormal;uniform vec4 uView;uniform vec2 uCam;uniform vec2 uPitch;varying vec3 vColor;void main(){float x=uView.x*.5+(aPos.x-uCam.x)*uView.z;float y=uView.w+((aPos.z-uCam.y)*uPitch.x-aPos.y*uPitch.y)*uView.z;gl_Position=vec4(x/uView.x*2.-1.,1.-y/uView.y*2.,-(aPos.z*uPitch.y+aPos.y*uPitch.x)/2048.,1.);float d=max(0.,dot(normalize(aNormal),normalize(vec3(-.6,.9,-.45))));vColor=aColor*(.70+.30*d)+vec3(.035,.025,.008)*d;}';
   const fs='precision mediump float;varying vec3 vColor;void main(){gl_FragColor=vec4(vColor,1.);}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  loc={pos:gl.getAttribLocation(program,'aPos'),color:gl.getAttribLocation(program,'aColor'),normal:gl.getAttribLocation(program,'aNormal'),view:gl.getUniformLocation(program,'uView'),cam:gl.getUniformLocation(program,'uCam')};staticBuffer=gl.createBuffer();dynamicBuffer=gl.createBuffer();api.state='ready';
+  loc={pos:gl.getAttribLocation(program,'aPos'),color:gl.getAttribLocation(program,'aColor'),normal:gl.getAttribLocation(program,'aNormal'),view:gl.getUniformLocation(program,'uView'),cam:gl.getUniformLocation(program,'uCam'),pitch:gl.getUniformLocation(program,'uPitch')};staticBuffer=gl.createBuffer();dynamicBuffer=gl.createBuffer();api.state='ready';
  }catch(e){fail(e);}
 }
 function tri(out,a,b,c,color){const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n);if(l<1e-8)return;n=n.map(v=>v/l);for(const p of [a,b,c])out.push(...p,...color,...n);}
@@ -44,7 +44,7 @@ function buildGround(world,farm){const out=[],wx=world.x,wz=world.y,pad=450;
  for(let x=-wx+35;x<wx;x+=70){asset(out,'rock',x,0,-wz-33,15,noise(x,1)*6.28);asset(out,'grass',x,0,wz+22,15,noise(x,2)*6.28);}
  return new Float32Array(out);
 }
-function prepare(v){if(api.state!=='ready'||gl.isContextLost()||v.stage.w<=0||v.stage.h<=0||v.scale<=0)return false;const d=Math.min(v.dpr||1,1.5),w=Math.max(1,Math.round(v.stage.w*d)),h=Math.max(1,Math.round(v.stage.h*d));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform4f(loc.view,v.stage.w,v.stage.h,v.scale,v.centerY-v.stage.y);gl.uniform2f(loc.cam,v.cam.x,v.cam.y);return true;}
+function prepare(v){if(api.state!=='ready'||gl.isContextLost()||v.stage.w<=0||v.stage.h<=0||v.scale<=0)return false;const d=Math.min(v.dpr||1,1.5),w=Math.max(1,Math.round(v.stage.w*d)),h=Math.max(1,Math.round(v.stage.h*d));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform4f(loc.view,v.stage.w,v.stage.h,v.scale,v.centerY-v.stage.y);gl.uniform2f(loc.cam,v.cam.x,v.cam.y);gl.uniform2f(loc.pitch,v.portrait?.32:.88,v.portrait?Math.sqrt(1-.32*.32):.47497368);return true;}
 function draw(buffer,count){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(const [attr,offset] of [[loc.pos,0],[loc.color,12],[loc.normal,24]]){gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,3,gl.FLOAT,false,36,offset);}gl.drawArrays(gl.TRIANGLES,0,count);}
 function composite(ctx,v){ctx.save();try{ctx.setTransform(v.dpr,0,0,v.dpr,0,0);ctx.drawImage(canvas,v.stage.x,v.stage.y,v.stage.w,v.stage.h);}finally{ctx.restore();}}
 function ground(ctx,v){try{if(!prepare(v))return false;const key=v.world.x+':'+v.world.y+':'+v.farm;if(groundKey!==key){const data=buildGround(v.world,v.farm);gl.bindBuffer(gl.ARRAY_BUFFER,staticBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);groundCount=data.length/9;groundKey=key;}draw(staticBuffer,groundCount);if(gl.getError()!==gl.NO_ERROR)throw Error('ground draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
@@ -93,5 +93,17 @@ function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(con
 
  }
  const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)throw Error('actor draw failed');composite(ctx,v);return true;}catch(e){fail(e);return false;}}
+function item(ctx,v,id,tint){try{
+ const profile=window.ProjectGameArt.weapon(id),name=profile.mesh;if(!mesh?.[name])return false;
+ const out=[];asset(out,name,0,0,0,1,.28,tint?((part,original)=>/grip|handle|string|leather/i.test(part)?original:tint):null,[0,0,0],.25);
+ if(!out.length)return false;
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ const rise=Math.sqrt(1-.32*.32);
+ for(let i=0;i<out.length;i+=9){const x=out[i],y=out[i+2]*.32-out[i+1]*rise;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+ const scale=Math.min(v.stage.w*.73/Math.max(.1,maxX-minX),v.stage.h*.77/Math.max(.1,maxY-minY));
+ const view={...v,portrait:true,scale,cam:{x:(minX+maxX)/2,y:0},centerY:v.stage.h/2-(minY+maxY)/2*scale};
+ if(!prepare(view))return false;
+ const data=new Float32Array(out);gl.bindBuffer(gl.ARRAY_BUFFER,dynamicBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);draw(dynamicBuffer,data.length/9);if(gl.getError()!==gl.NO_ERROR)return false;composite(ctx,view);return true;
+ }catch(e){return false;}}
  init();
 })();
