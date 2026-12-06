@@ -22,4 +22,4 @@ Retain the forest reference's layered foliage, warm directional light, cool shad
 4. Iterate environment lighting and characters together.
 5. Verify on real WebGL/mobile hardware before merging.
 
-Current branch contains preliminary static meshes and a WebGL adapter. They are technical prototypes, not final character art. Real GPU and mobile visual validation remains outstanding. This file records the direction; it does not claim that the new character or rig has been implemented.
+The current prototype includes preliminary meshes, a WebGL adapter and rigid-part animation. These are technical prototypes, not final character art. Real GPU and mobile visual validation remains outstanding. Follow the mandatory [style contract](STYLE_CONTRACT.md) and repository [AGENTS.md](../AGENTS.md) for all extensions.
