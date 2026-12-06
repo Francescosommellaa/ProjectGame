@@ -78,18 +78,22 @@ const matClamp=x=>Math.max(0,Math.min(1,x)),matUnit=v=>{const l=Math.hypot(...v)
 function lighting(name='standard'){return requireEntry(lights,name,'lighting preset');}
 function lightingFor(view){return lighting(view.lighting||(view.portrait?'presentation':'standard'));}
 function materialInstance(id,tint=null){const m=material(id);return {materialId:m.id,baseColor:tint===null?m.baseColor:rgb(tint,'#ffffff')};}
-function shadeMaterial(id,color,normal,view=[0,.32,Math.sqrt(1-.32*.32)],light=lights.standard){
+function shading(view=[0,.32,Math.sqrt(1-.32*.32)],light=lights.standard){
+ const k=matUnit(light.key),f=matUnit(light.fill),v=matUnit(view),h=matUnit(k.map((x,j)=>x+v[j])),reflectionAxis=matUnit([-.24,.38,1]);
+ return function(id,color,normal){
  const m=material(id),c=color??m.baseColor;
  if(m.code===0)return c.map((x,j)=>matClamp(x*(1+m.emissiveColor[j]*m.emissiveIntensity)));
- const n=matUnit(normal),k=matUnit(light.key),f=matUnit(light.fill),v=matUnit(view),h=matUnit(k.map((x,j)=>x+v[j]));
+ const n=matUnit(normal);
  const kd=Math.max(0,matDot(n,k)),fd=Math.max(0,matDot(n,f)),ndh=Math.max(0,matDot(n,h)),nv=Math.max(0,matDot(n,v));
  const power=4+44*(1-m.roughness)**2,dir=(1-m.anisotropy)+m.anisotropy*(1-Math.abs(n[1]))**2;
  const shine=Math.pow(ndh,power)*m.specular*kd*dir*light.intensity;
  const rim=(1-nv)**3*fd*m.highlight;
  // A stylized broad studio reflection for metal only: not an emissive or combat effect.
- const reflection=light.reflection*m.metalness*(.16+.84*Math.max(0,matDot(n,matUnit([-.24,.38,1])))**5);
+ const reflection=light.reflection*m.metalness*(.16+.84*Math.max(0,matDot(n,reflectionAxis))**5);
  return c.map((x,j)=>matClamp(x*(m.ambient*light.ambient+m.directional*kd*light.intensity*light.keyColor[j]+fd*light.fillIntensity*light.fillColor[j])+(1-m.metalness+m.metalness*x)*shine*light.keyColor[j]+rim*light.fillColor[j]+reflection*(.42+.58*x)*light.fillColor[j]+m.emissiveColor[j]*m.emissiveIntensity));
+ };
 }
+function shadeMaterial(id,color,normal,view,light){return shading(view,light)(id,color,normal);}
 // Generate the GPU branches from the same material definitions. One vertex shader, 9-float stride.
 function materialGLSL(){
  const f=n=>Number(n).toFixed(6),v=a=>'vec3('+a.map(f).join(',')+')';
@@ -113,7 +117,7 @@ function characterMaterial(name,id,emissive=false){if(emissive){if(id!==null&&id
 function weaponTint(id,color,tint){const m=material(id);return tint&&(m.id==='metal')?color.map((x,i)=>x*.58+tint[i]*.42):color;}
 const cssCache=new Map();
 function materialCSS(id,tint,normal=[0,1,0],light='standard'){const key=JSON.stringify([id,tint,normal,light]);if(cssCache.has(key))return cssCache.get(key);const m=material(id),c=shadeMaterial(id,tint?rgb(tint,'#ffffff'):m.baseColor,normal,[0,.88,.47497368],lighting(light));const result='rgb('+c.map(x=>Math.round(x*255)).join(',')+')';if(cssCache.size>1024)cssCache.clear();cssCache.set(key,result);return result;}
-const materialSystem=Object.freeze({materials,material,materialInstance,lighting,lightingFor,lights,shade:shadeMaterial,glsl:materialGLSL,packedMaterial,characterMaterial,weaponTint,css:materialCSS});
+const materialSystem=Object.freeze({materials,material,materialInstance,lighting,lightingFor,lights,shade:shadeMaterial,shading,glsl:materialGLSL,packedMaterial,characterMaterial,weaponTint,css:materialCSS});
 
 root.ProjectGameArt=Object.freeze({version:5,detail,materialSystem,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
 })(globalThis);
