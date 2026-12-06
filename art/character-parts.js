@@ -82,7 +82,7 @@ function head(g,look,options){
  put('mouth',shade(skin,.66),[[-.043,1.604],[.043,1.604],[.027,1.614],[-.026,1.611]],.007);
  put('mouth',shade(skin,.94),[[-.032,1.602],[.032,1.602],[.016,1.594],[-.015,1.594]],.008);
  beardStyles[look.beard](g,put,h);
- if(reference&&look.beard==='Nessuna'){const mask=rgb('493039');fitted(g,'head_mask',mask,f,[[-.144,1.662],[-.092,1.659],[0,1.638],[.092,1.659],[.144,1.662],[.106,1.571],[.039,1.528],[-.039,1.528],[-.106,1.571]],.013,3);}
+ if(reference&&look.beard==='Nessuna'){const mask=rgb('493039');fitted(g,'head_mask',mask,f,[[-.144,1.662],[-.092,1.659],[0,1.638],[.092,1.659],[.144,1.662],[.106,1.571],[.039,1.528],[-.039,1.528],[-.106,1.571]],.013,'cloth');}
  for(const [tone,m] of reference&&(look.hair==='Corti'||look.hair==='Raccolti')?(look.hair==='Raccolti'?assassinAsset.hair:assassinAsset.hair.slice(0,-2)):hairStyles[look.hair])emit(g,'hair',[h,shade(h,1.37),shade(h,.80)][tone],m,false,'hair');
 }
 
@@ -94,19 +94,19 @@ function head(g,look,options){
  function fitted(g,name,color,base,xy,offset,material,emissive=false){const [vs,fs]=base,v=[],f=[];for(let i=0;i<fs.length;i+=3){const [a,b,c]=fs.slice(i,i+3).map(j=>vs[j]),den=area2(a,b,c);if(den<1e-8)continue;const poly=clipPoly(xy,[a,b,c]);if(poly.length<3)continue;const j=v.length;for(const q of poly){const u=area2(b,c,q)/den,w=area2(c,a,q)/den;v.push([q[0],q[1],u*a[2]+w*b[2]+(1-u-w)*c[2]+offset]);}for(let k=1;k<poly.length-1;k++){const d=area2(poly[0],poly[k],poly[k+1]);if(Math.abs(d)<1e-8)continue;if(d>0)f.push(j,j+k,j+k+1);else f.push(j,j+k+1,j+k);}}if(f.length)g.part(name,color,v,f,emissive,material);}
  const cuts={
  wrap(g,p,m,w){for(const s of [-1,1])fitted(g,'outfit_panel',s===1?p.accent:p.leather,m,[[s*w*.13,1.41],[s*w*.69,1.32],[s*w*.45,1.14],[s*w*.15,1.04],[s*w*.04,1.20]],.023,s===1?'cloth':'leather');},
- vest(g,p,m,w){for(const s of [-1,1])fitted(g,'outfit_panel',p.leather,m,[[s*w*.16,1.40],[s*w*.65,1.34],[s*w*.53,1.20],[s*w*.38,1.03],[s*w*.13,1.04]],.025,4);for(let y of [1.13,1.23,1.33])fitted(g,'outfit_closure',p.trim,m,[[-.024,y],[.024,y],[.022,y+.014],[-.022,y+.014]],.051,5);}
+ vest(g,p,m,w){for(const s of [-1,1])fitted(g,'outfit_panel',p.leather,m,[[s*w*.16,1.40],[s*w*.65,1.34],[s*w*.53,1.20],[s*w*.38,1.03],[s*w*.13,1.04]],.025,'leather');for(let y of [1.13,1.23,1.33])fitted(g,'outfit_closure',p.trim,m,[[-.024,y],[.024,y],[.022,y+.014],[-.022,y+.014]],.051,'metal');}
 };
 const accessories={
- pin(g,p,m){fitted(g,'accessory',p.trim,m,[[.073,1.36],[.10,1.395],[.127,1.36],[.10,1.325]],.052,5);},
- clasp(g,p,m){fitted(g,'accessory',p.metal,m,[[-.04,1.40],[.04,1.40],[.034,1.435],[-.034,1.435]],.038,5);},
- stud(g,p,m){for(const x of [-.085,.085])fitted(g,'accessory',p.trim,m,[[x-.014,1.385],[x+.014,1.385],[x+.012,1.412],[x-.012,1.412]],.044,5);}
+ pin(g,p,m){fitted(g,'accessory',p.trim,m,[[.073,1.36],[.10,1.395],[.127,1.36],[.10,1.325]],.052,'metal');},
+ clasp(g,p,m){fitted(g,'accessory',p.metal,m,[[-.04,1.40],[.04,1.40],[.034,1.435],[-.034,1.435]],.038,'metal');},
+ stud(g,p,m){for(const x of [-.085,.085])fitted(g,'accessory',p.trim,m,[[x-.014,1.385],[x+.014,1.385],[x+.012,1.412],[x-.012,1.412]],.044,'metal');}
 };
 function outfit(g,look,options,p){if(assassinPreset(look)){assassinEmit(g,look,p,'outfit');return;}const spec=options.skins[look.skin],{torso,pelvis}=bodies[look.body+look.build];const w=Math.max(...torso[0].map(v=>Math.abs(v[0])));
  cuts[spec.cut](g,p,torso,w);
- fitted(g,'crossstrap',p.leather,torso,[[.071,1.027],[.115,1.027],[-.153,1.415],[-.201,1.415]],.042,4);
+ fitted(g,'crossstrap',p.leather,torso,[[.071,1.027],[.115,1.027],[-.153,1.415],[-.201,1.415]],.042,'leather');
  const z=Math.max(...pelvis[0].map(v=>v[2]))+.038;
- relief(g,'buckle',p.trim,[[-.042,.90,z],[.042,.90,z],[.042,.945,z],[-.042,.945,z]],.012,5);
- relief(g,'buckle_inset',p.dark,[[-.023,.912,z+.003],[.023,.912,z+.003],[.023,.934,z+.003],[-.023,.934,z+.003]],.002,3);
+ relief(g,'buckle',p.trim,[[-.042,.90,z],[.042,.90,z],[.042,.945,z],[-.042,.945,z]],.012,'metal');
+ relief(g,'buckle_inset',p.dark,[[-.023,.912,z+.003],[.023,.912,z+.003],[.023,.934,z+.003],[-.023,.934,z+.003]],.002,'cloth');
  accessories[spec.accessory](g,p,torso);
 }
 
