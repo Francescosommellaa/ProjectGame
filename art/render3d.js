@@ -73,10 +73,10 @@ function characterKit(look){
  const spec=window.ProjectGameArt.customizationOptions.skins[look.skin],skin=look.tone,cloth=rgb(spec.cloth),leather=rgb(spec.leather),dark=shade(cloth,.72),steel=rgb(spec.metal),trim=rgb(spec.trim);
  const red=mix(rgb(spec.accent),look.tint,.24),sash=shade(red,1.25);
  const shape={Snella:{shoulder:.93,waist:.88,hip:.95,depth:.91,limb:.9},Media:{shoulder:1,waist:1,hip:1,depth:1,limb:1},Muscolosa:{shoulder:1.08,waist:1.03,hip:1.02,depth:1.10,limb:1.13}}[look.build],build=shape.limb,body=look.body==='B',shoulder=(body?.275:.305)*shape.shoulder,waist=(body?.175:.195)*shape.waist,hip=(body?.235:.215)*shape.hip;
- loft('pelvis',dark,[[.75,0,0,.17,.12],[.87,0,0,hip,.15],[1.00,0,0,waist,.14]]);
- loft('torso',red,[[.93,0,0,waist,.145],[1.12,0,0,waist*.91,.15*shape.depth],[1.33,0,body?.018:0,shoulder,(body?.186:.18)*shape.depth],[1.44,0,0,shoulder*.83,.14],[1.49,0,0,.12,.10]]);
+ const modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
+ modules.body({part},look,{torso:red,pelvis:dark});
  loft('collar',cloth,[[1.39,0,0,.255,.16],[1.46,0,0,.21,.17],[1.51,0,0,.135,.11]]);
- loft('neck',skin,[[1.44,0,0,.08,.075],[1.59,0,0,.084,.085]]);
+ loft('neck',skin,[[1.44,0,0,body?.069:.082,body?.070:.079],[1.59,0,0,body?.072:.085,body?.077:.085]]);
  loft('belt',leather,[[.89,0,0,hip+.012,.158],[.97,0,0,waist+.025,.159]]);
  patch('buckle',trim,[[-.055,.905,.163],[.055,.905,.163],[.055,.962,.163],[-.055,.962,.163]]);
  patch('buckle_inset',dark,[[-.028,.918,.166],[.028,.918,.166],[.028,.947,.166],[-.028,.947,.166]]);
@@ -102,8 +102,7 @@ function characterKit(look){
   patch('coat_'+side,side==='L'?red:sash,[[s*.045,.94,.171],[outer,.94,.115],[s*(hip+.045),.68,.125],[s*.10,.72,.166]]);
   patch('coat_'+side,shade(red,.72),[[s*.045,.94,-.155],[outer,.94,-.11],[s*(hip+.035),.70,-.12],[s*.10,.73,-.17]]);
  }
- const modules=globalThis.ProjectGameCharacterParts,options=window.ProjectGameArt.customizationOptions;
- modules.head({loft,patch,wedge},look,options);
+ modules.head({part,loft,patch,wedge},look,options);
  modules.outfit({loft,patch,wedge},look,options,.164);
  if(modelCache.size>=24)modelCache.delete(modelCache.keys().next().value);modelCache.set(key,parts);return parts;
 }
