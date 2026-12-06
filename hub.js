@@ -21,7 +21,7 @@ const skins=[
 {id:w+'-frost',name:'Gelo',type:w,color:'#81d5f7',source:'shop',rarity:'Epica',price:90}
 ])];
 const starter=skins.filter(x=>x.source==='starter'), base=Object.keys(weapons).map(w=>w+'-base'), pass=[{lv:1,gems:30},{lv:3,banner:'Viandante'},{lv:5,gems:40},{lv:8,gems:50},{lv:12,skin:'eclipse'},{lv:18,gems:75},{lv:25,banner:'Veterano'},{lv:30,gems:100}];
-const fresh=()=>({created:false,name:'',body:'A',hair:'Corti',face:'A',build:'Media',tone:'#c18c66',xp:0,materials:0,gems:0,owned:[...base,'neutral'],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'neutral',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
+const fresh=()=>({created:false,name:'',body:'A',hair:'Corti',face:'A',build:'Media',tone:'#c18c66',eyeColor:'Ambra',brows:'Dritte',xp:0,materials:0,gems:0,owned:[...base,'neutral'],classes:['dagger'],ability:'guardian',weapon:'dagger',avatar:'neutral',weaponSkins:{dagger:'dagger-base',sword:'sword-base',bow:'bow-base'},tuning:{},claims:[],banners:[],banner:'',wins:0,bosses:0,kills:0});
 let s=fresh();try{const raw=JSON.parse(localStorage.getItem(key)||'null');if(raw&&typeof raw==='object')s={...s,...raw};}catch{}
  const art=window.ProjectGameArt;function normalizeCreation(){Object.assign(s,art.creationState(s));}normalizeCreation();
  function currentAppearance(){return art.completeAppearance({...s,skin:s.avatar,tint:find(s.avatar)?.color,weaponTint:find(s.weaponSkins[s.weapon])?.color});}
