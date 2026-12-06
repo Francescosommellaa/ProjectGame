@@ -60,13 +60,13 @@ function makePose(a,time){
  const charge=a.attacking?smooth(a.attackProgress):0, recovery=a.recovering?saturate(a.recoveryProgress):1;
  const swing=a.attacking?Math.max(0,(charge-.72)/.28):a.recovering?1-smooth(recovery):0;
  const wind=a.attacking?Math.sin(charge*Math.PI):0;
- const dash=!!a.dashing,hit=saturate((a.flash||0)/.15),bow=a.weapon==='bow',sword=a.weapon==='sword';
+ const dash=!!a.dashing,hit=saturate((a.flash||0)/.15),profile=window.ProjectGameArt.weapon(a.weapon),bow=profile.pose==='ranged',sword=profile.pose==='heavy';
  const torso=[dash?-.25:hit*.11-speed*.045,bow?-.25*wind:(-.40*wind+.40*swing)*(sword?1:.75),-.07*Math.sin(rel)*speed];
  const bob=dash?.025:Math.abs(walk)*.025+(1-speed)*Math.sin(time*2.7)*.012;
  const limb={};
  for(const [side,sign] of [['L',-1],['R',1]]){
   const gait=walk*sign,leg=[dash?sign*.38:gait*.50*Math.cos(rel),0,gait*.28*Math.sin(rel)];
-  const active=bow?side==='L':side==='R'||a.weapon==='dagger';
+  const active=bow?side==='L':profile.hands.includes(side);
   const arm=[dash?-.65:-gait*.42+ (active?(-.65*wind-1.10*swing):0)+(bow&&active?-.70:0),active&&!bow?sign*(.55*wind-.65*swing):0,sign*(.09+(active?.22*wind+.35*swing:0))];
   limb[side]={leg,arm};
  }
@@ -84,9 +84,11 @@ function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(con
  const bodyColor=look?((name,original)=>/head|face|hand|skin|neck/i.test(name)&&!/hair|eye|brow/i.test(name)?look.tone:original):null;
  asset(out,'character_base',a.x,y,a.y,s,heading,bodyColor,[0,0,0],0,bodyPart);
  asset(out,'armor_knight',a.x,y,a.y,s,heading,a.flash?[1,.86,.61]:tint,[0,0,0],0,bodyPart);
- const weapon=mesh[a.weapon]?a.weapon:'dagger';
- for(const side of weapon==='dagger'?['R','L']:weapon==='bow'?['L']:['R']){
-  asset(out,weapon,a.x,y,a.y,s,heading,look?.weaponTint?((name,original)=>/grip|handle|string|leather/i.test(name)?original:look.weaponTint):null,[0,0,0],0,p=>pose.socket(p,side,weapon));
+ const profile=window.ProjectGameArt.weapon(a.weapon);
+ const weapon=profile.mesh;
+ if(!mesh[weapon])throw Error('Missing registered weapon mesh: '+weapon);
+ for(const side of profile.hands){
+  asset(out,weapon,a.x,y,a.y,s,heading,look?.weaponTint?((name,original)=>/grip|handle|string|leather/i.test(name)?original:look.weaponTint):null,[0,0,0],0,p=>pose.socket(p,side,profile.pose==='ranged'?'bow':'blade'));
  }
 
  }

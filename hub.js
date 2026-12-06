@@ -2,8 +2,8 @@
 (() => {
 'use strict';
 const game=document.getElementById('game'), key='projectgame.hub.v1', lab=new URLSearchParams(location.search).get('lab')==='1';
-const weapons={dagger:{name:'Pugnali',desc:'Rapidi, combattimento ravvicinato',level:1},sword:{name:'Spadone',desc:'Colpi pesanti e controllo dello spazio',level:3},bow:{name:'Arco',desc:'Attacchi a distanza',level:5}};
-const abilities={guardian:{name:'Cura',level:1,desc:'Recupera salute'},swift:{name:'Accelerazione',level:8,desc:'Aumenta temporaneamente la velocità'},venom:{name:'Lama tossica',level:15,desc:'Applica danni nel tempo'}};
+const weapons=window.ProjectGameArt.weapons;
+const abilities=window.ProjectGameArt.abilities;
 const worlds=[{name:'Foresta delle Origini',level:1,color:'#698566'},{name:'Valle di Pietra',level:8,color:'#918777'},{name:'Terre del Vespro',level:15,color:'#706889'}];
 const skins=[
 {id:'ranger',name:'Esploratore',type:'avatar',color:'#558c78',source:'starter'},
