@@ -101,6 +101,10 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await paint('21-forced-canvas',female,Math.PI/4,{attacking:true,attackProgress:.6},'bow',false,true,false);
  await paint('22-glow-opt-in',{...male,eyeGlow:'Lieve'},Math.PI/2,{},'dagger',true);
  await paint('24-hero-presentation',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'});
+ await paint('25-assassin-reference-front',{...male,hair:'Raccolti'},Math.PI/2,{presentation:'inspect'});
+ await paint('26-assassin-reference-back',{...male,hair:'Raccolti'},-Math.PI/2,{presentation:'inspect'});
+ await paint('27-assassin-reference-face',{...male,hair:'Raccolti',eyeGlow:'Lieve'},Math.PI/2,{presentation:'inspect'},'dagger',true);
+ await paint('28-assassin-reference-canvas',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'},'dagger',false,true);
 
  assert.deepEqual(errors,[],'uncaught browser errors');
  fs.writeFileSync(path.join(out,'RESULT.txt'),'PASS: Chromium software WebGL, 852x393 emulation, creator selection, touch rotation, reset/random, persistence, forced Canvas, armory, farm, duel, phase grid and full-size front/side/back/face/variant plates. Physical GPU/mobile and exhaustive intersection review not verified.\n');
