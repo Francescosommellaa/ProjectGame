@@ -56,3 +56,13 @@ test('shared character geometry, pose and fallback stay finite and cosmetic',()=
  assert.match(hub,/appearance:currentAppearance\(\)/);assert.match(hub,/appearance\(\)\{return lab\?null:currentAppearance\(\)/);
  assert.match(hub,/fallbackActors/);assert.match(game,/fallbackActors\(ctx,artView,characterActors\)/);
 });
+
+test('portrait view retains shared Canvas geometry and fitted weapon previews',()=>{
+ const context={window:{ProjectGameArt:art},document:{createElement:()=>({addEventListener(){}})},console:{warn(){}}};
+ vm.runInNewContext(renderer,context);
+ const render=context.window.ProjectGame3D,ctx=new Proxy({}, {get:()=>()=>{},set:()=>true});
+ const v={stage:{x:0,y:0,w:200,h:180},scale:1,centerY:150,cam:{x:0,y:0},dpr:1,portrait:true};
+ for(const id of Object.keys(art.weapons))assert.equal(render.item(ctx,v,id,null,true),true);
+ assert.equal(render.fallbackActors(ctx,v,[{x:0,y:0,radius:14,angle:Math.PI/2,weapon:'dagger',ally:true}]),true);
+ assert.match(renderer,/uniform vec2 uPitch/);assert.match(hub,/drawCards\(\)/);assert.match(hub,/renderer\.item\(ctx,v,model/);
+});
