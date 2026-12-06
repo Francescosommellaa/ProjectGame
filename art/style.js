@@ -43,5 +43,8 @@ function customization(raw={}){raw=raw||{};const result={};for(const k of choice
 function completeAppearance(raw,ally){return {...appearance(raw,ally),...customization(raw)};}
 function creationState(raw={}){const base=appearance(raw),extra=customization(raw);return {body:base.body,build:base.build,face:base.face,hair:base.hair,tone:toneHex(base.tone),hairColor:extra.hairColor,eyes:extra.eyes,eyeColor:extra.eyeColor,eyeGlow:extra.eyeGlow,brows:extra.brows,beard:extra.beard};}
 function randomCreation(random=Math.random){const pick=xs=>xs[Math.min(xs.length-1,Math.max(0,Math.floor(random()*xs.length)))];const c=character,o=customizationOptions;return creationState({body:pick(c.body),build:pick(c.build),face:pick(c.face),hair:pick(c.hair),tone:pick(c.tones),hairColor:pick(Object.keys(o.hairColor)),eyes:pick(o.eyes),eyeColor:pick(Object.keys(o.eyeColor)),eyeGlow:o.defaults.eyeGlow,brows:pick(o.brows),beard:pick(o.beard)});}
-root.ProjectGameArt=Object.freeze({version:3,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
+// Context-specific art budgets are ceilings, not polygon-count targets.
+// Compact preserves the original compatibility gate; higher levels require measured frame performance.
+const detail=freeze({master:{bodyTriangles:50000,weaponTriangles:4000},gameplay:{bodyTriangles:12000,weaponTriangles:2000},compact:{bodyTriangles:1799,weaponTriangles:2000},performance:{targetFps:60,highRefreshFps:120,portraitFps:30,slowMs:20,recoverMs:15,slowFrames:24,recoverFrames:120,smallActorPx:32}});
+root.ProjectGameArt=Object.freeze({version:4,detail,weapons,abilities,colors,weapon,ability,assertCoverage,character,appearance,toneHex,customizationOptions,customization,completeAppearance,creationState,randomCreation});
 })(globalThis);
