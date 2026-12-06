@@ -108,7 +108,7 @@ async function waitFor(fn,label){for(let n=0;n<100;n++){try{const result=await f
  await paint('26-assassin-reference-back',{...male,hair:'Raccolti'},-Math.PI/2,{presentation:'inspect'});
  await paint('27-assassin-reference-face',{...male,hair:'Raccolti',eyeGlow:'Lieve'},Math.PI/2,{presentation:'inspect'},'dagger',true);
  await paint('28-assassin-reference-canvas',{...male,hair:'Raccolti'},Math.PI/4,{presentation:'hero'},'dagger',false,true);
- const neutral={...male,skin:'neutral',hair:'Corti',eyeColor:'Ambra',eyeGlow:'Spento'},unarmed={presentation:'inspect',hideWeapon:true};
+ const neutral={...male,skin:'neutral',hair:'Corti',eyeColor:'Ambra',eyeGlow:'Spento',brows:'Dritte'},unarmed={presentation:'inspect',hideWeapon:true};
  if(await evaluate('!!ProjectGameArt.customizationOptions.skins.neutral')){await paint('37-neutral-front',neutral,Math.PI/2,unarmed);await paint('38-neutral-three-quarter',neutral,Math.PI/4,unarmed);await paint('39-neutral-side',neutral,0,unarmed);await paint('40-neutral-back',neutral,-Math.PI/2,unarmed);await paint('41-neutral-face',neutral,Math.PI/2,unarmed,'dagger',true);await paint('42-neutral-fallback',neutral,Math.PI/4,unarmed,'dagger',false,true);}
 
 
