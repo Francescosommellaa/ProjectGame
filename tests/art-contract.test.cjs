@@ -156,3 +156,5 @@ test('all supported body/build/skin options preserve the compact gate and high t
   const d=r.characterTriangles(a,0,false,level);assert.ok(d.length/27<=art.detail[level].bodyTriangles);assert.ok(d.every(Number.isFinite));for(let i=0;i<d.length;i+=9){assert.ok(Math.abs(d[i])<a.radius*2);assert.ok(d[i+1]<a.radius*5.5);assert.ok(Math.abs(d[i+2])<a.radius*2);}
  }
 });
+
+test('master glTF export reproduces the authored portrait geometry without changing the compact artifact',()=>{const fn=require('../tools/export-assassin.cjs'),saved=JSON.parse(read('art/assets/assassin-hero-master.gltf')),compact=JSON.parse(read('art/assets/assassin-hero.gltf'));assert.deepEqual(fn(read('art/style.js'),parts,read('art/mesh-pack.js'),'master'),saved);assert.ok(saved.extras.triangles>compact.extras.triangles);assert.ok(saved.extras.triangles<art.detail.master.bodyTriangles+2*art.detail.master.weaponTriangles);});
