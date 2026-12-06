@@ -1,0 +1,121 @@
+# Roadmap
+
+Il brief chiede fondamenta verificabili, non una demo che finge di essere un gioco. Ogni incremento
+qui sotto produce qualcosa che si può aprire, usare e misurare. Uno stato `fatto` richiede che i
+criteri di accettazione siano stati eseguiti davvero; ciò che non è stato verificato resta
+`pendente` con il motivo.
+
+Legenda stato: **fatto** · **in corso** · **pendente** · **bloccato**.
+
+## I0 — Fondamenta · fatto
+
+Consegna: archivio del prototipo, nuovo albero, toolchain `Vite + TypeScript + Three.js`,
+CI, documentazione fondativa, brief salvato.
+
+Accettazione eseguita:
+
+- `npm run typecheck` → 0 errori.
+- `npm test` → 24 test verdi (viewport, simulazione, contratti materiali/personaggio).
+- `npm run build` → build di produzione riuscita.
+- Documenti `BRIEF`, `AGENTS`, `DECISIONS`, `ROADMAP`, `SPEC_TRACEABILITY`, `ART_DIRECTION`,
+  `STYLE_CONTRACT`, `TECHNICAL_ARCHITECTURE`, `CHARACTER_SYSTEM`, `GAME_DESIGN` presenti.
+
+## I1 — Core Technology · in corso
+
+Consegna: renderer 3D, Material System centralizzato, camera competitiva fissa, arena con collisioni
+coincidenti con la geometria, input touch + mouse/tastiera, movimento con accelerazione e sprint a
+stamina, personaggio parametrico con rig, skinning, blend shape e animazioni mixate.
+
+Fatto e verificato:
+
+- Stage 16:9 con campo visivo identico su 10 formati; test dedicato.
+- Movimento: accelerazione, normalizzazione diagonale, frenata, collisioni, limiti, determinismo.
+- Sprint a raffica con costo, drain, recupero, cooldown e blocco con stamina insufficiente.
+- Materiali: 10 famiglie registrate, nessun materiale costruito fuori da `materials.ts`.
+- Personaggio: 19 ossa, 3 morph target facciali, 3 acconciature per sesso geometricamente distinte,
+  pesi di skinning normalizzati, 3 clip di locomozione con blending per velocità.
+
+Pendente e dichiarato:
+
+- Benchmark 60 FPS su smartphone fisici: richiede dispositivi reali.
+- LOD di gameplay e compatibilità: non ancora implementato (nessun asset oltre il master).
+- Audio, particelle, feedback di impatto: appartengono a I2/I8.
+- Anteprima pubblica raggiungibile: build pronta; la pubblicazione richiede autorizzazione.
+
+## I2 — Combat · pendente
+
+Consegna: sei classi di armi come stili con parametri centralizzati, macchina
+carica/attivo/recupero, hitbox autoritative, proiettili, knockback con rendimenti decrescenti,
+7 famiglie di abilità, bot con percezione e latenza, arena di addestramento, duello 1v1, harness di
+bilanciamento.
+
+Accettazione prevista:
+
+- Nessun matchup supera il 60/40 a pari abilità nei duelli simulati.
+- Un giocatore in controllo può completare un duello senza subire danni (test headless dedicato).
+- Ogni attacco ha anticipazione leggibile e finestra di punizione.
+- Bot: nessuna informazione non disponibile a un umano; difficoltà basata sulle decisioni.
+
+## I3 — Competitive Vertical Slice · pendente
+
+Consegna: prima mappa originale con A/B/Mid/spawn/rotazioni, LoS e fog of war calcolate sul server,
+server autoritativo con prediction/reconciliation/interpolazione, round, artefatto, cambio lati,
+HUD competitivo, riconnessione.
+
+Accettazione prevista:
+
+- Due client reali in stanze separate non ricevono mai la posizione di un nemico non visibile
+  (ispezione del traffico, non solo del rendering).
+- Hit, danni e attivazione artefatto sono decisi dal server.
+- Round, cambio lato e condizioni di vittoria coperti da test di integrazione.
+- Latenza simulata 120 ms: il movimento locale resta reattivo e la riconciliazione non corregge
+  oltre la soglia dichiarata.
+
+Blocco noto: hosting del game server (serve un account; vedi `DECISIONS.md` D4).
+
+## I4 — Character e Hub · pendente
+
+Creator completo con salvaguardia persistente, tre skin iniziali, armeria, abilità, inventario,
+profilo, hub con personaggio 3D centrale, transizioni e feedback. Include preset, randomizzazione,
+reset e rotazione (già presenti nel banco personaggio come base).
+
+## I5 — Single Player · pendente
+
+Primo mondo, biomi, creature comuni/élite, miniboss, boss a fasi, risorse, forzieri, crafting,
+missioni, progressione della difficoltà.
+
+## I6 — Online Services · pendente
+
+Account, MMR, piazzamenti, stagioni, classifiche, storico, statistiche, riconnessione, abbandoni,
+segnalazioni, anti-cheat e sanzioni proporzionate.
+
+## I7 — Live Service · pendente
+
+Battle Pass estetico, shop cosmetico, nuove mappe, mondi, skin, abilità e contenuti stagionali.
+
+## I8 — Polish · pendente
+
+Ottimizzazione, bilanciamento, animazioni, audio, effetti, accessibilità, UX, playtest, stabilità,
+rifinitura artistica.
+
+## Documenti
+
+| Documento | Stato |
+| --- | --- |
+| `BRIEF.md` | brief integrale, vincolante |
+| `DECISIONS.md` | decisioni D1–D7 + aperte |
+| `SPEC_TRACEABILITY.md` | ogni sezione del brief mappata |
+| `ROADMAP.md` | questo file |
+| `ART_DIRECTION.md` | identità visiva |
+| `STYLE_CONTRACT.md` | materiali, budget, fairness |
+| `TECHNICAL_ARCHITECTURE.md` | moduli, autorità, hosting |
+| `CHARACTER_SYSTEM.md` | anatomia, blend shape, rig, sculpt |
+| `GAME_DESIGN.md` | pilastri, modalità, economia |
+| `COMBAT_SYSTEM.md` | regole vincolanti, implementazione I2 |
+| `MAP_DESIGN.md` | grammatica delle mappe, implementazione I3 |
+| `MULTIPLAYER_ARCHITECTURE.md` | autorità e visibilità, implementazione I3 |
+| `COMPETITIVE_RULEBOOK.md` | round e condizioni, implementazione I3 |
+| `BALANCING.md` | valori attuali e metodo |
+
+I cinque documenti di sistema descrivono regole già decise e dichiarano esplicitamente che
+l'implementazione non è iniziata: non contengono stato inventato.

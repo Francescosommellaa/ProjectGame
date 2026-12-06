@@ -1,0 +1,112 @@
+# Architettura tecnica
+
+## 1. Stack
+
+| Ambito | Scelta | Motivo |
+| --- | --- | --- |
+| Rendering | Three.js (WebGL2) | maturo su mobile, shader proprio, nessun DOM nel mondo |
+| Linguaggio | TypeScript `strict` | contratti tra moduli, refactor sicuri |
+| Build | Vite | dev server rapido, build statica |
+| Test | Vitest | test puri su simulazione, geometria e contratti |
+| Server (I3) | Node 22 + `ws` | processo persistente, nessun lock-in |
+| Account/DB (I4+) | Cloudflare Worker + D1 + `@freebuff/auth` | credenziali fuori dal client |
+
+Nessuna dipendenza di fisica o di rete è stata introdotta in I0–I1: non serve finché non c'è
+combattimento autoritativo.
+
+## 2. Direzione delle dipendenze
+
+```
+core  ←  sim  ←  main
+core  ←  render  ←  main
+character → render/materials, core
+input → (nessuna dipendenza dal mondo)
+ui → core
+```
+
+Regole:
+
+- `sim` non importa `three`, non tocca il DOM, non legge input o tempo reale.
+- `render` e `character` leggono lo stato, non lo scrivono.
+- `main` è l'unico punto di composizione: crea mondo, personaggio, input, HUD e ciclo.
+- `config` non importa nulla: solo dati.
+
+## 3. Ciclo di gioco
+
+- Passo fisso: 1/60 s (`SIM_STEP`). Accumulatore con massimo 5 passi per frame.
+- Rendering interpolato tra l'ultimo stato simulato e quello precedente (`alpha`), per fluidità su
+  120 Hz.
+- L'animazione usa il delta reale del frame, non il passo fisso, per non legare il mixer al tick.
+- La camera insegue con smorzamento esponenziale (`damp`), non con `lerp` dipendente dal frame rate.
+
+## 4. Campi visivi e camera
+
+- `computeViewport` ritaglia il rettangolo 16:9 più grande possibile, centrato.
+- Camera prospettica a fov 42°, offset fisso `(0, 13.9, 10.8)`, sguardo a 1.05 m.
+- Poiché l'aspetto dello stage e la fov sono costanti, la porzione di mondo visibile è identica su
+  ogni dispositivo. I margini extra diventano HUD.
+- Nessun code path di zoom dinamico: la funzione non esiste.
+
+## 5. Materiali
+
+`materials.ts` genera `MeshStandardMaterial` una volta per famiglia e tinta, con:
+- patch `onBeforeCompile` che aggiunge rim e sheen in `reflectedLight.directSpecular`;
+- `customProgramCacheKey` per condividere il programma per famiglia;
+- cache per `famiglia:tinta:emissivo`;
+- test che vieta costruzioni fuori dal modulo.
+
+## 6. Personaggio
+
+Dettaglio in [`CHARACTER_SYSTEM.md`](CHARACTER_SYSTEM.md). In sintesi:
+geometria procedurale → pesi di skinning deterministici → merge per famiglia di materiale →
+`SkinnedMesh` con scheletro condiviso → 3 morph target → 3 clip mixate.
+
+## 7. Multiplayer previsto (I3)
+
+- Tick autoritativo 60 Hz, snapshot 20 Hz con delta.
+- Input client con sequence number, bufferizzato e applicato sul server.
+- Predizione locale del solo attore del giocatore, riconciliazione sullo snapshot.
+- Interpolazione dei remoti con buffer ~100 ms.
+- **Visibilità calcolata sul server** dalla posizione dell'attore, non dalla camera: i nemici non
+  visibili non entrano nello snapshot. Il client non può rivelarli perché non li riceve.
+- Protocollo binario (`DataView`), messaggi versionati.
+
+Dettagli e stato in `MULTIPLAYER_ARCHITECTURE.md` quando il sistema esiste.
+
+## 8. Hosting e vincoli accertati
+
+| Componente | Host | Stato |
+| --- | --- | --- |
+| Client statico | Sites (anteprima), Vercel (produzione) | build pronta; pubblicazione da autorizzare |
+| Account, profilo, classifiche | Worker + D1 | pianificato I4/I6 |
+| Game server | Fly.io / Railway / Hetzner | richiede account del founder |
+
+Vincoli reali:
+
+1. Cloudflare Workers non esegue un game loop persistente.
+2. I binding D1/R2 sono disponibili solo dentro un Worker: un Node esterno non li usa.
+3. La sessione del giocatore sarà passata al game server con un ticket firmato dal Worker, non con
+   la chiave dell'account.
+
+Nessuna di queste limitazioni è aggirata: quando una parte richiede un account, la fase resta
+locale e viene dichiarata.
+
+## 9. Performance
+
+- DPR limitato a 2; shadow map 2048 su una sola luce direzionale.
+- Geometria statica dell'arena fusa per famiglia e tinta: poche draw call.
+- Personaggio: 12 draw call, ~4,3k triangoli.
+- Debug HUD con fps, frame ms, draw call, triangoli, posizione e stamina.
+- Nessun claim di 60 FPS mobile: serve misura su dispositivo fisico. Il tetto di DPR e la fusione
+  delle mesh sono scelte difensive, non prove.
+
+## 10. Test
+
+| Area | File | Cosa garantisce |
+| --- | --- | --- |
+| Campi visivi | `tests/viewport.test.ts` | stesso campo 16:9 su 10 formati |
+| Simulazione | `tests/sim.test.ts` | velocità, diagonali, sprint, stamina, collisioni, determinismo |
+| Materiali | `tests/contracts.test.ts` | famiglie complete, nessun materiale fuori libreria |
+| Personaggio | `tests/contracts.test.ts` | budget, basi indipendenti, capelli distinti, morph, pesi, clip |
+
+Un test che fallisce non si indebolisce: si corregge la causa o si dichiara il fallimento.

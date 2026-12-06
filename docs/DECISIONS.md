@@ -1,0 +1,78 @@
+# Decisioni
+
+Registro vincolante. Le decisioni nascono dal brief (`BRIEF.md`) o da approvazione esplicita del
+founder; ogni voce è datata. Una decisione nuova non cancella una precedente: la sostituisce e la
+vecchia resta leggibile con il motivo del cambio.
+
+## D1 — Ripartenza totale e archivio del prototipo · 6 dic 2026 · confermata
+
+Il prototipo 0.5 (monolite Canvas 2D, `index.html`, `hub.js`, `art/*.js`) è stato rimosso dal ramo di
+lavoro e congelato nel tag git `archive/prototype-0.5` (commit `ab3a471`). Il nuovo albero non
+riutilizza quel codice.
+
+Motivo: il brief richiede vero 3D, architettura modulare e server autoritativo; il prototipo era
+un rasterizzatore software senza build system, senza server e senza account. Non era estendibile.
+
+Conseguenza: la storia git conserva il prototipo; il prodotto riparte da zero.
+
+## D2 — Mira manuale, nessuna assistenza · 6 dic 2026 · confermata
+
+Il founder ha corretto la proposta iniziale: niente mira automatica di alcun tipo. Il giocatore
+sceglie sempre la direzione. Sono ammessi solo aiuti ergonomici che non scelgono per lui (deadzone,
+smorzamento del puntatore, dimensioni del joystick).
+
+Conseguenza: l'input touch usa un trascinamento manuale sul lato destro; il desktop usa il mouse.
+Nessuna magnetizzazione, nessun snap su bersaglio, nessuna selezione implicita.
+
+## D3 — Lingua e internazionalizzazione · confermata
+
+UI italiana e inglese fin dall'inizio, codice e documenti tecnici in inglese, documenti di design in
+italiano. L'i18n vero e proprio arriva con l'hub (Fase 4); fino ad allora le stringhe restano
+centralizzate nei moduli UI, mai sparse nel motore.
+
+## D4 — Hosting · confermata
+
+Anteprima statica su Sites (nessun account aggiuntivo). Produzione su Vercel per il client e game
+server Node persistente su Fly.io / Railway / Hetzner. Il server realtime richiede un account del
+founder: senza credenziali la Fase 3 resta locale e dichiarata tale.
+
+Vincolo tecnico accertato: Cloudflare Workers non esegue un game loop e i binding D1/R2 non sono
+raggiungibili da un processo Node esterno. Architettura prevista: Worker = account, profilo,
+classifiche; server di partita = simulazione autoritativa; sessione passata via ticket firmato.
+
+## D5 — Personaggio: spazio dedicato, geometria reale · confermata
+
+Il founder ha chiesto un personaggio "fatto bene con blend". Per questo `src/character/` è un
+sottosistema con contratti propri:
+
+- due basi anatomiche indipendenti (maschile e femminile), non una scala dell'altra;
+- volti, mandibola, zigomi e sopracciglia come **blend shape** (morph target relativi);
+- rig a 19 ossa con skinning pesato e tre clip di locomozione **mixate** per velocità;
+- capelli come masse e ciocche geometriche, non texture.
+
+Direzione artistica: la pipeline è parametrica e scultorea. Il livello scultoreo da Blender resta il
+traguardo per gli asset finali; la pipeline è pronta a ingerire GLB scultorizzati senza riscrivere
+il gioco (vedi `CHARACTER_SYSTEM.md`).
+
+## D6 — Campi visivi identici, stage 16:9 · 6 dic 2026 · implementata
+
+Ogni dispositivo vede lo stesso campo 16:9; le differenze di schermo cambiano la dimensione degli
+elementi, non la porzione di mappa. Camera prospettica a fov e distanza fissi.
+
+Implementazione: `src/core/viewport.ts`, test `tests/viewport.test.ts`.
+
+## D7 — Il prototipo non è un tetto di qualità · 6 dic 2026
+
+Le forme attuali non vanno difese come definitive. Ogni revisione artistica confronta con il
+riferimento del founder; i limiti della pipeline parametrica sono dichiarati, non nascosti.
+
+## Decisioni ancora aperte
+
+1. Timing definitivi del 4v4 (durata round, tempi artefatto, round per vittoria) — proposti in
+   `COMPETITIVE_RULEBOOK.md`, da validare in playtest.
+2. Set iniziale di abilità e classi di armi: il brief elenca sei classi come proposta, non come
+   decisione finale.
+3. Dissociazione tra corporatura e hitbox: il brief impone che ogni personalizzazione preservi
+   hitbox e leggibilità. Resta da definire se la corporatura sia solo estetica (impostazione attuale)
+   o accompagnata da compromessi funzionali.
+4. Voce e lingua dei doppiaggi, se previsti.

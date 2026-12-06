@@ -1,0 +1,69 @@
+# Competitive rulebook — Cerca e Distruggi 4v4
+
+**Stato: non implementato.** Regole vincolanti dal brief; i tempi sono **proposte** configurabili,
+da validare in playtest (vedi `DECISIONS.md`, decisioni aperte).
+
+## 1. Formato
+
+- Due squadre da 4: attaccanti e difensori.
+- Una vita per round, nessun respawn.
+- Partita a round; cambio di lato a metà partita.
+- Vittoria: numero di round conquistati.
+
+## 2. Obiettivo
+
+Gli attaccanti devono prendere A o B e **attivare l'artefatto arcano** (equivalente funzionale della
+spike, non copia estetica). I difensori devono impedire l'attivazione, eliminare gli attaccanti prima
+dell'attivazione, oppure disattivare l'artefatto prima del completamento.
+
+Dopo l'attivazione il round continua: gli attaccanti devono proteggere l'artefatto fino alla
+detonazione; i difensori possono ancora vincerlo disattivandolo o eliminando la squadra attaccante
+secondo le condizioni dichiarate.
+
+## 3. Tempi proposti (configurabili)
+
+| Parametro | Proposta | Note |
+| --- | --- | --- |
+| Durata round | 100 s | meno tempo = più pressione; da misurare |
+| Attivazione artefatto | 4,0 s | interrompibile dal movimento |
+| Disattivazione | 7,0 s | con checkpoint intermedi da definire |
+| Detonazione | 45 s | timer visibile e sonoro |
+| Round per vittoria | 7 | cambio lato dopo 3 o 4 round |
+| Piazzamento artefatto | a terra, area del sito | nessun inventario |
+
+Nessun valore è definitivo: vanno provati con due squadre reali.
+
+## 4. Round
+
+1. Preparazione: spawn separati, nessuna visione degli avversari.
+2. Inizio: gli attaccanti escono, i difensori prendono posizione.
+3. Incontro: combattimento, informazioni, rotazioni.
+4. Esito: tutti gli attaccanti eliminati → difensori; tutti i difensori eliminati → attaccanti;
+   artefatto detonato → attaccanti; artefatto disattivato e difensori vivi → difensori.
+5. Tempo scaduto senza attivazione → difensori.
+
+## 5. Cambio lato e pareggio
+
+- Cambio lato a metà partita con reset di economia, abilità e stato artefatto.
+- Parità al termine dei round regolamentari: overtime con le stesse regole, fino a uno scarto di due
+  round, oppure un round singolo con condizioni dichiarate. La scelta è da approvare.
+
+## 6. Abbandoni e disconnessioni
+
+- Riconnessione consentita entro il round; il giocatore rientra con lo stato corrente.
+- Squadra incompleta: nessun bot sostitutivo in Competitive. La partita può essere annullata con
+  criteri dichiarati (da definire in I6).
+- Abbandono volontario: penalità proporzionate, registrate lato server.
+
+## 7. Trasparenza
+
+L'HUD mostra round, punteggio, timer e stato artefatto. Le regole di punteggio e le penalità devono
+essere leggibili nel client, non solo nella documentazione.
+
+## 8. Criteri di accettazione I3
+
+- Ogni condizione di vittoria ha un test automatico dedicato.
+- Il cambio lato avviene esattamente al round previsto.
+- L'attivazione è interrompibile e riprende dallo stato corretto.
+- La detonazione termina il round anche se gli attaccanti sono stati eliminati dopo l'attivazione.
+- I tempi sono caricati da configurazione, non scritti nel codice del round.
