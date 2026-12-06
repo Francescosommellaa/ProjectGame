@@ -24,7 +24,7 @@ async function init(){
 function tri(out,a,b,c,color){const u=b.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n);if(l<1e-8)return;n=n.map(v=>v/l);for(const p of [a,b,c])out.push(...p,...color,...n);}
 function asset(out,key,x,y,z,s,heading=0,tint=null,local=[0,0,0],pitch=0,deform=null){
  const sn=Math.sin(heading),cs=Math.cos(heading),sp=Math.sin(pitch),cp=Math.cos(pitch);
- for(const p of mesh[key]){const color=tint&&/^(cuirass|shield_face)$/.test(p.name)?tint:p.color;const v=p.vertices,pts=[];
+ for(const p of mesh[key]){const color=typeof tint==='function'?(tint(p.name,p.color)||p.color):tint&&/^(cuirass|shield_face)$/.test(p.name)?tint:p.color;const v=p.vertices,pts=[];
   for(let i=0;i<v.length;i+=3){const [px,py,pz]=deform?deform([v[i],v[i+1],v[i+2]],p.name):[v[i]+local[0],v[i+1]*cp-v[i+2]*sp+local[1],v[i+1]*sp+v[i+2]*cp+local[2]];pts.push([x+s*(px*cs+pz*sn),y+s*py,z+s*(-px*sn+pz*cs)]);}
   for(let i=0;i<p.faces.length;i+=3)tri(out,pts[p.faces[i]],pts[p.faces[i+1]],pts[p.faces[i+2]],color);
  }
@@ -77,13 +77,16 @@ function makePose(a,time){
  return {part,socket};
 }
 
-function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(const a of list){if(a.dead)continue;const heading=Math.PI/2-a.angle,s=a.radius*2.7,tint=a.ally?[.28,.45,.58]:[.63,.32,.28];const y=0;
+function actors(ctx,v,list){try{if(!prepare(v))return false;const out=[];for(const a of list){if(a.dead)continue;const heading=Math.PI/2-a.angle,s=a.radius*2.7,tint=a.appearance?.tint||(a.ally?[.28,.45,.58]:[.63,.32,.28]);const y=0;
  const pose=makePose(a,v.time||0);
- asset(out,'character_base',a.x,y,a.y,s,heading,null,[0,0,0],0,pose.part);
- asset(out,'armor_knight',a.x,y,a.y,s,heading,a.flash?[1,.86,.61]:tint,[0,0,0],0,pose.part);
+ const look=a.appearance;
+ const bodyPart=(p,name)=>{if(!look)return pose.part(p,name);let [x,y,z]=p;const width=(look.build==='Muscolosa'?1.09:look.build==='Snella'?.92:1)*(look.body==='B'?.94:1);if(/head|face|hair/i.test(name)){if(look.face==='B')x*=.94;else if(look.face==='C')z*=1.08;if(/hair/i.test(name)){if(look.hair==='Rasati')y=1.61+(y-1.61)*.16;if(look.hair==='Lunghi'&&y<1.78)y-=.12;}}else{x*=width;}return pose.part([x,y,z],name);};
+ const bodyColor=look?((name,original)=>/head|face|hand|skin|neck/i.test(name)&&!/hair|eye|brow/i.test(name)?look.tone:original):null;
+ asset(out,'character_base',a.x,y,a.y,s,heading,bodyColor,[0,0,0],0,bodyPart);
+ asset(out,'armor_knight',a.x,y,a.y,s,heading,a.flash?[1,.86,.61]:tint,[0,0,0],0,bodyPart);
  const weapon=mesh[a.weapon]?a.weapon:'dagger';
  for(const side of weapon==='dagger'?['R','L']:weapon==='bow'?['L']:['R']){
-  asset(out,weapon,a.x,y,a.y,s,heading,null,[0,0,0],0,p=>pose.socket(p,side,weapon));
+  asset(out,weapon,a.x,y,a.y,s,heading,look?.weaponTint?((name,original)=>/grip|handle|string|leather/i.test(name)?original:look.weaponTint):null,[0,0,0],0,p=>pose.socket(p,side,weapon));
  }
 
  }
