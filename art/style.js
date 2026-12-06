@@ -69,10 +69,10 @@ const materials=freeze(Object.fromEntries([
 const byCode=Object.freeze(Object.fromEntries(Object.values(materials).map(m=>[m.code,m])));
 function material(id){const m=typeof id==='number'?byCode[id]:Object.hasOwn(materials,id)?materials[id]:null;if(!m)throw Error('Unregistered material: '+id);return m;}
 const lights=freeze({
- presentation:{key:[-.58,.85,.66],fill:[.84,.38,-.54],keyColor:[1,.87,.72],fillColor:[.48,.78,1],intensity:1.13,fillIntensity:.29,ambient:.76},
- standard:{key:[-.65,.85,.75],fill:[.7,.35,-.65],keyColor:[1,.92,.82],fillColor:[.72,.88,1],intensity:1,fillIntensity:.16,ambient:1},
- warm:{key:[-.85,.65,.45],fill:[.75,.4,-.5],keyColor:[1,.81,.61],fillColor:[.65,.78,1],intensity:1.04,fillIntensity:.16,ambient:.91},
- cool:{key:[.7,.73,.5],fill:[-.7,.45,-.5],keyColor:[.69,.85,1],fillColor:[.95,.68,.56],intensity:.89,fillIntensity:.23,ambient:.88}
+ presentation:{key:[-.58,.85,.66],fill:[.84,.38,-.54],keyColor:[1,.87,.72],fillColor:[.48,.78,1],intensity:1.13,fillIntensity:.29,ambient:.76,reflection:.36},
+ standard:{key:[-.65,.85,.75],fill:[.7,.35,-.65],keyColor:[1,.92,.82],fillColor:[.72,.88,1],intensity:1,fillIntensity:.16,ambient:1,reflection:.07},
+ warm:{key:[-.85,.65,.45],fill:[.75,.4,-.5],keyColor:[1,.81,.61],fillColor:[.65,.78,1],intensity:1.04,fillIntensity:.16,ambient:.91,reflection:.19},
+ cool:{key:[.7,.73,.5],fill:[-.7,.45,-.5],keyColor:[.69,.85,1],fillColor:[.95,.68,.56],intensity:.89,fillIntensity:.23,ambient:.88,reflection:.19}
 });
 const matClamp=x=>Math.max(0,Math.min(1,x)),matUnit=v=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[0,1,0];},matDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function lighting(name='standard'){return requireEntry(lights,name,'lighting preset');}
@@ -86,7 +86,9 @@ function shadeMaterial(id,color,normal,view=[0,.32,Math.sqrt(1-.32*.32)],light=l
  const power=4+44*(1-m.roughness)**2,dir=(1-m.anisotropy)+m.anisotropy*(1-Math.abs(n[1]))**2;
  const shine=Math.pow(ndh,power)*m.specular*kd*dir*light.intensity;
  const rim=(1-nv)**3*fd*m.highlight;
- return c.map((x,j)=>matClamp(x*(m.ambient*light.ambient+m.directional*kd*light.intensity*light.keyColor[j]+fd*light.fillIntensity*light.fillColor[j])+(1-m.metalness+m.metalness*x)*shine*light.keyColor[j]+rim*light.fillColor[j]+m.emissiveColor[j]*m.emissiveIntensity));
+ // A stylized broad studio reflection for metal only: not an emissive or combat effect.
+ const reflection=light.reflection*m.metalness*(.16+.84*Math.max(0,matDot(n,matUnit([-.24,.38,1])))**5);
+ return c.map((x,j)=>matClamp(x*(m.ambient*light.ambient+m.directional*kd*light.intensity*light.keyColor[j]+fd*light.fillIntensity*light.fillColor[j])+(1-m.metalness+m.metalness*x)*shine*light.keyColor[j]+rim*light.fillColor[j]+reflection*(.42+.58*x)*light.fillColor[j]+m.emissiveColor[j]*m.emissiveIntensity));
 }
 // Generate the GPU branches from the same material definitions. One vertex shader, 9-float stride.
 function materialGLSL(){
@@ -95,7 +97,7 @@ function materialGLSL(){
  'if(code<'+f(m.code+.5)+'){ambient='+f(m.ambient)+';directional='+f(m.directional)+';specular='+f(m.specular)+';power='+f(4+44*(1-m.roughness)**2)+';metalness='+f(m.metalness)+';rimStrength='+f(m.highlight)+';anisotropy='+f(m.anisotropy)+';emission='+v(m.emissiveColor.map(x=>x*m.emissiveIntensity))+';}'
  ).join('else ');
  const glow=materials.emissive;
- return 'uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uKeyColor;uniform vec3 uFillColor;uniform vec3 uLight;vec3 materialShade(vec3 c,vec3 encodedNormal,vec3 view){float code=length(encodedNormal);if(code<.1)return clamp(c*(vec3(1.)+'+v(glow.emissiveColor.map(x=>x*glow.emissiveIntensity))+'),0.,1.);vec3 n=normalize(encodedNormal);vec3 k=uKey;vec3 f=uFill;vec3 h=normalize(k+view);float ambient=0.,directional=0.,specular=0.,power=4.,metalness=0.,rimStrength=0.,anisotropy=0.;vec3 emission=vec3(0.);'+cases+'float kd=max(0.,dot(n,k));float fd=max(0.,dot(n,f));float ndh=max(0.,dot(n,h));float nv=max(0.,dot(n,view));float dir=mix(1.,pow(1.-abs(n.y),2.),anisotropy);float shine=pow(ndh,power)*specular*kd*dir*uLight.x;float rim=pow(1.-nv,3.)*fd*rimStrength;return clamp(c*(ambient*uLight.z+directional*kd*uLight.x*uKeyColor+fd*uLight.y*uFillColor)+mix(vec3(1.),c,metalness)*shine*uKeyColor+rim*uFillColor+emission,0.,1.);}';
+ return 'uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uKeyColor;uniform vec3 uFillColor;uniform vec3 uLight;uniform float uReflection;vec3 materialShade(vec3 c,vec3 encodedNormal,vec3 view){float code=length(encodedNormal);if(code<.1)return clamp(c*(vec3(1.)+'+v(glow.emissiveColor.map(x=>x*glow.emissiveIntensity))+'),0.,1.);vec3 n=normalize(encodedNormal);vec3 k=uKey;vec3 f=uFill;vec3 h=normalize(k+view);float ambient=0.,directional=0.,specular=0.,power=4.,metalness=0.,rimStrength=0.,anisotropy=0.;vec3 emission=vec3(0.);'+cases+'float kd=max(0.,dot(n,k));float fd=max(0.,dot(n,f));float ndh=max(0.,dot(n,h));float nv=max(0.,dot(n,view));float dir=mix(1.,pow(1.-abs(n.y),2.),anisotropy);float shine=pow(ndh,power)*specular*kd*dir*uLight.x;float rim=pow(1.-nv,3.)*fd*rimStrength;float reflection=uReflection*metalness*(.16+.84*pow(max(0.,dot(n,normalize(vec3(-.24,.38,1.)))),5.));return clamp(c*(ambient*uLight.z+directional*kd*uLight.x*uKeyColor+fd*uLight.y*uFillColor)+mix(vec3(1.),c,metalness)*shine*uKeyColor+rim*uFillColor+reflection*(vec3(.42)+.58*c)*uFillColor+emission,0.,1.);}';
 }
 const legacyMaterialMap=freeze({
  armor_knight:{buckle:'metal',belt:'leather',chest_ridge:'metal',cuirass:'metal',bracer_R:'metal',pauldron_R:'metal',greave_R:'metal',boot_R:'leather',bracer_L:'metal',pauldron_L:'metal',greave_L:'metal',boot_L:'leather'},
