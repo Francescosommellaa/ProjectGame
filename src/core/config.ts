@@ -105,6 +105,10 @@ export const ATTACK = {
   recovery: 0.36,
   /** Minimum gap between swings after recovering. */
   cooldown: 0.12,
+  /** Knockback applied to the struck target, metres per second of impulse. */
+  knockbackForce: 1.5,
+  /** Seconds over which the knockback impulse decays. */
+  knockbackTime: 0.10,
   /** Input buffer so a press just before readiness is not swallowed. */
   buffer: 0.2,
   /** Centre-to-target reach in metres. */

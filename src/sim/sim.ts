@@ -47,6 +47,11 @@ export interface ActorState {
   /** Outward normal of the last surface contact; zero when untouched. */
   contactX: number;
   contactZ: number;
+  /** Knockback impulse currently acting on the body, metres per second. */
+  knockbackX: number;
+  knockbackZ: number;
+  /** Seconds remaining of the knockback impulse. */
+  knockbackTimer: number;
 }
 
 export interface MoveIntent {
@@ -101,6 +106,9 @@ export function createActor(world: SimWorld, x = 0, z = 0): ActorState {
     stepAngle: 0,
     contactX: 0,
     contactZ: 0,
+    knockbackX: 0,
+    knockbackZ: 0,
+    knockbackTimer: 0,
   };
 }
 
@@ -231,8 +239,15 @@ export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, wor
     }
   }
 
-  const targetX = dirX * targetSpeed;
-  const targetZ = dirZ * targetSpeed;
+  let knockbackX = 0;
+  let knockbackZ = 0;
+  if (actor.knockbackTimer > 0) {
+    knockbackX = actor.knockbackX;
+    knockbackZ = actor.knockbackZ;
+    actor.knockbackTimer = Math.max(0, actor.knockbackTimer - dt);
+  }
+  const targetX = dirX * targetSpeed + knockbackX;
+  const targetZ = dirZ * targetSpeed + knockbackZ;
 
   const opposing = actor.vel.x * targetX + actor.vel.z * targetZ < 0;
   const overspeed = Math.hypot(actor.vel.x, actor.vel.z) > targetSpeed + 0.01;

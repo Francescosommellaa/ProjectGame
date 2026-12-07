@@ -207,6 +207,9 @@ function respawn(combatant: Combatant): void {
   actor.stepCooldown = 0;
   actor.contactX = 0;
   actor.contactZ = 0;
+  actor.knockbackX = 0;
+  actor.knockbackZ = 0;
+  actor.knockbackTimer = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
@@ -235,6 +238,9 @@ function down(combatant: Combatant, respawnAfter: number): void {
   combatant.actor.stepTime = 0;
   combatant.actor.contactX = 0;
   combatant.actor.contactZ = 0;
+  combatant.actor.knockbackX = 0;
+  combatant.actor.knockbackZ = 0;
+  combatant.actor.knockbackTimer = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
@@ -323,6 +329,14 @@ export function resolveSwings(
       attacker.attack.hitIds.push(target.id);
       target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);
       target.reveal = Math.max(target.reveal, BUSH.damageReveal);
+      // Controlled knockback: creates space for a counter-attack instead of
+      // a static trade. Decays through the normal movement step.
+      const kdx = target.actor.pos.x - attacker.actor.pos.x;
+      const kdz = target.actor.pos.z - attacker.actor.pos.z;
+      const kd = Math.hypot(kdx, kdz) || 1;
+      target.actor.knockbackX = (kdx / kd) * ATTACK.knockbackForce;
+      target.actor.knockbackZ = (kdz / kd) * ATTACK.knockbackForce;
+      target.actor.knockbackTimer = ATTACK.knockbackTime;
       target.lastHitBy = attacker.id;
       target.hitMemory = 2.6;
       hits.push({
