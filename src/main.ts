@@ -135,7 +135,7 @@ function syncVisual(): void {
 
 const facingMarker = new THREE.Mesh(
   new THREE.ConeGeometry(0.095, 0.3, 4),
-  materials.get('metal', 0xe3c98d),
+  materials.get('metal', 0xffd24a),
 );
 facingMarker.rotation.x = Math.PI / 2;
 facingMarker.castShadow = false;
@@ -147,7 +147,7 @@ for (const site of map.sites) {
   group.position.set(site.x, 0, site.z);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(site.r - 0.35, site.r, 48),
-    materials.get('emissive', site.id === 'A' ? 0x4f8cff : 0xff7a4f, site.id === 'A' ? 0x4f8cff : 0xff7a4f),
+    materials.get('emissive', site.id === 'A' ? 0x4ad9e8 : 0xff7a5a, site.id === 'A' ? 0x4ad9e8 : 0xff7a5a),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.03;
@@ -175,7 +175,7 @@ for (const site of map.sites) {
 
 const playerRing = new THREE.Mesh(
   new THREE.RingGeometry(0.42, 0.48, 36),
-  materials.get('metal', 0xdfe6c8),
+  materials.get('metal', 0xffffff),
 );
 playerRing.rotation.x = -Math.PI / 2;
 playerRing.position.y = 0.025;
@@ -202,7 +202,7 @@ world.scene.add(bombIcon);
 
 const plantBarBg = new THREE.Mesh(
   new THREE.PlaneGeometry(0.9, 0.12),
-  materials.get('metal', 0x222222),
+  materials.get('metal', 0x1a3060),
 );
 plantBarBg.position.y = 2.35;
 plantBarBg.visible = false;

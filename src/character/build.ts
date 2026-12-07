@@ -41,8 +41,8 @@ function mix(a: number, b: number, t: number): number {
  * around the neck pivot (chibi silhouette). Everything head-mounted — skull,
  * eyes, hair — must go through this matrix so nothing drifts apart.
  */
-const HEAD_SCALE = 1.6;
-const HEAD_WIDTH = 1.08;
+const HEAD_SCALE = 1.75;
+const HEAD_WIDTH = 1.12;
 
 function headScaleMatrix(anatomy: Anatomy): THREE.Matrix4 {
   const pivotY = anatomy.headY + 0.11;
@@ -261,8 +261,8 @@ interface OutfitPalette {
 
 function outfitPalette(side: CharacterOptions['side']): OutfitPalette {
   return side === 'defense'
-    ? { cloth: 0x5a35b8, leather: 0x3a2050, trim: 0xffc247, metal: 0xd8b25a, boot: 0x2b1838 }
-    : { cloth: 0x2f4bb5, leather: 0x2a2246, trim: 0xffc247, metal: 0xd8b25a, boot: 0x1f1830 };
+    ? { cloth: 0xff5a7a, leather: 0x7a2040, trim: 0xffd24a, metal: 0xffd24a, boot: 0x4a1830 }
+    : { cloth: 0x3a86ff, leather: 0x1a2a5a, trim: 0xffd24a, metal: 0xffd24a, boot: 0x101a3a };
 }
 
 export function buildParts(
