@@ -84,7 +84,11 @@ export function queuePlayerAttack(drill: Drill, aim: number | null): void {
   if (!isAlive(player)) return;
   drill.buffer = ATTACK.buffer;
   drill.bufferAim = aim;
-  if (aim !== null && Number.isFinite(aim)) player.actor.facing = aim;
+  // A held attack sends this every frame. Once the swing is committed the manual
+  // aim must not keep turning it: the telegraph already shows the locked arc.
+  if (aim !== null && Number.isFinite(aim) && !isCommitted(player.attack.phase)) {
+    player.actor.facing = aim;
+  }
 }
 
 function nearestOpponent(combatants: readonly Combatant[], self: Combatant): Combatant | null {

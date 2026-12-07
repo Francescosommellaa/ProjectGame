@@ -72,8 +72,8 @@ src/core/                      math, config, viewport
 src/sim/                       pure simulation
 src/render/                    renderer, materials, world
 src/character/                 procedural sculpting, rig, animation
-src/input/                     keyboard, mouse, touch
-src/ui/                        HUD and character bench
+src/input/                     stick layout, keyboard, mouse, touch
+src/ui/                        HUD, controls settings and character bench
 tests/                         contracts and simulation
 ```
 

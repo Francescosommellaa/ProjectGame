@@ -24,6 +24,9 @@ smorzamento del puntatore, dimensioni del joystick).
 Conseguenza: l'input touch usa un trascinamento manuale sul lato destro; il desktop usa il mouse.
 Nessuna magnetizzazione, nessun snap su bersaglio, nessuna selezione implicita.
 
+Aggiornamento D8: il trascinamento del lato destro è sostituito dallo stick destro. La regola resta
+intatta: lo stick sceglie una direzione, mai un bersaglio.
+
 ## D3 — Lingua e internazionalizzazione · confermata
 
 UI italiana e inglese fin dall'inizio, codice e documenti tecnici in inglese, documenti di design in
@@ -65,6 +68,31 @@ Implementazione: `src/core/viewport.ts`, test `tests/viewport.test.ts`.
 
 Le forme attuali non vanno difese come definitive. Ogni revisione artistica confronta con il
 riferimento del founder; i limiti della pipeline parametrica sono dichiarati, non nascosti.
+
+## D8 — Due stick configurabili, attacco in tenuta · 7 dic 2026 · implementata
+
+Il founder ha chiesto due stick: sinistro movimento, destro mira e attacco, con la possibilità di
+invertirli, renderli fissi e riposizionarli. È una deroga esplicita a `BRIEF.md` §8 ("Non introdurre
+automaticamente un secondo joystick permanente"): lo stick destro è **dinamico per default**, quindi
+non permanente; la modalità fissa è una scelta del giocatore, non un default imposto.
+
+"Attacco automatico" significa che tenere premuto ripete il fendente appena il personaggio può
+colpire. Non significa scegliere il bersaglio: la mira resta manuale (D2). Lo stick destro attiva
+l'attacco perché nel gioco esiste solo il fendente; non è stata inventata un'abilità separata.
+
+Lo stick di mira contribuisce solo fuori dalla deadzone: al centro non c'è direzione e non parte
+nessun colpo. Così il primo fendente usa la direzione appena scelta, mai il facing precedente.
+
+Conseguenze:
+
+- `input/controls.ts`: dati puri del layout, mapping lato/ruolo, clamp e normalizzazione.
+- `input/input.ts`: due stick multi-touch, pulsante e tastiera in tenuta, nessun auto-aim.
+- `ui/settings.ts`: modalità dinamica/fissa, inversione, trascinamento delle basi, persistenza in
+  `localStorage` (`projectgame.controls.v1`).
+- `render/telegraph.ts`: arco di mira del giocatore visibile a riposo, con lo stesso linguaggio
+  carica/colpo/recupero dei nemici durante il fendente.
+- `sim/drill.ts`: il facing non cambia più durante una fase impegnata, anche se l'input continua ad
+  arrivare ogni frame.
 
 ## Decisioni ancora aperte
 

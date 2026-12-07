@@ -18,6 +18,7 @@ import { createMinimap, type MinimapCombatant } from './ui/minimap';
 import { createNameplates, type PlateEntry } from './ui/nameplates';
 import { createHub } from './ui/hub';
 import { createLaboratory } from './ui/lab';
+import { createSettings, loadControls, saveControls } from './ui/settings';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -49,6 +50,7 @@ stageElement.dataset.scene = 'hub';
 const hub = createHub(visualMode, {
   onPlay: () => startPlay(),
   onCharacter: () => toggleLab(),
+  onControls: () => toggleSettings(),
 });
 stageElement.append(hub.element);
 
@@ -145,12 +147,52 @@ world.scene.add(playerRing);
 
 /* ------------------------------------------------------------------- input */
 
+let controls = loadControls();
 const input = new InputController(
   stageElement,
-  document.getElementById('joystick') as HTMLElement,
-  document.getElementById('joystickKnob') as HTMLElement,
+  {
+    move: {
+      base: document.getElementById('moveStick') as HTMLElement,
+      knob: document.getElementById('moveKnob') as HTMLElement,
+    },
+    aim: {
+      base: document.getElementById('aimStick') as HTMLElement,
+      knob: document.getElementById('aimKnob') as HTMLElement,
+    },
+  },
   document.getElementById('sprintBtn') as HTMLElement,
+  document.getElementById('attackBtn') as HTMLElement,
+  controls,
 );
+input.setEnabled(false);
+hud.setControls(controls.inverted);
+
+let saveTimer = 0;
+function persistControls(): void {
+  if (saveTimer) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    saveTimer = 0;
+    saveControls(controls);
+  }, 180);
+}
+window.addEventListener('pagehide', () => {
+  if (!saveTimer) return;
+  window.clearTimeout(saveTimer);
+  saveTimer = 0;
+  saveControls(controls);
+});
+
+const settings = createSettings(
+  controls,
+  (next) => {
+    controls = next;
+    input.setLayout(next);
+    hud.setControls(next.inverted);
+    persistControls();
+  },
+  () => setSettingsOpen(false),
+);
+stageElement.append(settings.element);
 
 const lab = createLaboratory(options, {
   onChange(next) {
@@ -174,27 +216,47 @@ const lab = createLaboratory(options, {
   onRotate(degrees) {
     targetInspectYaw = (degrees * Math.PI) / 180;
   },
+  onClose: () => setLabOpen(false),
 });
 
 stageElement.append(lab.element);
 
-function toggleLab(): void {
+function setLabOpen(next: boolean): void {
   targetInspectYaw = 0;
-  const next = !lab.isOpen();
+  if (next && settings.isOpen()) settings.setOpen(false);
   lab.setOpen(next);
+  input.cancel();
+  input.setEnabled(!next && !settings.isOpen() && sceneState === 'play');
   if (next) hub.setOpen(false);
-  else if (sceneState === 'hub') hub.setOpen(true);
+  else if (sceneState === 'hub' && !settings.isOpen()) hub.setOpen(true);
 }
 
-function canAct(): boolean {
-  return sceneState === 'play' && !lab.isOpen();
+function toggleLab(): void {
+  setLabOpen(!lab.isOpen());
+}
+
+function setSettingsOpen(next: boolean): void {
+  if (next === settings.isOpen()) return;
+  if (next && lab.isOpen()) lab.setOpen(false);
+  settings.setOpen(next);
+  input.cancel();
+  input.setEnabled(!next && !lab.isOpen() && sceneState === 'play');
+  if (next) hub.setOpen(false);
+  else if (sceneState === 'hub' && !lab.isOpen()) hub.setOpen(true);
+}
+
+function toggleSettings(): void {
+  setSettingsOpen(!settings.isOpen());
 }
 
 let aimAngleNow: number | null = null;
 
 function startPlay(): void {
   if (sceneState === 'play') return;
+  settings.setOpen(false);
   lab.setOpen(false);
+  input.cancel();
+  input.setEnabled(true);
   resetDrill(drill);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
@@ -212,7 +274,10 @@ function startPlay(): void {
 
 function backToHub(): void {
   if (sceneState === 'hub') return;
+  settings.setOpen(false);
   lab.setOpen(false);
+  input.cancel();
+  input.setEnabled(false);
   resetDrill(drill);
   sceneState = 'hub';
   stageElement.dataset.scene = 'hub';
@@ -229,44 +294,22 @@ function backToHub(): void {
   hub.setOpen(true);
 }
 
-function tryAttack(aim: number | null): void {
-  if (!canAct()) return;
-  queuePlayerAttack(drill, aim);
-}
+const controlsToggle = document.getElementById('controlsToggle');
+controlsToggle?.addEventListener('click', toggleSettings);
 
 const labToggle = document.getElementById('labToggle');
 labToggle?.addEventListener('click', toggleLab);
 
-const attackButton = document.getElementById('attackBtn');
-attackButton?.addEventListener('pointerdown', (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  tryAttack(aimAngleNow);
-});
-
-stageElement.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'mouse' || event.button !== 0) return;
-  const target = event.target as HTMLElement | null;
-  // Clicking the stick is movement input, not a swing.
-  if (target?.closest('.lab') || target?.closest('button') || target?.closest('.hub') || target?.closest('.stick')) return;
-  tryAttack(aimFromPointer(event.clientX, event.clientY) ? Math.atan2(aimDirection.x, aimDirection.z) : null);
-});
-
 window.addEventListener('keydown', (event) => {
   // `key` fallback: some embedded browsers and remote keyboards omit `code`.
-  const typing = event.target instanceof HTMLElement && event.target.tagName === 'INPUT';
+  const target = event.target instanceof Element ? event.target : null;
+  const typing = !!target?.closest('input, textarea, select, [contenteditable="true"]');
   if (!typing && !event.repeat && (event.code === 'KeyC' || event.key.toLowerCase() === 'c')) {
     toggleLab();
   }
-  if (!event.repeat && (event.code === 'Space' || event.key === ' ') && !typing) {
-    event.preventDefault();
-    tryAttack(aimAngleNow);
-  }
-  if (!event.repeat && (event.code === 'KeyJ' || event.key.toLowerCase() === 'j')) {
-    tryAttack(aimAngleNow);
-  }
   if (!event.repeat && (event.code === 'Escape' || event.key === 'Escape')) {
-    if (lab.isOpen()) lab.setOpen(false);
+    if (settings.isOpen()) setSettingsOpen(false);
+    else if (lab.isOpen()) setLabOpen(false);
     else if (sceneState === 'play') backToHub();
   }
   if (event.code === 'F3' && !event.repeat) {
@@ -435,11 +478,12 @@ function frame(now: number): void {
 
   const snapshot = input.snapshot();
   const labOpen = lab.isOpen();
+  const settingsOpen = settings.isOpen();
   const inHub = sceneState === 'hub';
-  const playable = !labOpen && !inHub;
+  const playable = !labOpen && !settingsOpen && !inHub;
   world.setFraming(labOpen ? 'inspect' : sceneState);
 
-  const wantHub = inHub && !labOpen;
+  const wantHub = inHub && !labOpen && !settingsOpen;
   if (wantHub !== hub.isOpen()) hub.setOpen(wantHub);
 
   let aimX = 0;
@@ -447,9 +491,9 @@ function frame(now: number): void {
   let hasAim = false;
 
   if (playable) {
-    if (snapshot.touchAim) {
-      aimX = snapshot.touchAim.x;
-      aimZ = snapshot.touchAim.z;
+    if (snapshot.aim) {
+      aimX = snapshot.aim.x;
+      aimZ = snapshot.aim.z;
       hasAim = Math.hypot(aimX, aimZ) > 0.08;
     } else if (snapshot.pointer && aimFromPointer(snapshot.pointer.clientX, snapshot.pointer.clientY)) {
       aimX = aimDirection.x;
@@ -459,6 +503,12 @@ function frame(now: number): void {
   }
 
   aimAngleNow = hasAim ? Math.atan2(aimX, aimZ) : null;
+
+  // Automatic here means the held input repeats the swing as soon as the actor
+  // can swing. The angle is always the manual one; no target is ever chosen.
+  if (playable && (snapshot.attackPressed || snapshot.attackHeld)) {
+    queuePlayerAttack(drill, aimAngleNow);
+  }
 
   const intent = frameIntent;
   intent.x = playable ? snapshot.moveX : 0;
@@ -549,7 +599,17 @@ function frame(now: number): void {
 
     // The telegraph uses the committed simulation facing, never the interpolated one:
     // the area shown is the area the hit test will use on this frame's step.
-    entity.telegraph.update(shown.x, shown.z, combatant.actor.facing, phase, progress, alive && showCombatant);
+    const isPlayer = combatant.id === 'player';
+    entity.telegraph.update(
+      shown.x,
+      shown.z,
+      combatant.actor.facing,
+      phase,
+      progress,
+      alive && showCombatant,
+      isPlayer ? (aimAngleNow ?? combatant.actor.facing) : undefined,
+      isPlayer && playable && alive,
+    );
 
     if (entity.construct) {
       entity.construct.root.visible = showCombatant;
@@ -666,6 +726,8 @@ const debugApi = {
   attack: (angle?: number) => queuePlayerAttack(drill, angle ?? actor.facing),
   reset: () => resetDrill(drill),
   state: () => sceneState,
+  controls: () => controls,
+  settings: () => settings.isOpen(),
   enterArena: () => startPlay(),
   exitArena: () => backToHub(),
 };

@@ -1,13 +1,22 @@
 /**
- * Input (§8). One primary joystick, a deliberate sprint action, and manual aim
- * only: no auto-targeting, no aim assist, no hidden selection.
+ * Input (§8, D8). Two thumb sticks plus keyboard/mouse.
  *
- * Desktop: WASD / arrows, mouse to aim, Shift to sprint.
- * Touch: fixed left joystick, drag on the right side to aim, sprint button.
+ * Left stick moves, right stick aims and holds the attack. The layout is a
+ * setting: dynamic (the base is born under the thumb) or fixed, invertible and
+ * repositionable. Aim is always manual: no target selection, no snap, no
+ * assist.
  */
 
+import {
+  cloneLayout,
+  roleForSide,
+  sideForRole,
+  type ControlLayout,
+  type StickRole,
+  type StickSide,
+} from './controls';
+
 export interface PointerSample {
-  /** Client coordinates relative to the viewport. */
   clientX: number;
   clientY: number;
   isTouch: boolean;
@@ -17,11 +26,18 @@ export interface InputSnapshot {
   moveX: number;
   moveZ: number;
   sprint: boolean;
-  /** Analog magnitude 0..1: a half-tilted stick walks instead of running. */
   throttle: number;
-  /** Manual aim from a touch drag, screen space. Null when not aiming by touch. */
-  touchAim: { x: number; z: number } | null;
+  /** Absolute aim direction; null while the aim stick is centred. */
+  aim: { x: number; z: number } | null;
   pointer: PointerSample | null;
+  attackHeld: boolean;
+  /** One-frame latch: taps that end between frames still swing once. */
+  attackPressed: boolean;
+}
+
+export interface StickElements {
+  base: HTMLElement;
+  knob: HTMLElement;
 }
 
 const MOVE_KEYS: Record<string, string> = {
@@ -35,274 +51,432 @@ const MOVE_KEYS: Record<string, string> = {
   ArrowRight: 'right',
 };
 
+const DEADZONE = 0.14;
+const DESIGN_HEIGHT = 720;
+const STICK_DESIGN_RADIUS = 64;
+
+interface StickState {
+  pointerId: number;
+  side: StickSide;
+  role: StickRole;
+  baseX: number;
+  baseY: number;
+  radius: number;
+  x: number;
+  z: number;
+}
+
 export class InputController {
   private readonly stage: HTMLElement;
-  private readonly joystick: HTMLElement;
-  private readonly knob: HTMLElement;
+  private readonly moveStick: StickElements;
+  private readonly aimStick: StickElements;
   private readonly sprintButton: HTMLElement;
+  private readonly attackButton: HTMLElement;
 
-  private keys = new Set<string>();
-  private joyPointer: number | null = null;
-  private joyVector = { x: 0, z: 0 };
-  private aimPointer: number | null = null;
-  private aimVector: { x: number; z: number } | null = null;
-  private lastAimEvent = { x: 0, y: 0 };
+  private layout: ControlLayout;
+  private enabled = false;
+
+  private readonly keys = new Set<string>();
+  private readonly sticks: Record<StickSide, StickState | null> = { left: null, right: null };
   private pointer: PointerSample | null = null;
-  private sprintHeld = false;
+  private sprintKeyHeld = false;
+  private sprintButtonHeld = false;
+  private attackKeyHeld = false;
+  private attackMouseHeld = false;
+  private attackButtonHeld = false;
+  private stickAimHeld = false;
+  private attackPressed = false;
+  private aimActive = false;
 
-  /** Reused every frame: the loop reads the snapshot immediately and never retains it. */
+  private readonly moveVector = { x: 0, z: 0 };
+  private readonly aimVector = { x: 0, z: 0 };
+  private readonly aimSample = { x: 0, z: 0 };
   private readonly shot: InputSnapshot = {
     moveX: 0,
     moveZ: 0,
     sprint: false,
     throttle: 0,
-    touchAim: null,
+    aim: null,
     pointer: null,
-  };
-  private readonly aimSample = { x: 0, z: 0 };
-
-  private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat) return;
-    const mapped = MOVE_KEYS[event.code];
-    if (mapped) {
-      this.keys.add(mapped);
-      event.preventDefault();
-    }
-    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-      this.sprintHeld = true;
-      event.preventDefault();
-    }
+    attackHeld: false,
+    attackPressed: false,
   };
 
-  private readonly onKeyUp = (event: KeyboardEvent): void => {
-    const mapped = MOVE_KEYS[event.code];
-    if (mapped) this.keys.delete(mapped);
-    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') this.sprintHeld = false;
-  };
-
-  private readonly onBlur = (): void => {
-    this.keys.clear();
-    this.sprintHeld = false;
-    this.releaseJoystick();
-    this.aimPointer = null;
-    this.aimVector = null;
-  };
-
-  private readonly onPointerDown = (event: PointerEvent): void => {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('.lab') || target?.closest('.ghost-btn')) return;
-
-    if (event.pointerType === 'mouse') {
-      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
-      return;
-    }
-
-    const rect = this.stage.getBoundingClientRect();
-    const localX = event.clientX - rect.left;
-    const inRight = localX > rect.width * 0.46;
-
-    if (inRight) {
-      this.aimPointer = event.pointerId;
-      this.lastAimEvent = { x: event.clientX, y: event.clientY };
-      this.stage.setPointerCapture(event.pointerId);
-      event.preventDefault();
-    }
-  };
-
-  private readonly onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse') {
-      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
-      return;
-    }
-
-    if (this.aimPointer !== event.pointerId) return;
-
-    const dx = event.clientX - this.lastAimEvent.x;
-    const dy = event.clientY - this.lastAimEvent.y;
-    this.lastAimEvent = { x: event.clientX, y: event.clientY };
-
-    if (Math.hypot(dx, dy) < 0.5) return;
-
-    // Relative drag: precise and independent of where the finger started.
-    const previous = this.aimVector ?? { x: 0, z: 0 };
-    const scale = 1 / 90;
-    let x = previous.x + dx * scale;
-    let z = previous.z + dy * scale;
-    const length = Math.hypot(x, z);
-    if (length > 1) {
-      x /= length;
-      z /= length;
-    }
-    this.aimVector = { x, z };
-    event.preventDefault();
-  };
-
-  private readonly onPointerUp = (event: PointerEvent): void => {
-    if (this.aimPointer === event.pointerId) {
-      this.aimPointer = null;
-      // Releasing keeps the last aim direction: the shot goes where you aimed.
-    }
-    if (event.pointerType === 'mouse') {
-      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
-    }
-  };
-
-  constructor(stage: HTMLElement, joystick: HTMLElement, knob: HTMLElement, sprintButton: HTMLElement) {
+  constructor(
+    stage: HTMLElement,
+    sticks: { move: StickElements; aim: StickElements },
+    sprintButton: HTMLElement,
+    attackButton: HTMLElement,
+    layout: ControlLayout,
+  ) {
     this.stage = stage;
-    this.joystick = joystick;
-    this.knob = knob;
+    this.moveStick = sticks.move;
+    this.aimStick = sticks.aim;
     this.sprintButton = sprintButton;
+    this.attackButton = attackButton;
+    this.layout = cloneLayout(layout);
 
     window.addEventListener('keydown', this.onKeyDown, { passive: false });
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
-    stage.addEventListener('pointerdown', this.onPointerDown, { passive: false });
-    stage.addEventListener('pointermove', this.onPointerMove, { passive: false });
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
+    this.stage.addEventListener('pointerdown', this.onPointerDown, { passive: false });
+    this.stage.addEventListener('pointermove', this.onPointerMove, { passive: false });
+    this.stage.addEventListener('pointerup', this.onPointerUp);
+    this.stage.addEventListener('pointercancel', this.onPointerUp);
+    this.stage.addEventListener('lostpointercapture', this.onPointerUp);
+    this.stage.addEventListener('contextmenu', this.preventDefault);
+    this.stage.addEventListener('dblclick', this.preventDefault);
+    this.stage.addEventListener('gesturestart', this.preventDefault as EventListener);
+    this.attackButton.addEventListener('pointerdown', this.onAttackDown, { passive: false });
+    this.attackButton.addEventListener('pointerup', this.onAttackUp);
+    this.attackButton.addEventListener('pointercancel', this.onAttackUp);
+    this.attackButton.addEventListener('pointerleave', this.onAttackUp);
+    this.sprintButton.addEventListener('pointerdown', this.onSprintDown, { passive: false });
+    this.sprintButton.addEventListener('pointerup', this.onSprintUp);
+    this.sprintButton.addEventListener('pointercancel', this.onSprintUp);
+    this.sprintButton.addEventListener('pointerleave', this.onSprintUp);
 
-    joystick.addEventListener('pointerdown', this.onJoystickDown, { passive: false });
-    joystick.addEventListener('pointermove', this.onJoystickMove, { passive: false });
-    joystick.addEventListener('pointerup', this.onJoystickUp);
-    joystick.addEventListener('pointercancel', this.onJoystickUp);
-
-    sprintButton.addEventListener('pointerdown', this.onSprintDown, { passive: false });
-    sprintButton.addEventListener('pointerup', this.onSprintUp);
-    sprintButton.addEventListener('pointercancel', this.onSprintUp);
-    sprintButton.addEventListener('pointerleave', this.onSprintUp);
-
-    const stop = (event: Event): void => event.preventDefault();
-    stage.addEventListener('contextmenu', stop);
-    stage.addEventListener('dblclick', stop);
-    stage.addEventListener('gesturestart', stop as EventListener);
+    this.applyLayout();
   }
 
-  private readonly onJoystickDown = (event: PointerEvent): void => {
-    if (this.joyPointer !== null) return;
-    this.joyPointer = event.pointerId;
-    this.joystick.setPointerCapture(event.pointerId);
-    this.joystick.dataset.state = 'active';
-    this.updateJoystick(event.clientX, event.clientY);
-    event.preventDefault();
-  };
-
-  private readonly onJoystickMove = (event: PointerEvent): void => {
-    if (this.joyPointer !== event.pointerId) return;
-    this.updateJoystick(event.clientX, event.clientY);
-    event.preventDefault();
-  };
-
-  private readonly onJoystickUp = (event: PointerEvent): void => {
-    if (this.joyPointer !== event.pointerId) return;
-    this.releaseJoystick();
-  };
-
-  private readonly onSprintDown = (event: PointerEvent): void => {
-    this.sprintHeld = true;
-    this.sprintButton.dataset.active = 'true';
-    event.preventDefault();
-  };
-
-  private readonly onSprintUp = (): void => {
-    this.sprintHeld = false;
-    this.sprintButton.dataset.active = 'false';
-  };
-
-  private updateJoystick(clientX: number, clientY: number): void {
-    const rect = this.joystick.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const radius = rect.width * 0.36;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const distance = Math.hypot(dx, dy);
-    if (distance > radius) {
-      dx = (dx / distance) * radius;
-      dy = (dy / distance) * radius;
-    }
-    this.knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-
-    const nx = dx / radius;
-    const nz = dy / radius;
-    const magnitude = Math.hypot(nx, nz);
-    const deadzone = 0.14;
-    if (magnitude < deadzone) {
-      this.joyVector = { x: 0, z: 0 };
-    } else {
-      const scaled = Math.min(1, (magnitude - deadzone) / (1 - deadzone)) / magnitude;
-      this.joyVector = { x: nx * scaled, z: nz * scaled };
-    }
+  /** Panels and the hub pause the sticks; the player never acts through a menu. */
+  setEnabled(enabled: boolean): void {
+    if (enabled === this.enabled) return;
+    this.enabled = enabled;
+    if (!enabled) this.cancel();
   }
 
-  private releaseJoystick(): void {
-    this.joyPointer = null;
-    this.joyVector = { x: 0, z: 0 };
-    this.joystick.dataset.state = 'idle';
-    this.knob.style.transform = 'translate(0px, 0px)';
+  setLayout(layout: ControlLayout): void {
+    this.cancelSticks();
+    this.layout = cloneLayout(layout);
+    this.applyLayout();
   }
 
-  /**
-   * Returns a shared object so the frame loop does not allocate. Read it
-   * immediately; copy any value that must outlive the current frame.
-   */
+  cancel(): void {
+    this.keys.clear();
+    this.sprintKeyHeld = false;
+    this.sprintButtonHeld = false;
+    this.attackKeyHeld = false;
+    this.attackMouseHeld = false;
+    this.attackButtonHeld = false;
+    this.attackPressed = false;
+    this.pointer = null;
+    this.cancelSticks();
+  }
+
   snapshot(): InputSnapshot {
-    let x = this.joyVector.x;
-    let z = this.joyVector.z;
-
+    let x = this.moveVector.x;
+    let z = this.moveVector.z;
     if (this.keys.has('left')) x -= 1;
     if (this.keys.has('right')) x += 1;
     if (this.keys.has('up')) z -= 1;
     if (this.keys.has('down')) z += 1;
 
-    const magnitude = Math.hypot(x, z);
-    if (magnitude > 1) {
-      x /= magnitude;
-      z /= magnitude;
+    let length = Math.hypot(x, z);
+    if (length > 1) {
+      x /= length;
+      z /= length;
+      length = 1;
     }
-
-    const throttle = Math.min(1, Math.hypot(x, z));
-    const moving = throttle > 0.3;
 
     const shot = this.shot;
     shot.moveX = x;
     shot.moveZ = z;
-    // Sprint only engages while actually moving: no accidental bursts.
-    shot.sprint = this.sprintHeld && moving;
-    shot.throttle = throttle;
-    if (this.aimVector) {
+    shot.throttle = length;
+    shot.sprint = this.sprintKeyHeld || this.sprintButtonHeld;
+    shot.pointer = this.pointer;
+    shot.attackHeld =
+      this.attackKeyHeld || this.attackMouseHeld || this.attackButtonHeld || this.stickAimHeld;
+    shot.attackPressed = this.attackPressed;
+    if (this.aimActive) {
       this.aimSample.x = this.aimVector.x;
       this.aimSample.z = this.aimVector.z;
-      shot.touchAim = this.aimSample;
+      shot.aim = this.aimSample;
     } else {
-      shot.touchAim = null;
+      shot.aim = null;
     }
-    shot.pointer = this.pointer;
+    this.attackPressed = false;
     return shot;
-  }
-
-  isSprintHeld(): boolean {
-    return this.sprintHeld;
-  }
-
-  clearAim(): void {
-    this.aimVector = null;
   }
 
   dispose(): void {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
-    this.stage.removeEventListener('pointerdown', this.onPointerDown);
-    this.stage.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
-    this.joystick.removeEventListener('pointerdown', this.onJoystickDown);
-    this.joystick.removeEventListener('pointermove', this.onJoystickMove);
-    this.joystick.removeEventListener('pointerup', this.onJoystickUp);
-    this.joystick.removeEventListener('pointercancel', this.onJoystickUp);
+    this.stage.removeEventListener('pointerdown', this.onPointerDown);
+    this.stage.removeEventListener('pointermove', this.onPointerMove);
+    this.stage.removeEventListener('pointerup', this.onPointerUp);
+    this.stage.removeEventListener('pointercancel', this.onPointerUp);
+    this.stage.removeEventListener('lostpointercapture', this.onPointerUp);
+    this.stage.removeEventListener('contextmenu', this.preventDefault);
+    this.stage.removeEventListener('dblclick', this.preventDefault);
+    this.stage.removeEventListener('gesturestart', this.preventDefault as EventListener);
+    this.attackButton.removeEventListener('pointerdown', this.onAttackDown);
+    this.attackButton.removeEventListener('pointerup', this.onAttackUp);
+    this.attackButton.removeEventListener('pointercancel', this.onAttackUp);
+    this.attackButton.removeEventListener('pointerleave', this.onAttackUp);
     this.sprintButton.removeEventListener('pointerdown', this.onSprintDown);
     this.sprintButton.removeEventListener('pointerup', this.onSprintUp);
     this.sprintButton.removeEventListener('pointercancel', this.onSprintUp);
     this.sprintButton.removeEventListener('pointerleave', this.onSprintUp);
   }
+
+  private readonly preventDefault = (event: Event): void => {
+    event.preventDefault();
+  };
+
+  private readonly onBlur = (): void => {
+    this.cancel();
+  };
+
+  private elementsFor(role: StickRole): StickElements {
+    return role === 'move' ? this.moveStick : this.aimStick;
+  }
+
+  private applyLayout(): void {
+    this.stage.dataset.sticks = this.layout.dynamic ? 'dynamic' : 'fixed';
+    this.moveStick.base.dataset.role = 'move';
+    this.aimStick.base.dataset.role = 'aim';
+    this.setHome(this.moveStick.base, this.layout[sideForRole('move', this.layout.inverted)]);
+    this.setHome(this.aimStick.base, this.layout[sideForRole('aim', this.layout.inverted)]);
+  }
+
+  private setHome(element: HTMLElement, home: { x: number; y: number }): void {
+    element.style.setProperty('--home-x', `${(home.x * 100).toFixed(3)}%`);
+    element.style.setProperty('--home-y', `${(home.y * 100).toFixed(3)}%`);
+  }
+
+  private stickRadius(rect: DOMRect): number {
+    const ui = Math.min(2.4, Math.max(0.5, rect.height / DESIGN_HEIGHT));
+    return STICK_DESIGN_RADIUS * ui;
+  }
+
+  private cancelSticks(): void {
+    this.releaseStick('left');
+    this.releaseStick('right');
+    this.moveVector.x = 0;
+    this.moveVector.z = 0;
+    this.aimVector.x = 0;
+    this.aimVector.z = 0;
+    this.aimActive = false;
+    this.stickAimHeld = false;
+  }
+
+  private findStick(pointerId: number): StickState | null {
+    const left = this.sticks.left;
+    if (left && left.pointerId === pointerId) return left;
+    const right = this.sticks.right;
+    if (right && right.pointerId === pointerId) return right;
+    return null;
+  }
+
+  private releaseStick(side: StickSide): void {
+    const stick = this.sticks[side];
+    if (!stick) return;
+    this.sticks[side] = null;
+    const elements = this.elementsFor(stick.role);
+    elements.knob.style.transform = 'translate(0px, 0px)';
+    elements.base.dataset.state = 'idle';
+    elements.base.style.removeProperty('left');
+    elements.base.style.removeProperty('top');
+    if (stick.role === 'move') {
+      this.moveVector.x = 0;
+      this.moveVector.z = 0;
+    } else {
+      this.aimActive = false;
+      this.aimVector.x = 0;
+      this.aimVector.z = 0;
+      this.stickAimHeld = false;
+    }
+  }
+
+  private updateStick(stick: StickState, localX: number, localY: number): void {
+    const dx = localX - stick.baseX;
+    const dy = localY - stick.baseY;
+    const distance = Math.hypot(dx, dy);
+    const clamped = Math.min(distance, stick.radius);
+    const dirX = distance > 0.0001 ? dx / distance : 0;
+    const dirY = distance > 0.0001 ? dy / distance : 0;
+    const elements = this.elementsFor(stick.role);
+    elements.knob.style.transform = `translate(${(dirX * clamped).toFixed(1)}px, ${(dirY * clamped).toFixed(1)}px)`;
+
+    const magnitude = distance / stick.radius;
+    if (magnitude < DEADZONE) {
+      stick.x = 0;
+      stick.z = 0;
+    } else {
+      const scale = Math.min(1, (magnitude - DEADZONE) / (1 - DEADZONE)) / magnitude;
+      stick.x = (dx / stick.radius) * scale;
+      stick.z = (dy / stick.radius) * scale;
+    }
+
+    if (stick.role === 'move') {
+      this.moveVector.x = stick.x;
+      this.moveVector.z = stick.z;
+      return;
+    }
+
+    const length = Math.hypot(stick.x, stick.z);
+    this.aimActive = true;
+    if (length > 0.01) {
+      this.aimVector.x = stick.x / length;
+      this.aimVector.z = stick.z / length;
+      // Stick attacks are hold-driven: no press latch, so a centred stick can
+      // never queue a swing with the previous facing. A dynamic stick is born
+      // centred; the first swing starts only once a direction exists.
+      this.stickAimHeld = true;
+    } else {
+      this.aimVector.x = 0;
+      this.aimVector.z = 0;
+      this.stickAimHeld = false;
+    }
+  }
+
+  private activateStick(event: PointerEvent): void {
+    const rect = this.stage.getBoundingClientRect();
+    const localX = event.clientX - rect.left;
+    const localY = event.clientY - rect.top;
+    const side: StickSide = localX < rect.width / 2 ? 'left' : 'right';
+    if (this.sticks[side]) return;
+
+    const role = roleForSide(side, this.layout.inverted);
+    const radius = this.stickRadius(rect);
+    const home = this.layout[side];
+    let baseX = home.x * rect.width;
+    let baseY = home.y * rect.height;
+    if (this.layout.dynamic) {
+      baseX = localX;
+      baseY = localY;
+    } else if (Math.hypot(localX - baseX, localY - baseY) > radius * 1.15) {
+      return;
+    }
+
+    const stick: StickState = {
+      pointerId: event.pointerId,
+      side,
+      role,
+      baseX,
+      baseY,
+      radius,
+      x: 0,
+      z: 0,
+    };
+    this.sticks[side] = stick;
+    const elements = this.elementsFor(role);
+    if (this.layout.dynamic) {
+      elements.base.style.left = `${baseX}px`;
+      elements.base.style.top = `${baseY}px`;
+    }
+    elements.base.dataset.state = 'active';
+    this.updateStick(stick, localX, localY);
+    this.stage.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    if (!this.enabled) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, .hub, .lab, .settings')) return;
+
+    if (event.pointerType === 'mouse') {
+      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
+      if (event.button === 0) {
+        this.attackMouseHeld = true;
+        this.attackPressed = true;
+        this.stage.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+    this.activateStick(event);
+  };
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (!this.enabled) return;
+    if (event.pointerType === 'mouse') {
+      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
+      return;
+    }
+    const stick = this.findStick(event.pointerId);
+    if (!stick) return;
+    const rect = this.stage.getBoundingClientRect();
+    this.updateStick(stick, event.clientX - rect.left, event.clientY - rect.top);
+    event.preventDefault();
+  };
+
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    const stick = this.findStick(event.pointerId);
+    if (stick) this.releaseStick(stick.side);
+    if (event.pointerType === 'mouse') {
+      this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
+      this.attackMouseHeld = false;
+    }
+  };
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.repeat || !this.enabled) return;
+    const target = event.target instanceof Element ? event.target : null;
+    // A pointer click leaves focus on the button, but a button is not a text
+    // field: WASD and Space must keep driving the game. While input is enabled,
+    // Space is the attack and its default (activating the focused button) is
+    // suppressed; panels disable the controller, so their buttons still get it.
+    const typing = !!target?.closest(
+      'input, textarea, select, [contenteditable="true"], [role="textbox"]',
+    );
+
+    if (!typing) {
+      const mapped = MOVE_KEYS[event.code];
+      if (mapped) {
+        this.keys.add(mapped);
+        event.preventDefault();
+      }
+      if (event.code === 'Space' || event.key === ' ' || event.code === 'KeyJ' || event.key.toLowerCase() === 'j') {
+        this.attackKeyHeld = true;
+        this.attackPressed = true;
+        event.preventDefault();
+      }
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+        this.sprintKeyHeld = true;
+        event.preventDefault();
+      }
+    }
+  };
+
+  private readonly onKeyUp = (event: KeyboardEvent): void => {
+    const mapped = MOVE_KEYS[event.code];
+    if (mapped) this.keys.delete(mapped);
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') this.sprintKeyHeld = false;
+    if (event.code === 'Space' || event.key === ' ' || event.code === 'KeyJ' || event.key.toLowerCase() === 'j') {
+      this.attackKeyHeld = false;
+    }
+  };
+
+  private readonly onAttackDown = (event: PointerEvent): void => {
+    if (!this.enabled) return;
+    this.attackButtonHeld = true;
+    this.attackPressed = true;
+    this.attackButton.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  private readonly onAttackUp = (): void => {
+    this.attackButtonHeld = false;
+  };
+
+  private readonly onSprintDown = (event: PointerEvent): void => {
+    if (!this.enabled) return;
+    this.sprintButtonHeld = true;
+    this.sprintButton.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  private readonly onSprintUp = (): void => {
+    this.sprintButtonHeld = false;
+  };
 }

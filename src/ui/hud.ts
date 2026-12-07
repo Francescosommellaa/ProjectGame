@@ -15,6 +15,8 @@ export interface Hud {
   setDebug(text: string | null): void;
   setTouchHint(visible: boolean): void;
   setSprintAvailable(available: boolean): void;
+  /** Re-words the coarse-pointer hint when the player swaps stick sides. */
+  setControls(inverted: boolean): void;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -57,14 +59,19 @@ export function createHud(): Hud {
   const attackKey = attackChip.querySelector<HTMLElement>('.ac-key');
   const attackSmall = attackButton.querySelector<HTMLElement>('small');
 
-  if (matchMedia('(pointer: coarse)').matches) {
+  const coarsePointer = matchMedia('(pointer: coarse)').matches;
+
+  if (coarsePointer) {
     sprintHint.textContent = 'Tieni';
-    if (attackKey) attackKey.textContent = 'Tocca';
-    if (attackSmall) attackSmall.textContent = 'Tocca';
+    if (attackKey) attackKey.textContent = 'Tieni';
+    if (attackSmall) attackSmall.textContent = 'Tieni';
+    touchHint.textContent =
+      'Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa';
   } else {
     // A mouse never sees the joystick hint: name the keys it actually uses.
-    touchHint.textContent = 'WASD per muoverti · mouse per mirare · Spazio o J per attaccare';
-    if (attackKey) attackKey.textContent = 'Click · Spazio · J';
+    touchHint.textContent =
+      'WASD per muoverti · mouse per mirare · tieni Spazio o J per attaccare';
+    if (attackKey) attackKey.textContent = 'Tieni · Spazio · J';
     if (attackSmall) attackSmall.textContent = 'Spazio';
   }
 
@@ -197,6 +204,12 @@ export function createHud(): Hud {
       if (available === shownSprintAvailable) return;
       shownSprintAvailable = available;
       sprintButton.setAttribute('aria-disabled', String(!available));
+    },
+    setControls(inverted: boolean): void {
+      if (!coarsePointer) return;
+      touchHint.textContent = inverted
+        ? 'Stick destro muove · punta il sinistro per mirare e attaccare · Scatto per la corsa'
+        : 'Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa';
     },
   };
 }

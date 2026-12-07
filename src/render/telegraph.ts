@@ -46,7 +46,17 @@ function sector(inner: number, outer: number, halfAngle: number): THREE.BufferGe
 
 export interface Telegraph {
   group: THREE.Group;
-  update(x: number, z: number, facing: number, phase: AttackPhase, progress: number, alive: boolean): void;
+  update(
+    x: number,
+    z: number,
+    facing: number,
+    phase: AttackPhase,
+    progress: number,
+    alive: boolean,
+    /** Player only: current manual aim, drawn as a thin resting arc. */
+    aimFacing?: number,
+    aimVisible?: boolean,
+  ): void;
   dispose(): void;
 }
 
@@ -59,11 +69,23 @@ export function createTelegraph(faction: Faction): Telegraph {
   const fillGeometry = sector(ATTACK.reach * 0.05, ATTACK.reach * 0.93, ATTACK.halfAngle * 0.96);
   const edgeGeometry = sector(ATTACK.reach * 0.94, ATTACK.reach, ATTACK.halfAngle);
   const flashGeometry = sector(ATTACK.reach, ATTACK.reach * 1.07, ATTACK.halfAngle * 1.05);
+  // Slightly thicker than the phase rim: at rest this is the player's only
+  // direction cue, and it must survive the bright stone floor.
+  const aimGeometry = sector(ATTACK.reach * 0.9, ATTACK.reach, ATTACK.halfAngle);
 
   const zone = new THREE.Mesh(zoneGeometry, materials.get('leather', palette.zone));
   const fill = new THREE.Mesh(fillGeometry, materials.get('leather', palette.fill));
   const edge = new THREE.Mesh(edgeGeometry, materials.get('emissive', palette.edge, palette.edge));
   const flash = new THREE.Mesh(flashGeometry, materials.get('emissive', palette.flash, palette.flash));
+  // Aim preview: rim only, so the resting player reads where the swing will go
+  // without painting the ground every frame. Same family and gold as the strike.
+  const aimEdge = new THREE.Mesh(aimGeometry, materials.get('emissive', 0xd9a33c, 0xd9a33c));
+  aimEdge.name = 'telegraph:aim';
+  aimEdge.position.y = 0.014;
+  aimEdge.visible = false;
+  aimEdge.castShadow = false;
+  aimEdge.receiveShadow = false;
+  group.add(aimEdge);
 
   zone.name = 'telegraph:zone';
   fill.name = 'telegraph:fill';
@@ -84,13 +106,24 @@ export function createTelegraph(faction: Faction): Telegraph {
 
   group.visible = false;
 
-  function update(x: number, z: number, facing: number, phase: AttackPhase, progress: number, alive: boolean): void {
-    const visible = alive && phase !== 'idle';
+  function update(
+    x: number,
+    z: number,
+    facing: number,
+    phase: AttackPhase,
+    progress: number,
+    alive: boolean,
+    aimFacing?: number,
+    aimVisible?: boolean,
+  ): void {
+    const preview = alive && phase === 'idle' && !!aimVisible && aimFacing !== undefined;
+    const visible = alive && (phase !== 'idle' || preview);
     group.visible = visible;
     if (!visible) return;
 
     group.position.set(x, GROUND_Y, z);
-    group.rotation.y = facing;
+    group.rotation.y = preview ? (aimFacing as number) : facing;
+    aimEdge.visible = preview;
 
     zone.visible = phase === 'windup' || phase === 'recovery';
     fill.visible = phase === 'windup' || phase === 'active';
@@ -104,8 +137,8 @@ export function createTelegraph(faction: Faction): Telegraph {
   }
 
   function dispose(): void {
-    group.remove(zone, fill, edge, flash);
-    for (const geometry of [zoneGeometry, fillGeometry, edgeGeometry, flashGeometry]) geometry.dispose();
+    group.remove(zone, fill, edge, flash, aimEdge);
+    for (const geometry of [zoneGeometry, fillGeometry, edgeGeometry, flashGeometry, aimGeometry]) geometry.dispose();
   }
 
   return { group, update, dispose };

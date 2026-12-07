@@ -102,16 +102,23 @@ Il primo taglio serve a rendere leggibile il combattimento prima di aggiungere a
 - **Telegrafia** — `src/render/telegraph.ts` costruisce l'arco dagli stessi numeri della simulazione.
   Carica: area scura completa + riempimento luminoso che cresce fino alla portata. Colpo: area piena
   più bordo bianco. Recupero: resta solo l'area scura, che è la finestra di punizione. Colori per
-  fazione in `ART_DIRECTION.md` §11.
+  fazione in `ART_DIRECTION.md` §11. Per il giocatore lo stesso arco resta visibile a riposo, in oro
+  pieno, e mostra la mira manuale: dove si colpirà se si preme adesso.
 - **Lettura dell'interfaccia** — chip di stato attacco del giocatore, piastre sopra alleati e nemici
-  con fase nominata, minimappa con aree d'attacco e colori di fazione, vignetta di danno.
+  con fase nominata, minimappa con aree d'attacco e colori di fazione, vignetta di danno, due stick
+  con etichetta Muovi/Mira.
+- **Ripetizione in tenuta** — tenere premuto l'attacco (o lo stick di mira fuori dalla deadzone, o
+  il pulsante) riaccoda il fendente appena `canSwing` è vero. Lo stick al centro non attacca: il primo
+  colpo usa la direzione scelta, mai il facing precedente. Durante una fase impegnata il facing non
+  viene più riscritto. Non è autoplay né acquisizione del bersaglio.
 - **Drill** — `src/sim/drill.ts`: un giocatore, un alleato, due sentinelle nemiche, respawn 3 s,
   bot deterministici che decidono solo da ciò che vedono. Non è multiplayer simulato e non viene
   presentato come tale.
 - **Verifica** — `tests/combat.test.ts`: ordine e durata delle fasi, commit del facing, un colpo per
   bersaglio, bordo dell'arco, nessun fuoco amico, morte e respawn, ripristino di vita e stamina al
   respawn, mobilità ridotta, determinismo del drill, buffer che non ripete il colpo,
-  immobilizzazione durante il respawn.
+  immobilizzazione durante il respawn, ripetizione in tenuta senza ri-mirare durante il commit.
+  `tests/controls.test.ts` copre mapping dei lati, inversione, clamp e normalizzazione del layout.
 
 **Non ancora implementato:** knockback e rendimenti decrescenti, resa della morte oltre al
 rovesciamento, classi d'arma, proiettili, abilità, condizioni di vittoria del duello 1v1, autorità

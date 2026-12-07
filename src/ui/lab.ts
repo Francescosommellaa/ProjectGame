@@ -33,6 +33,8 @@ export interface CharacterLab {
 interface LabCallbacks {
   onChange(options: CharacterOptions): void;
   onRotate(degrees: number): void;
+  /** The ✕ must travel through the shell so it can re-enable input and the hub. */
+  onClose?(): void;
 }
 
 const clone = (options: CharacterOptions): CharacterOptions => ({
@@ -61,7 +63,10 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
   close.className = 'lab-close';
   close.setAttribute('aria-label', 'Chiudi banco personaggio');
   close.textContent = '✕';
-  close.addEventListener('click', () => setOpen(false));
+  close.addEventListener('click', () => {
+    if (callbacks.onClose) callbacks.onClose();
+    else setOpen(false);
+  });
   head.append(title, close);
 
   const body = document.createElement('div');
