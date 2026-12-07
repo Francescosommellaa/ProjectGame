@@ -209,7 +209,7 @@ plantBarBg.visible = false;
 world.scene.add(plantBarBg);
 const plantBarFill = new THREE.Mesh(
   new THREE.PlaneGeometry(0.9, 0.12),
-  materials.get('emissive', 0xffc247, 0xffc247),
+  materials.get('emissive', 0xffd24a, 0xffd24a),
 );
 plantBarFill.position.y = 2.35;
 plantBarFill.visible = false;

@@ -29,9 +29,9 @@ interface Palette {
  * thin rim and the active flash stay emissive, so the strike still glows.
  */
 const PALETTE: Readonly<Record<Faction, Palette>> = Object.freeze({
-  player: { zone: 0x241804, fill: 0xc08a24, edge: 0xffd76e, flash: 0xfff0c8 },
-  ally: { zone: 0x08241b, fill: 0x2f9c74, edge: 0x6affc9, flash: 0xe4fff5 },
-  enemy: { zone: 0x260805, fill: 0xa32c1c, edge: 0xff7457, flash: 0xffd6cb },
+  player: { zone: 0x1a1404, fill: 0xffd24a, edge: 0xffe8a0, flash: 0xffffff },
+  ally: { zone: 0x08241b, fill: 0x6fe3b4, edge: 0xb8fff0, flash: 0xe4fff5 },
+  enemy: { zone: 0x260805, fill: 0xff6a58, edge: 0xff8a6a, flash: 0xffd6cb },
 });
 
 const GROUND_Y = 0.125;
@@ -79,7 +79,7 @@ export function createTelegraph(faction: Faction): Telegraph {
   const flash = new THREE.Mesh(flashGeometry, materials.get('emissive', palette.flash, palette.flash));
   // Aim preview: rim only, so the resting player reads where the swing will go
   // without painting the ground every frame. Same family and gold as the strike.
-  const aimEdge = new THREE.Mesh(aimGeometry, materials.get('emissive', 0xd9a33c, 0xd9a33c));
+  const aimEdge = new THREE.Mesh(aimGeometry, materials.get('emissive', 0xffd24a, 0xffd24a));
   aimEdge.name = 'telegraph:aim';
   aimEdge.position.y = 0.014;
   aimEdge.visible = false;
