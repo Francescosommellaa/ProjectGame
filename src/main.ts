@@ -21,10 +21,10 @@ import { createHud } from './ui/hud';
 import { createMinimap, type MinimapCombatant } from './ui/minimap';
 import { createNameplates, type PlateEntry } from './ui/nameplates';
 import { createHub } from './ui/hub';
+import { createArmory } from './ui/armory';
 import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
-import { createArmory } from './ui/armory';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -61,7 +61,9 @@ const hub = createHub({
   onCharacter: () => toggleLab(),
   onArmory: () => toggleArmory(),
   onControls: () => toggleSettings(),
+  onFullscreen: () => requestFullscreenMode(),
 });
+
 stageElement.append(hub.element);
 window.setTimeout(() => {
   (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
@@ -321,12 +323,36 @@ function toggleLab(): void {
   setLabOpen(!lab.isOpen());
 }
 
+function requestFullscreenMode(): void {
+  const root = document.documentElement as HTMLElement & {
+    requestFullscreen?: (options?: { navigationUI?: 'auto' | 'show' | 'hide' }) => Promise<void>;
+    webkitRequestFullscreen?: () => void;
+    mozRequestFullScreen?: () => void;
+    msRequestFullscreen?: () => void;
+  };
+  const request =
+    root.requestFullscreen?.bind(root) ??
+    root.webkitRequestFullscreen?.bind(root) ??
+    root.mozRequestFullScreen?.bind(root) ??
+    root.msRequestFullscreen?.bind(root);
+  if (!request) {
+    window.alert('Il tuo browser non supporta il fullscreen. Su iPhone usa “Aggiungi a Home” per la modalità app.');
+    return;
+  }
+  try {
+    const result = request({ navigationUI: 'hide' } as any);
+    if (result && typeof result.then === 'function') result.catch(() => {});
+  } catch {
+    try { request(); } catch { /* ignore */ }
+  }
+}
+
 function setArmoryOpen(next: boolean): void {
   if (next) {
     if (settings.isOpen()) setSettingsOpen(false);
     if (lab.isOpen()) setLabOpen(false);
   }
-  armory.setOpen(next, next ? null : null);
+  armory.setOpen(next);
   input.cancel();
   input.setEnabled(!next && !lab.isOpen() && !settings.isOpen() && !armory.isOpen() && sceneState === 'play');
   if (next) hub.setOpen(false);
@@ -375,7 +401,7 @@ function startPlay(): void {
     root.msRequestFullscreen?.bind(root);
   if (request && !document.fullscreenElement) {
     try {
-      const result = request();
+      const result = request({ navigationUI: 'hide' } as any);
       if (result && typeof result.then === 'function') result.catch(() => {});
     } catch {
       /* Fullscreen may be blocked (e.g. missing user gesture); ignore. */

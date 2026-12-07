@@ -15,6 +15,7 @@ interface HubCallbacks {
   onCharacter(): void;
   onControls(): void;
   onArmory(): void;
+  onFullscreen(): void;
 }
 
 export function createHub(callbacks: HubCallbacks): Hub {
@@ -73,8 +74,9 @@ export function createHub(callbacks: HubCallbacks): Hub {
   play.title = 'Clicca per iniziare la simulazione 4v4';
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
   const armory = action('03', 'Armeria', false, () => callbacks.onArmory());
-  const controls = action('04', 'Controlli', false, () => callbacks.onControls());
-  menu.append(play, character, armory, controls);
+  const fullscreen = action('04', 'Schermo intero', false, () => callbacks.onFullscreen());
+  const controls = action('05', 'Controlli', false, () => callbacks.onControls());
+  menu.append(play, character, armory, fullscreen, controls);
 
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
