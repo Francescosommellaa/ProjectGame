@@ -40,7 +40,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const lede = document.createElement('p');
   lede.className = 'hub-lede';
   lede.textContent =
-    '4v4 attaccanti contro difensori: A, B, mid, corsie, rotazioni e cespugli. Camera fissa, mira solo manuale, nessun auto-aim.';
+    'Partita 4v4 su Emberhold: tu + 3 bot in squadra contro 4 difensori, con A, B, mid, corsie, rotazioni e cespugli. Camera fissa, mira solo manuale, nessun auto-aim.';
 
   const menu = document.createElement('nav');
   menu.className = 'hub-menu';
@@ -69,7 +69,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
     return button;
   }
 
-  const play = action('01', 'Entra in Emberhold', true, () => callbacks.onPlay());
+  const play = action('01', 'Partita 4v4', true, () => callbacks.onPlay());
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
   const controls = action('03', 'Controlli', false, () => callbacks.onControls());
   menu.append(play, character, controls);
@@ -96,7 +96,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
-    'Prova bot: quattro attaccanti contro quattro difensori, respawn attivo · C per il personaggio · Controlli per invertire o spostare gli stick';
+    'Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo · C per il personaggio · Controlli per invertire o spostare gli stick';
 
   panel.append(eyebrow, title, lede, menu, modeRow, foot);
   element.append(panel);
