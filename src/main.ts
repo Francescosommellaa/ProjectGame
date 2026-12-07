@@ -307,10 +307,36 @@ let aimAngleNow: number | null = null;
 
 function startPlay(): void {
   if (sceneState === 'play') return;
-  // Enter fullscreen for the game: drop browser chrome/navigation/search.
-  const root = document.documentElement;
-  if (root.requestFullscreen && !document.fullscreenElement) {
-    root.requestFullscreen().catch(() => {});
+  // Enter fullscreen for the game: drop browser chrome/navigation/search so the
+  // whole screen is available. Vendor-prefixed APIs cover older Safari/Edge.
+  const root = document.documentElement as HTMLElement & {
+    requestFullscreen?: () => Promise<void>;
+    webkitRequestFullscreen?: () => void;
+    mozRequestFullScreen?: () => void;
+    msRequestFullscreen?: () => void;
+  };
+  const request =
+    root.requestFullscreen?.bind(root) ??
+    root.webkitRequestFullscreen?.bind(root) ??
+    root.mozRequestFullScreen?.bind(root) ??
+    root.msRequestFullscreen?.bind(root);
+  if (request && !document.fullscreenElement) {
+    try {
+      const result = request();
+      if (result && typeof result.then === 'function') result.catch(() => {});
+    } catch {
+      /* Fullscreen may be blocked (e.g. missing user gesture); ignore. */
+    }
+  }
+  // On mobile browsers that don't expose the Fullscreen API, scroll the address
+  // bar out of the way as a best-effort fallback.
+  if (!document.fullscreenEnabled && typeof window.scrollTo === 'function') {
+    window.setTimeout(() => window.scrollTo(0, 1), 50);
+  }
+  // Lock to landscape while playing (best-effort; requires fullscreen on some browsers).
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+  if (typeof orientation?.lock === 'function') {
+    orientation.lock('landscape').catch(() => {});
   }
   settings.setOpen(false);
   lab.setOpen(false);
@@ -334,8 +360,30 @@ function startPlay(): void {
 
 function backToHub(): void {
   if (sceneState === 'hub') return;
-  if (document.fullscreenElement && document.exitFullscreen) {
-    document.exitFullscreen().catch(() => {});
+  // Release the orientation lock when leaving play.
+  const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
+  if (typeof orientation?.unlock === 'function') {
+    try {
+      orientation.unlock();
+    } catch {
+      /* ignore */
+    }
+  }
+  const fullscreenElement = document.fullscreenElement as Element | null;
+  if (fullscreenElement) {
+    const exit =
+      document.exitFullscreen?.bind(document) ??
+      (document as Document & { webkitExitFullscreen?: () => void }).webkitExitFullscreen?.bind(document) ??
+      (document as Document & { mozCancelFullScreen?: () => void }).mozCancelFullScreen?.bind(document) ??
+      (document as Document & { msExitFullscreen?: () => void }).msExitFullscreen?.bind(document);
+    if (exit) {
+      try {
+        const result = exit();
+        if (result && typeof (result as Promise<void>).then === 'function') (result as Promise<void>).catch(() => {});
+      } catch {
+        /* ignore */
+      }
+    }
   }
   settings.setOpen(false);
   lab.setOpen(false);
@@ -533,6 +581,11 @@ function queueResize(): void {
   });
 }
 window.addEventListener('resize', queueResize);
+// Fullscreen transitions change the available viewport; recompute layout.
+window.addEventListener('fullscreenchange', queueResize);
+document.addEventListener('webkitfullscreenchange', queueResize);
+document.addEventListener('mozfullscreenchange', queueResize);
+document.addEventListener('MSFullscreenChange', queueResize);
 // Mobile browsers report the final size only after the rotation settles.
 window.addEventListener('orientationchange', () => setTimeout(queueResize, 120));
 

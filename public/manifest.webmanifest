@@ -1,0 +1,11 @@
+{
+  "name": "ProjectGame",
+  "short_name": "ProjectGame",
+  "description": "Action RPG competitivo 3D, browser-first.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1210",
+  "theme_color": "#0b1210",
+  "icons": []
+}

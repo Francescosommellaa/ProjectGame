@@ -1,3 +1,15 @@
+/* Fullscreen: keep the root filling the screen when the browser chrome is removed. */
+html:fullscreen,
+html:-webkit-full-screen,
+html:-moz-full-screen,
+html:-ms-fullscreen {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 /* ProjectGame — surface, HUD and character bench.
    Palette: deep forest, parchment, ochre gold. No dashboard chrome. */
 
