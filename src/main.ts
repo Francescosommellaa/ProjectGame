@@ -60,6 +60,7 @@ const hub = createHub({
   onCharacter: () => toggleLab(),
   onControls: () => toggleSettings(),
   onArmory: () => setArmoryOpen(true),
+  onFullscreen: () => requestFullscreenMode(),
 });
 
 const armory = createArmory({
@@ -322,6 +323,30 @@ function toggleLab(): void {
   setLabOpen(!lab.isOpen());
 }
 
+function requestFullscreenMode(): void {
+  const root = document.documentElement as HTMLElement & {
+    requestFullscreen?: (options?: { navigationUI?: 'auto' | 'show' | 'hide' }) => Promise<void>;
+    webkitRequestFullscreen?: () => void;
+    mozRequestFullScreen?: () => void;
+    msRequestFullscreen?: () => void;
+  };
+  const request =
+    root.requestFullscreen?.bind(root) ??
+    root.webkitRequestFullscreen?.bind(root) ??
+    root.mozRequestFullScreen?.bind(root) ??
+    root.msRequestFullscreen?.bind(root);
+  if (!request) {
+    window.alert('Il tuo browser non supporta il fullscreen. Su iPhone usa “Aggiungi a Home” per la modalità app.');
+    return;
+  }
+  try {
+    const result = request({ navigationUI: 'hide' } as any);
+    if (result && typeof result.then === 'function') result.catch(() => {});
+  } catch {
+    try { request(); } catch { /* ignore */ }
+  }
+}
+
 function setArmoryOpen(next: boolean): void {
   if (next) {
     if (lab.isOpen()) setLabOpen(false);
@@ -371,7 +396,7 @@ function startPlay(): void {
     root.msRequestFullscreen?.bind(root);
   if (request && !document.fullscreenElement) {
     try {
-      const result = request();
+      const result = request({ navigationUI: 'hide' } as any);
       if (result && typeof result.then === 'function') result.catch(() => {});
     } catch {
       /* Fullscreen may be blocked (e.g. missing user gesture); ignore. */
