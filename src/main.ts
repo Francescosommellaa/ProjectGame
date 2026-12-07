@@ -968,6 +968,39 @@ function frame(now: number): void {
     if (sdDefAlive) sdDefAlive.textContent = String(defAlive);
     const sdBomb = document.getElementById('sdBomb');
     if (sdBomb) sdBomb.textContent = `Bomba: ${match.bomb.status}${match.bomb.site ? ' ' + match.bomb.site : ''}`;
+
+    const sdCarrier = document.getElementById('sdCarrier');
+    if (sdCarrier) {
+      const carrier = match.bomb.carrierId
+        ? match.skirmish.combatants.find((c) => c.id === match.bomb.carrierId) ?? null
+        : null;
+      const carrierLabel = carrier
+        ? carrier.id === 'player'
+          ? 'Tu'
+          : carrier.name
+        : match.bomb.status === 'idle'
+          ? 'A terra'
+          : '—';
+      sdCarrier.textContent = `Portatore: ${carrierLabel}`;
+    }
+
+    const sdPlant = document.getElementById('sdPlant');
+    const sdPlantFill = document.getElementById('sdPlantFill');
+    const sdPlantPct = document.getElementById('sdPlantPct');
+    if (sdPlant && sdPlantFill && sdPlantPct) {
+      const planting = match.bomb.status === 'planting';
+      const defusing = match.bomb.status === 'defusing';
+      const active = planting || defusing;
+      sdPlant.hidden = !active;
+      if (active) {
+        const progress = planting ? match.bomb.plantProgress : match.bomb.defuseProgress;
+        const clamped = Math.max(0, Math.min(1, progress));
+        sdPlantFill.style.transform = `scaleX(${clamped.toFixed(3)})`;
+        sdPlantPct.textContent = `${Math.round(clamped * 100)}%`;
+        const label = sdPlant.querySelector<HTMLElement>('.sd-plant-label');
+        if (label) label.textContent = planting ? 'Piantamento' : 'Disinnesto';
+      }
+    }
   }
 
   hintClock += dt;

@@ -37,10 +37,7 @@
         </header>
 
         <div id="sdHud" class="sd-hud" aria-live="off">
-          <div class="sd-row">
-            <span class="sd-label">Round</span>
-            <b id="sdRound">1</b>
-          </div>
+          <div class="sd-head">Round <b id="sdRound">1</b></div>
           <div class="sd-row sd-score">
             <span>ATK <b id="sdScoreAtk">0</b></span>
             <span class="sd-sep">-</span>
@@ -51,6 +48,12 @@
             <span>DEF vivi <b id="sdDefAlive">4</b></span>
           </div>
           <div class="sd-row sd-bomb" id="sdBomb">Bomba: idle</div>
+          <div class="sd-row sd-carrier" id="sdCarrier">Portatore: —</div>
+          <div class="sd-plant" id="sdPlant" hidden>
+            <span class="sd-plant-label">Piantamento</span>
+            <span class="sd-plant-track"><i id="sdPlantFill"></i></span>
+            <span id="sdPlantPct" class="sd-plant-pct">0%</span>
+          </div>
         </div>
 
         <div id="zoneChip" class="zone-chip" aria-live="polite">
