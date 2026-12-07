@@ -275,6 +275,11 @@ let aimAngleNow: number | null = null;
 
 function startPlay(): void {
   if (sceneState === 'play') return;
+  // Enter fullscreen for the game: drop browser chrome/navigation/search.
+  const root = document.documentElement;
+  if (root.requestFullscreen && !document.fullscreenElement) {
+    root.requestFullscreen().catch(() => {});
+  }
   settings.setOpen(false);
   lab.setOpen(false);
   input.cancel();
@@ -297,6 +302,9 @@ function startPlay(): void {
 
 function backToHub(): void {
   if (sceneState === 'hub') return;
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
   settings.setOpen(false);
   lab.setOpen(false);
   input.cancel();
