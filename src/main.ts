@@ -20,6 +20,7 @@ import { createHud } from './ui/hud';
 import { createMinimap, type MinimapCombatant } from './ui/minimap';
 import { createNameplates, type PlateEntry } from './ui/nameplates';
 import { createHub } from './ui/hub';
+import { createArmory } from './ui/armory';
 import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
@@ -58,7 +59,17 @@ const hub = createHub({
   onPlay: () => startPlay(),
   onCharacter: () => toggleLab(),
   onControls: () => toggleSettings(),
+  onArmory: () => setArmoryOpen(true),
 });
+
+const armory = createArmory({
+  onClose: () => setArmoryOpen(false),
+  onCharacter: () => {
+    setArmoryOpen(false);
+    toggleLab();
+  },
+});
+stageElement.append(armory.element);
 stageElement.append(hub.element);
 window.setTimeout(() => {
   (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
@@ -309,6 +320,18 @@ function setLabOpen(next: boolean): void {
 
 function toggleLab(): void {
   setLabOpen(!lab.isOpen());
+}
+
+function setArmoryOpen(next: boolean): void {
+  if (next) {
+    if (lab.isOpen()) setLabOpen(false);
+    if (settings.isOpen()) setSettingsOpen(false);
+  }
+  armory.setOpen(next);
+  input.cancel();
+  input.setEnabled(!next && !lab.isOpen() && !settings.isOpen() && sceneState === 'play');
+  if (next) hub.setOpen(false);
+  else if (sceneState === 'hub' && !lab.isOpen() && !settings.isOpen()) hub.setOpen(true);
 }
 
 function setSettingsOpen(next: boolean): void {
