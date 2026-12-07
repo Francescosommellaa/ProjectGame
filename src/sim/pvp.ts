@@ -77,6 +77,10 @@ export interface ExplosionState {
 export interface PvpMatch {
   skirmish: Skirmish;
   roundDuration: number;
+  /** Whether the player/ally side is currently defending (sides swapped). */
+  sideFlipped: boolean;
+  /** Seconds remaining before an ended round resets and swaps sides. */
+  roundEndTimer: number | null;
   bomb: BombState;
   /** Combatants that have been downed this round (no respawn in PvP). */
   dead: Set<string>;
@@ -90,8 +94,10 @@ export interface PvpMatch {
   bufferAim: number | null;
 }
 
-function teamOfFaction(faction: Faction): PvpTeam {
-  return faction === 'enemy' ? 'defend' : 'attack';
+function teamOf(match: PvpMatch, faction: Faction): PvpTeam {
+  const base = faction === 'enemy' ? 'defend' : 'attack';
+  if (!match.sideFlipped) return base;
+  return base === 'attack' ? 'defend' : 'attack';
 }
 
 function createBomb(): BombState {
@@ -119,6 +125,8 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   return {
     skirmish,
     roundDuration: PVP.roundDuration,
+    sideFlipped: false,
+    roundEndTimer: null,
     bomb: createBomb(),
     dead: new Set<string>(),
     burns: new Map<string, number>(),
@@ -144,6 +152,21 @@ export function createMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
 }
 
 export function resetPvpMatch(match: PvpMatch): void {
+  // Side swap: flip roles and spawns.
+  const attackers = match.skirmish.combatants.filter((c) => c.faction === 'player' || c.faction === 'ally');
+  const defenders = match.skirmish.combatants.filter((c) => c.faction === 'enemy');
+  for (let i = 0; i < Math.min(attackers.length, defenders.length); i += 1) {
+    const a = attackers[i].anchor;
+    const d = defenders[i].anchor;
+    const tmpX = a.x;
+    const tmpZ = a.z;
+    a.x = d.x;
+    a.z = d.z;
+    d.x = tmpX;
+    d.z = tmpZ;
+  }
+  match.sideFlipped = !match.sideFlipped;
+
   resetSkirmish(match.skirmish);
   match.roundDuration = PVP.roundDuration;
   match.bomb = createBomb();
@@ -153,6 +176,7 @@ export function resetPvpMatch(match: PvpMatch): void {
   match.roundOver = false;
   match.winner = null;
   match.winReason = null;
+  match.roundEndTimer = null;
   match.buffer = 0;
   match.bufferAim = null;
 }
@@ -186,13 +210,13 @@ function markDead(match: PvpMatch, combatant: Combatant): void {
 
 function aliveAttackers(match: PvpMatch): Combatant[] {
   return match.skirmish.combatants.filter(
-    (c) => teamOfFaction(c.faction) === 'attack' && isAlive(c),
+    (c) => teamOf(match, c.faction) === 'attack' && isAlive(c),
   );
 }
 
 function aliveDefenders(match: PvpMatch): Combatant[] {
   return match.skirmish.combatants.filter(
-    (c) => teamOfFaction(c.faction) === 'defend' && isAlive(c),
+    (c) => teamOf(match, c.faction) === 'defend' && isAlive(c),
   );
 }
 
@@ -208,7 +232,7 @@ export function plantBomb(match: PvpMatch, planterId: string, site: 'A' | 'B' | 
   const planter = combatantById(match, planterId);
   if (!planter || !isAlive(planter)) return false;
   if (match.bomb.status !== 'idle' && match.bomb.status !== 'planting') return false;
-  if (teamOfFaction(planter.faction) !== 'attack') return false;
+  if (teamOf(match, planter.faction) !== 'attack') return false;
 
   const pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
   match.bomb.status = 'planted';
@@ -233,7 +257,7 @@ export function startPlant(match: PvpMatch, planterId: string, site: 'A' | 'B' |
   const planter = combatantById(match, planterId);
   if (!planter || !isAlive(planter)) return false;
   if (match.bomb.status !== 'idle') return false;
-  if (teamOfFaction(planter.faction) !== 'attack') return false;
+  if (teamOf(match, planter.faction) !== 'attack') return false;
   match.bomb.status = 'planting';
   match.bomb.planterId = planterId;
   match.bomb.site = site;
@@ -261,7 +285,7 @@ export function startDefuse(match: PvpMatch, defuserId: string): boolean {
   if (match.bomb.status !== 'planted') return false;
   const defuser = combatantById(match, defuserId);
   if (!defuser || !isAlive(defuser)) return false;
-  if (teamOfFaction(defuser.faction) !== 'defend') return false;
+  if (teamOf(match, defuser.faction) !== 'defend') return false;
   // Must be within fuse window: defuse may start at the last second.
   if (match.bomb.fuseRemaining <= 0 && match.explosion) return false;
   match.bomb.status = 'defusing';
@@ -308,7 +332,7 @@ function detonate(match: PvpMatch): void {
   // Inner radius: instant death for enemies.
   for (const combatant of match.skirmish.combatants) {
     if (!isAlive(combatant)) continue;
-    if (teamOfFaction(combatant.faction) !== 'defend') continue;
+    if (teamOf(match, combatant.faction) !== 'defend') continue;
     if (distance(combatant.actor.pos, origin) <= match.bomb.explosionKillRadius) {
       markDead(match, combatant);
       if (match.explosion) match.explosion.applied.add(combatant.id);
@@ -327,7 +351,7 @@ function applyExplosionWave(match: PvpMatch, dt: number): void {
 
   for (const combatant of match.skirmish.combatants) {
     if (!isAlive(combatant)) continue;
-    if (teamOfFaction(combatant.faction) !== 'defend') continue;
+    if (teamOf(match, combatant.faction) !== 'defend') continue;
     if (explosion.applied.has(combatant.id)) continue;
     const d = distance(combatant.actor.pos, explosion.origin);
     if (d > explosion.damageRadius) continue;
@@ -347,7 +371,11 @@ function applyExplosionWave(match: PvpMatch, dt: number): void {
 /** One simulation step. */
 export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): void {
   if (match.roundOver) {
-    // Keep simulating movement? No: freeze round.
+    if (match.roundEndTimer === null) match.roundEndTimer = 3;
+    match.roundEndTimer = Math.max(0, match.roundEndTimer - dt);
+    if (match.roundEndTimer <= 0) {
+      resetPvpMatch(match);
+    }
     return;
   }
 
@@ -361,7 +389,7 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
       if (match.bomb.status === 'idle') {
         for (const combatant of skirmish.combatants) {
           if (!isAlive(combatant)) continue;
-          if (teamOfFaction(combatant.faction) !== 'attack') continue;
+          if (teamOf(match, combatant.faction) !== 'attack') continue;
           const site = skirmish.map.siteAt(combatant.actor.pos.x, combatant.actor.pos.z);
           if (site) {
             startPlant(match, combatant.id, site.id as 'A' | 'B');
@@ -373,7 +401,7 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
     if (match.bomb.status === 'planted') {
       for (const combatant of skirmish.combatants) {
         if (!isAlive(combatant)) continue;
-        if (teamOfFaction(combatant.faction) !== 'defend') continue;
+        if (teamOf(match, combatant.faction) !== 'defend') continue;
         if (!match.bomb.pos) continue;
         if (distance(combatant.actor.pos, match.bomb.pos) <= 2.5) {
           startDefuse(match, combatant.id);
@@ -391,12 +419,10 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
       if (!site || site.id !== match.bomb.site) cancelPlant(match);
     }
   }
-  // Cancel defuse if defuser moves away from the bomb.
-  if (match.bomb.status === 'defusing' && match.bomb.defusingById && match.bomb.pos) {
+  // Cancel defuse only if the defuser is downed.
+  if (match.bomb.status === 'defusing' && match.bomb.defusingById) {
     const defuser = combatantById(match, match.bomb.defusingById);
-    if (defuser && isAlive(defuser)) {
-      if (distance(defuser.actor.pos, match.bomb.pos) > 2.5) cancelDefuse(match);
-    }
+    if (!defuser || !isAlive(defuser)) cancelDefuse(match);
   }
 
   // Buffer attack input for the player.

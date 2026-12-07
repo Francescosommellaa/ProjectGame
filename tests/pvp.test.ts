@@ -56,8 +56,8 @@ describe('pvp round', () => {
     // move bomb origin to a defender position by planting at player then override pos
     plantBomb(match, player.id, 'A');
     const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy')!;
-    // place bomb on top of defender
-    match.bomb.pos = { x: defender.actor.pos.x, z: defender.actor.pos.z };
+    // place bomb near (but not on top of) the defender, so auto-defuse does not trigger
+    match.bomb.pos = { x: defender.actor.pos.x + 3.0, z: defender.actor.pos.z };
     // force fuse to 0 next step
     match.bomb.fuseRemaining = SIM_STEP;
     stepPvpMatch(match, idle, SIM_STEP);
