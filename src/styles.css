@@ -50,8 +50,10 @@ body {
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  background:
-    radial-gradient(120% 90% at 50% 0%, #1b2a22 0%, #0d1512 55%, #0b1310 100%);
+  /* The stage is a fixed 16:9 field; the surrounding space is HUD margin, not
+     a visible border. Keep it identical to the stage background so no side
+     bands read as bars on wide or narrow screens. */
+  background: #0b1310;
 }
 
 #stage::before {
