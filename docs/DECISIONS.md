@@ -103,13 +103,15 @@ un solo corpo.
 
 Decisione:
 
-1. **Risposta immediata** — accelerazione 90 m/s² (~60 ms), frenata 145, inversione 210. La velocità
-   esprime l'intenzione, non la insegue. Nessuna deriva tra stick e corpo.
+1. **Risposta immediata** — accelerazione 180 m/s² (~30 ms), frenata 260, inversione 360. La velocità
+   esprime l'intenzione, non la insegue. Nessuna deriva tra stick e corpo. I numeri originali si
+   leggevano come inerzia e facevano scivolare l'animazione; il corpo ora segue il pollice senza
+   ritardo percettibile.
 2. **Flusso sulle superfici** — quando un muro blocca, la componente che spinge nel muro viene
    rimossa e quella tangente resta a velocità piena. Su uno spigolo convesso il contatto usa la
    faccia sfiorata, non la normale diagonale. Il giocatore non resta mai incastrato; la direzione
    resta la sua, il sistema non ne sceglie una.
-3. **Passo** — ogni attore possiede una spinta breve e sterzabile (0,17 s), da fermo o in corsa, con
+3. **Passo** — ogni attore possiede una spinta breve e sterzabile (0,15 s), da fermo o in corsa, con
    costo di stamina, cooldown e buffer. Annulla il recupero del fendente, è rifiutata in carica e nel
    colpo. Non è un'abilità: nessun danno, nessuna invulnerabilità. È il secondo verbo del movimento,
    e alza il tetto di abilità senza aggiungere statistiche.

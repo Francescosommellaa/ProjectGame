@@ -146,7 +146,7 @@ export function createCharacter(options: CharacterOptions): Character {
       // A step reads as a sprint pushed harder: the legs must not wait for the
       // blend to catch up, or the surge looks like the body is being dragged.
       const target = Math.max(sprinting ? 1 : 0, push);
-      sprintBlend += (target - sprintBlend) * (1 - Math.exp(-20 * dt));
+      sprintBlend += (target - sprintBlend) * (1 - Math.exp(-30 * dt));
 
       const idleWeight = Math.max(0, 1 - t);
       const runWeight = Math.min(1, t) * (1 - sprintBlend);
@@ -157,7 +157,7 @@ export function createCharacter(options: CharacterOptions): Character {
       run.setEffectiveWeight(runWeight / total);
       sprint.setEffectiveWeight(sprintWeight / total);
 
-      run.setEffectiveTimeScale(Math.max(0.55, Math.min(1.45, t * 0.85 + 0.2)));
+      run.setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, t * 0.9 + 0.15)));
       sprint.setEffectiveTimeScale(1.05 + push * 0.6);
       mixer.update(dt);
     },

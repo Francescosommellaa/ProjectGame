@@ -10,14 +10,14 @@ export const MOVEMENT = {
   runSpeed: 5.1,
   /** Peak sprint speed. */
   sprintSpeed: 8.0,
-  /** Acceleration toward the requested velocity: about 60 ms to full speed. */
-  accel: 90,
+  /** Acceleration toward the requested velocity: about 30 ms to full speed. */
+  accel: 180,
   /** Deceleration when the stick is released. */
-  decel: 145,
-  /** Braking when the input opposes current velocity: 180° in about three frames. */
-  counterAccel: 210,
+  decel: 260,
+  /** Braking when the input opposes current velocity: 180° in about two frames. */
+  counterAccel: 360,
   /** How fast the body turns toward movement when no manual aim is active. */
-  moveTurn: 15,
+  moveTurn: 22,
   /**
    * Speed kept when a surface redirects the intent along itself. 1 keeps the full
    * tangential speed: touching a wall at an angle is a carve, not a stutter.
@@ -36,13 +36,13 @@ export const MOVEMENT = {
  */
 export const STEP = {
   /** Active steering window. */
-  duration: 0.17,
+  duration: 0.15,
   /** Surge speed, metres per second. */
-  speed: 12.4,
+  speed: 13.5,
   /** How fast the stick bends the committed heading during the step. */
-  steer: 9,
+  steer: 16,
   /** Velocity response, near-instant so the surge reads as the player's own body. */
-  accel: 380,
+  accel: 500,
   cost: 18,
   cooldown: 0.52,
   /** Stamina needed to start a step. */
@@ -54,20 +54,20 @@ export const STEP = {
 /** Joystick shaping. Ergonomics only: it never chooses a direction for the player. */
 export const INPUT = {
   /** Pushing out of the centre needs this tilt. */
-  deadzone: 0.14,
+  deadzone: 0.10,
   /** Returning to the centre releases below this, so the stick cannot chatter. */
-  releaseDeadzone: 0.08,
+  releaseDeadzone: 0.05,
   /** Expo curve: fine control near the centre, full speed at full tilt. */
-  curve: 1.3,
+  curve: 1.15,
 } as const;
 
 /** Presentation-only body language. Reading the body is part of controlling it. */
 export const MOTION = {
   /** Sideways lean, radians per m/s of lateral speed. */
-  lateralLean: 0.026,
+  lateralLean: 0.034,
   /** Forward pitch during a step. */
-  stepPitch: 0.2,
-  leanLambda: 14,
+  stepPitch: 0.24,
+  leanLambda: 20,
   /** Hard cap so the silhouette never tips over. */
   leanLimit: 0.2,
 } as const;
@@ -204,7 +204,7 @@ export const CAMERA = {
   /** Fixed rig: identical for every player, no dynamic zoom in competitive play. */
   offset: { x: 0, y: 13.9, z: 10.8 },
   lookHeight: 1.05,
-  followLambda: 9.5,
+  followLambda: 16,
 } as const;
 
 export const HUB_CAMERA = {
