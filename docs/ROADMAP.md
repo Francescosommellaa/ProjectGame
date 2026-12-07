@@ -43,13 +43,21 @@ Fatto e verificato:
   fra i frame, ombre a 1024 su puntatore coarse.
 - Movimento: throttle analogico del joystick (si cammina a mezza inclinazione), virata a velocità
   angolare limitata, interpolazione di posizione e facing fra gli step della simulazione.
+- Movimento: risposta in ~60 ms, inversione di 180° in ~50 ms, flusso tangenziale su muri e spigoli
+  (il corpo gira intorno allo spigolo invece di incastrarsi), virata del corpo verso la corsa
+  quando non c'è mira manuale.
+- Passo direzionale sterzabile: 0,17 s, 12,4 m/s, sterzata 9 rad/s, costo 18, cooldown 0,52 s,
+  buffer 0,18 s. Disponibile da fermo e in recupero, rifiutato in carica/colpo. Un solo controllo:
+  pressione = passo, tenuta = scatto. HUD: anello sul pulsante quando il passo è pronto.
 - Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, arco di
   colpo 120° × 2,35 m, facing impegnato al commit, un colpo per bersaglio, nessun fuoco amico.
 - Telegrafia delle tre fazioni: arco a terra costruito dagli stessi numeri della simulazione, con
   linguaggio carica/colpo/recupero e colori oro/menta/rosso brace.
-- Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici.
-- Verifica: `npm run typecheck` 0 errori, `npm test` 36 test verdi (aggiunti `tests/combat.test.ts`),
-  `npm run build` riuscita (warning chunk >500 kB invariato).
+- Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici;
+  le sentinelle usano il passo in ingaggio e in ritirata con lo stesso gate del giocatore.
+- Verifica: `npm run typecheck` 0 errori, `npm test` 59 test verdi su 5 file (aggiunti
+  `tests/combat.test.ts` e `tests/movement.test.ts`), `npm run build` riuscita (warning chunk
+  >500 kB invariato).
 
 Pendente e dichiarato:
 

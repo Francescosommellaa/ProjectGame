@@ -13,7 +13,7 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | 5 | Personaggio, due basi, volti, capelli, blend shape | I1/I4 | `character/*`, `ui/lab.ts` | in corso |
 | 6 | Una arma + una abilità, nessuna statistica da equipaggiamento | I2 | `COMBAT_SYSTEM.md` (da I2) | pianificato |
 | 7 | Combat realtime skill-based, movimento, stamina, knockback, arco | I2 | `sim/`, `COMBAT_SYSTEM.md` | in corso (movimento) |
-| 8 | Controlli mobile, joystick fisso, mira manuale | I1 | `input/input.ts` | fatto (mira/joystick) |
+| 8 | Controlli mobile, joystick fisso, mira manuale | I1 | `input/input.ts` | fatto (mira/joystick/passo) |
 | 9 | Camera inclinata fissa, nessuno zoom competitivo | I1 | `core/config.ts`, `render/world.ts` | fatto |
 | 10 | Struttura PvE/PvP, sblocchi 5/25 | I6 | `GAME_DESIGN.md` | pianificato |
 | 11 | Single Player, mondi, boss a fasi | I5 | `GAME_DESIGN.md` | pianificato |

@@ -1,13 +1,13 @@
 import './styles.css';
 import * as THREE from 'three';
-import { ARENA, ARENA_PROPS, CAMERA, CHARACTER_DEFAULT, PLATES, SIM_STEP, type VisualMode } from './core/config';
-import { angleDelta, damp } from './core/math';
+import { ARENA, ARENA_PROPS, CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, SIM_STEP, type VisualMode } from './core/config';
+import { angleDelta, clamp, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
 import type { CharacterOptions } from './character/anatomy';
 import { canSprint, speedOf, stepFacing, type MoveIntent, type SimWorld } from './sim/sim';
-import { attackProgress, isAlive, isCommitted } from './sim/combat';
-import { createDrill, playerOf, queuePlayerAttack, resetDrill, stepDrill } from './sim/drill';
+import { attackProgress, canStepNow, isAlive, isCommitted } from './sim/combat';
+import { createDrill, playerOf, queuePlayerAttack, queuePlayerStep, resetDrill, stepDrill } from './sim/drill';
 import { createWorld } from './render/world';
 import { materials } from './render/materials';
 import { createConstruct, type Construct } from './render/construct';
@@ -318,6 +318,9 @@ let frameMs = 1000 / 60;
 let hudClock = 0;
 let hintClock = 0;
 let fallBlend = 0;
+/* Presentation only: the body follows the simulation, it never changes it. */
+let stepBlend = 0;
+let bodyLean = 0;
 
 const cameraTarget = new THREE.Vector3(actor.pos.x, 0, actor.pos.z);
 const projected = new THREE.Vector3();
@@ -445,20 +448,28 @@ function frame(now: number): void {
   let aimX = 0;
   let aimZ = 0;
   let hasAim = false;
+  // Steering the body is a separate question from where the next shot goes:
+  // a released touch aim keeps its direction for the shot, not for the run.
+  let aimHeld = false;
 
   if (playable) {
     if (snapshot.touchAim) {
       aimX = snapshot.touchAim.x;
       aimZ = snapshot.touchAim.z;
       hasAim = Math.hypot(aimX, aimZ) > 0.08;
+      aimHeld = hasAim && snapshot.aimActive;
     } else if (snapshot.pointer && aimFromPointer(snapshot.pointer.clientX, snapshot.pointer.clientY)) {
       aimX = aimDirection.x;
       aimZ = aimDirection.z;
       hasAim = true;
+      aimHeld = true;
     }
   }
 
   aimAngleNow = hasAim ? Math.atan2(aimX, aimZ) : null;
+
+  // A press is queued once per frame; the drill decides whether the step is legal.
+  if (playable && snapshot.step) queuePlayerStep(drill);
 
   const intent = frameIntent;
   intent.x = playable ? snapshot.moveX : 0;
@@ -477,8 +488,14 @@ function frame(now: number): void {
         before.z = combatant.actor.pos.z;
         before.facing = combatant.actor.facing;
       }
-      if (aimAngleNow !== null && !isCommitted(player.attack.phase) && isAlive(player)) {
-        stepFacing(actor, aimAngleNow, SIM_STEP);
+      if (!isCommitted(player.attack.phase) && isAlive(player)) {
+        if (aimHeld && aimAngleNow !== null) {
+          stepFacing(actor, aimAngleNow, SIM_STEP);
+        } else if (Math.hypot(intent.x, intent.z) > 0.2) {
+          // Without a manual aim the body turns into the run: the player is the
+          // character, not a puppet sliding sideways.
+          stepFacing(actor, Math.atan2(intent.x, intent.z), SIM_STEP, MOVEMENT.moveTurn);
+        }
       }
       stepDrill(drill, intent, SIM_STEP, simWorld);
       accumulator -= SIM_STEP;
@@ -509,13 +526,26 @@ function frame(now: number): void {
   inspectYaw += (targetInspectYaw - inspectYaw) * damp(labOpen ? 10 : 7, dt);
 
   fallBlend += ((playerAlive ? 0 : 1) - fallBlend) * damp(9, dt);
+  stepBlend += ((actor.stepTime > 0 && playable ? 1 : 0) - stepBlend) * damp(20, dt);
+
+  // Lateral speed in the body's own frame drives the roll: hard cuts are visible
+  // in the shoulders before they are visible in the position.
+  const rightX = Math.cos(playerShown.facing);
+  const rightZ = -Math.sin(playerShown.facing);
+  const lateral = actor.vel.x * rightX + actor.vel.z * rightZ;
+  const leanTarget = playable
+    ? clamp(-lateral * MOTION.lateralLean, -MOTION.leanLimit, MOTION.leanLimit)
+    : 0;
+  bodyLean += (leanTarget - bodyLean) * damp(MOTION.leanLambda, dt);
 
   character.root.position.set(playerShown.x, 0, playerShown.z);
   // During inspection the model faces the camera and ignores movement facing.
   character.root.rotation.y = labOpen ? inspectYaw : playerShown.facing + inspectYaw;
-  character.root.rotation.z = fallBlend * 1.3;
-  character.setLocomotion(playerAlive ? speedOf(actor) : 0, actor.sprinting, dt);
+  character.root.rotation.z = fallBlend * 1.3 + bodyLean;
+  character.setLocomotion(playerAlive ? speedOf(actor) : 0, actor.sprinting, dt, stepBlend);
   character.setAttack(playerAlive ? player.attack.phase : 'idle', attackProgress(player));
+  // setAttack owns the pitch; the step is added on top, fast and small.
+  character.root.rotation.x += MOTION.stepPitch * stepBlend;
 
   cameraTarget.set(playerShown.x, 0, playerShown.z);
   world.follow(cameraTarget, dt);
@@ -606,13 +636,16 @@ function frame(now: number): void {
 
   hud.setAttack(player.attack.phase, attackProgress(player), player.attack.cooldown);
   hud.setDowned(playerAlive ? null : player.downed);
+  // Readiness is a per-frame contract: the recovery window is shorter than the
+  // vitals cadence, and a throttled indicator would lag the input it describes.
+  // The setter only touches the DOM when a flag changes.
+  hud.setTraversal(canStepNow(player), canSprint(actor));
 
   hudClock += dt;
   if (hudClock > 0.09) {
     hudClock = 0;
     hud.setVitals(actor.hp, actor.maxHp, actor.stamina);
     hud.setPerf(fpsAverage, frameMs);
-    hud.setSprintAvailable(canSprint(actor));
     if (playable) refreshMinimap();
   }
 
@@ -631,6 +664,7 @@ function frame(now: number): void {
         `pos        ${actor.pos.x.toFixed(2)}, ${actor.pos.z.toFixed(2)}`,
         `vel        ${speedOf(actor).toFixed(2)} m/s`,
         `stamina    ${actor.stamina.toFixed(0)}`,
+        `passo      ${actor.stepTime > 0 ? 'attivo' : actor.stepCooldown > 0 ? `${actor.stepCooldown.toFixed(2)} s` : 'pronto'}`,
         `attacco    ${player.attack.phase}`,
         `vita       ${actor.hp.toFixed(0)}/${actor.maxHp}`,
         `alleati    ${drill.combatants.filter((c) => c.faction === 'ally' && isAlive(c)).length}`,

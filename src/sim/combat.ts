@@ -7,7 +7,7 @@
 
 import { ATTACK, STAMINA } from '../core/config';
 import { clamp } from '../core/math';
-import { createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
+import { canStep, createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
 
 export type Faction = 'player' | 'ally' | 'enemy';
 
@@ -82,6 +82,16 @@ export function canSwing(combatant: Combatant): boolean {
   return isAlive(combatant) && combatant.attack.phase === 'idle' && combatant.attack.cooldown <= 0;
 }
 
+/**
+ * The single gate for "would a step press be accepted right now?".
+ * HUD readiness and input buffering both read this, so the indicator can never
+ * promise a step the simulation would refuse: no readiness in windup, in the
+ * active window, while downed, on cooldown or without stamina.
+ */
+export function canStepNow(combatant: Combatant): boolean {
+  return isAlive(combatant) && !isCommitted(combatant.attack.phase) && canStep(combatant.actor);
+}
+
 export function attackMobility(phase: AttackPhase): number {
   if (phase === 'windup') return ATTACK.windupMobility;
   if (phase === 'active') return ATTACK.activeMobility;
@@ -154,6 +164,10 @@ function respawn(combatant: Combatant): void {
   actor.sprintTime = 0;
   actor.restCooldown = 0;
   actor.regenDelay = 0;
+  actor.stepTime = 0;
+  actor.stepCooldown = 0;
+  actor.contactX = 0;
+  actor.contactZ = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
@@ -165,6 +179,9 @@ function down(combatant: Combatant, respawnAfter: number): void {
   combatant.downed = respawnAfter;
   combatant.actor.vel.x = 0;
   combatant.actor.vel.z = 0;
+  combatant.actor.stepTime = 0;
+  combatant.actor.contactX = 0;
+  combatant.actor.contactZ = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
@@ -172,7 +189,7 @@ function down(combatant: Combatant, respawnAfter: number): void {
 
 /** Advances movement plus the attack clock. Movement is slowed by the attack phase. */
 /** Rewritten in place per step: stepActor reads it synchronously and retains nothing. */
-const STEP_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, throttle: 1 };
+const STEP_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 1 };
 
 export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: number, world: SimWorld): void {
   if (!isAlive(combatant)) {
@@ -189,6 +206,10 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
   STEP_INTENT.x = intent.x;
   STEP_INTENT.z = intent.z;
   STEP_INTENT.sprint = intent.sprint && combatant.attack.phase === 'idle';
+  // A step is allowed while idle and during recovery: cutting the punish window
+  // is a learned movement option, and it pays stamina. Windup and the active
+  // window stay committed, or the telegraph would move with the swing.
+  STEP_INTENT.step = intent.step === true && !isCommitted(combatant.attack.phase);
   STEP_INTENT.throttle = (intent.throttle ?? 1) * mobility;
   stepActor(combatant.actor, STEP_INTENT, dt, world);
 }

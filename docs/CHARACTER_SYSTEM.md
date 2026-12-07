@@ -102,9 +102,11 @@ Tre clip autoriali in `rig.ts`:
 | `run` | 0.74 s | falcata, braccia opposte, inclinazione del busto, bob |
 | `sprint` | 0.56 s | inclinazione maggiore, falcata più ampia, braccia più decise |
 
-Blending in `character.setLocomotion(speed, sprinting, dt)`: i pesi derivano dal rapporto tra
+Blending in `character.setLocomotion(speed, sprinting, dt, surge)`: i pesi derivano dal rapporto tra
 velocità e velocità di corsa, con transizione smorzata verso lo sprint; il timeScale della corsa
-cresce con la velocità. Il mixer usa il delta reale del frame.
+cresce con la velocità. La spinta `surge` del passo alza il peso dello sprint e accelera il suo
+ciclo, così la spinta si legge nel corpo e non solo nella posizione. Il mixer usa il delta reale
+del frame; l'inclinazione laterale e il pitch del passo sono aggiunti dal renderer, non dalla clip.
 
 ## 8. Banco personaggio
 

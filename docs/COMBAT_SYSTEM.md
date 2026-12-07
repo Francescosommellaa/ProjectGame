@@ -30,7 +30,8 @@ Ogni attacco attraversa tre fasi dichiarate:
   l'area. È ciò che rende la telegrafia onesta.
 - Un fendente colpisce ogni bersaglio una sola volta.
 - Il movimento durante l'attacco è moltiplicato per la mobilità della fase/classe.
-- Annullare il recupero con lo sprint è consentito a costo di stamina: è una scelta, non un default.
+- Annullare il recupero con il passo è consentito a costo di stamina: è una scelta, non un default.
+  In carica e nel colpo il passo è rifiutato, altrimenti la telegrafia si sposterebbe con il corpo.
 - Le hitbox sono forme dichiarative (arco, cerchio, linea, proiettile) valutate dal server.
 
 ## 3. Classi e compensazioni
@@ -49,12 +50,19 @@ Nessuna classe è "più forte": ognuna paga ciò che ottiene.
 L'arco, per contratto, ha carica rapida, proiettili veloci, precisione alta, area orizzontale
 contenuta e nessun aiuto alla mira. Deve restare competitivo contro la mischia.
 
-## 4. Stamina e sprint
+## 4. Stamina, sprint e passo
 
 - Sprint a raffica direzionale, non una modalità da tenere premuta (implementato).
 - Costo iniziale, drain, ritardo di rigenerazione, cooldown, soglia minima: `src/core/config.ts`.
 - La stamina si rigenera anche in movimento normale (implementato).
 - Lo sprint consente di sottrarsi a un ingaggio, non garantisce la fuga: chi insegue può rispondere.
+- Il passo (0,17 s, 12,4 m/s, sterzata 9 rad/s) è il verbo di movimento che rende la schivata una
+  decisione e non un privilegio di classe: costo 18, cooldown 0,52 s, buffer 0,18 s. È disponibile
+  in idle e in recupero, rifiutato in carica e nel colpo. Non infligge danno e non dà invulnerabilità.
+- Il passo annulla uno sprint in corso senza aggiungere il cooldown di riposo: tocco e tenuta sullo
+  stesso controllo producono una spinta e poi una raffica, senza stacco.
+- La prontezza del passo nell'HUD usa lo stesso gate dell'input (`canStepNow`): non è mai pronta in
+  carica, nel colpo o a terra, e una pressione rifiutata non viene bufferizzata di nascosto.
 
 ## 5. Knockback
 
@@ -74,6 +82,8 @@ solo ciò che una regola esplicita consente, con durata e area dichiarate.
 - Percezione dalla posizione del bot, non dal server intero; memoria dell'ultima posizione nota.
 - Latenza di reazione e di decisione parametrica; errori deliberati.
 - Nessuna schivata perfetta, nessuna conoscenza onnisciente, nessun aimbot.
+- Il passo è lo stesso verbo del giocatore: le sentinelle lo spendono in ingaggio (fuori portata,
+  entro 4,4 m) e in ritirata, con gli stessi costi, cooldown e rifiuto in carica/colpo.
 - Difficoltà = qualità delle decisioni, non bonus di statistiche.
 
 ## 8. Duello 1v1 (banco di prova)
@@ -98,7 +108,11 @@ Il primo taglio serve a rendere leggibile il combattimento prima di aggiungere a
   fendente, nessun fuoco amico. La portata si misura centro-centro: il bordo dell'arco è la linea
   che il giocatore vede.
 - **Mobilità** — 0,45 in carica, 0,20 nel colpo, 0,55 nel recupero. Lo sprint non parte durante un
-  fendente.
+  fendente; il passo è rifiutato in carica e nel colpo, consentito in recupero.
+- **Passo e flusso** — passo direzionale sterzabile (0,17 s, 12,4 m/s, costo 18, cooldown 0,52 s,
+  buffer 0,18 s) e flusso tangenziale sulle superfici: muri e spigoli vengono carvati, non bloccano
+  il corpo. La direzione resta sempre quella del giocatore; il flusso rimuove solo la componente
+  bloccata. Contratti in `tests/movement.test.ts`.
 - **Telegrafia** — `src/render/telegraph.ts` costruisce l'arco dagli stessi numeri della simulazione.
   Carica: area scura completa + riempimento luminoso che cresce fino alla portata. Colpo: area piena
   più bordo bianco. Recupero: resta solo l'area scura, che è la finestra di punizione. Colori per
@@ -106,8 +120,9 @@ Il primo taglio serve a rendere leggibile il combattimento prima di aggiungere a
 - **Lettura dell'interfaccia** — chip di stato attacco del giocatore, piastre sopra alleati e nemici
   con fase nominata, minimappa con aree d'attacco e colori di fazione, vignetta di danno.
 - **Drill** — `src/sim/drill.ts`: un giocatore, un alleato, due sentinelle nemiche, respawn 3 s,
-  bot deterministici che decidono solo da ciò che vedono. Non è multiplayer simulato e non viene
-  presentato come tale.
+  bot deterministici che decidono solo da ciò che vedono; le sentinelle usano il passo in ingaggio e
+  in ritirata con lo stesso gate del giocatore. Non è multiplayer simulato e non viene presentato
+  come tale.
 - **Verifica** — `tests/combat.test.ts`: ordine e durata delle fasi, commit del facing, un colpo per
   bersaglio, bordo dell'arco, nessun fuoco amico, morte e respawn, ripristino di vita e stamina al
   respawn, mobilità ridotta, determinismo del drill, buffer che non ripete il colpo,

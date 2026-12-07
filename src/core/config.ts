@@ -10,14 +10,66 @@ export const MOVEMENT = {
   runSpeed: 5.1,
   /** Peak sprint speed. */
   sprintSpeed: 8.0,
-  /** Acceleration toward the requested velocity. */
-  accel: 34,
+  /** Acceleration toward the requested velocity: about 60 ms to full speed. */
+  accel: 90,
   /** Deceleration when the stick is released. */
-  decel: 44,
-  /** Extra braking when the input opposes current velocity. */
-  counterAccel: 52,
+  decel: 145,
+  /** Braking when the input opposes current velocity: 180° in about three frames. */
+  counterAccel: 210,
+  /** How fast the body turns toward movement when no manual aim is active. */
+  moveTurn: 15,
+  /**
+   * Speed kept when a surface redirects the intent along itself. 1 keeps the full
+   * tangential speed: touching a wall at an angle is a carve, not a stutter.
+   */
+  surfaceFlow: 1,
+  /** Below this tangential share the contact is head-on, so the body stops instead of sliding. */
+  flowMin: 0.18,
   /** Vertical squash of the walk plane: top-down games read better slightly foreshortened. */
   depthScale: 1,
+} as const;
+
+/**
+ * The step: a short, steerable surge every actor owns. It is the movement answer
+ * to a dodge, not a combat ability: no damage, no invulnerability, no targeting.
+ * Press starts it, holding the same control continues into a sprint burst.
+ */
+export const STEP = {
+  /** Active steering window. */
+  duration: 0.17,
+  /** Surge speed, metres per second. */
+  speed: 12.4,
+  /** How fast the stick bends the committed heading during the step. */
+  steer: 9,
+  /** Velocity response, near-instant so the surge reads as the player's own body. */
+  accel: 380,
+  cost: 18,
+  cooldown: 0.52,
+  /** Stamina needed to start a step. */
+  minStamina: 18,
+  /** Press buffer, so a step pressed into recovery is not swallowed. */
+  buffer: 0.18,
+} as const;
+
+/** Joystick shaping. Ergonomics only: it never chooses a direction for the player. */
+export const INPUT = {
+  /** Pushing out of the centre needs this tilt. */
+  deadzone: 0.14,
+  /** Returning to the centre releases below this, so the stick cannot chatter. */
+  releaseDeadzone: 0.08,
+  /** Expo curve: fine control near the centre, full speed at full tilt. */
+  curve: 1.3,
+} as const;
+
+/** Presentation-only body language. Reading the body is part of controlling it. */
+export const MOTION = {
+  /** Sideways lean, radians per m/s of lateral speed. */
+  lateralLean: 0.026,
+  /** Forward pitch during a step. */
+  stepPitch: 0.2,
+  leanLambda: 14,
+  /** Hard cap so the silhouette never tips over. */
+  leanLimit: 0.2,
 } as const;
 
 export const STAMINA = {
@@ -73,6 +125,12 @@ export const DRILL = {
   engage: 1.45,
   /** Distance below which a bot backs off. */
   retreat: 1.0,
+  /**
+   * Closing step: outside swing reach but inside this range, a bot spends its
+   * step to enter attack range. Stamina, cooldown and phase gates still decide
+   * whether the step is accepted, exactly as for the player.
+   */
+  stepEngage: 4.4,
   /** Lateral orbit amplitude, so constructs do not stack. */
   strafe: 0.62,
   orbitSpeed: 0.8,

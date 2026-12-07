@@ -66,6 +66,36 @@ Implementazione: `src/core/viewport.ts`, test `tests/viewport.test.ts`.
 Le forme attuali non vanno difese come definitive. Ogni revisione artistica confronta con il
 riferimento del founder; i limiti della pipeline parametrica sono dichiarati, non nascosti.
 
+## D8 — Movimento: fusione intento-corpo, flusso e passo · 7 dic 2026 · implementata
+
+Il founder ha chiesto la fluidità di Brawl Stars e, oltre l'imitazione, un movimento che faccia
+sentire il giocatore un'unica cosa con il personaggio, eliminando le frustrazioni del riferimento.
+
+Decisione:
+
+1. **Risposta immediata** — accelerazione 90 m/s² (~60 ms), frenata 145, inversione 210. La velocità
+   esprime l'intenzione, non la insegue. Nessuna deriva tra stick e corpo.
+2. **Flusso sulle superfici** — quando un muro blocca, la componente che spinge nel muro viene
+   rimossa e quella tangente resta a velocità piena. Su uno spigolo convesso il contatto usa la
+   faccia sfiorata, non la normale diagonale. Il giocatore non resta mai incastrato; la direzione
+   resta la sua, il sistema non ne sceglie una.
+3. **Passo** — ogni attore possiede una spinta breve e sterzabile (0,17 s), da fermo o in corsa, con
+   costo di stamina, cooldown e buffer. Annulla il recupero del fendente, è rifiutata in carica e nel
+   colpo. Non è un'abilità: nessun danno, nessuna invulnerabilità. È il secondo verbo del movimento,
+   e alza il tetto di abilità senza aggiungere statistiche.
+4. **Un solo controllo** — pressione = passo, tenuta = scatto. Meno superficie di errore sul mobile,
+   nessuna attivazione accidentale (il passo richiede stamina e cooldown, lo scatto richiede
+   movimento).
+5. **Corpo leggibile** — lean laterale e pitch in avanti sono presentazione pura (`MOTION`), non
+   modificano timing, collisioni o camera. Senza una mira attiva (dito alzato sul touch) il corpo
+   segue la corsa; l'ultima direzione di mira resta quella del colpo, non dell'orientamento.
+
+Conseguenza: `src/sim/sim.ts` contiene il modello; i numeri vivono in `MOVEMENT`, `STEP`, `INPUT`,
+`MOTION`; i contratti in `tests/movement.test.ts`. Il drill mostra il verbo anche in mano ai bot: le
+sentinelle spendono il passo in ingaggio e in ritirata attraverso lo stesso gate (`canStepNow`),
+quindi costi, cooldown e regole di fase restano identici a quelli del giocatore. La sensazione con un
+pollice reale non è ancora misurata: resta un punto di playtest dichiarato in `BALANCING.md`.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (durata round, tempi artefatto, round per vittoria) — proposti in

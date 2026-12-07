@@ -1,10 +1,15 @@
 /**
- * Input (§8). One primary joystick, a deliberate sprint action, and manual aim
- * only: no auto-targeting, no aim assist, no hidden selection.
+ * Input (§8). One primary joystick, one traversal control, and manual aim only:
+ * no auto-targeting, no aim assist, no hidden selection.
  *
- * Desktop: WASD / arrows, mouse to aim, Shift to sprint.
- * Touch: fixed left joystick, drag on the right side to aim, sprint button.
+ * The traversal control carries two verbs, so the hand never has to choose a
+ * button: press starts a step, holding continues into a sprint burst.
+ *
+ * Desktop: WASD / arrows, mouse to aim, Shift for step (tap) and sprint (hold).
+ * Touch: fixed left joystick, drag on the right side to aim, one traversal button.
  */
+
+import { INPUT } from '../core/config';
 
 export interface PointerSample {
   /** Client coordinates relative to the viewport. */
@@ -17,10 +22,14 @@ export interface InputSnapshot {
   moveX: number;
   moveZ: number;
   sprint: boolean;
+  /** Edge-triggered: true for one frame after the traversal control is pressed. */
+  step: boolean;
   /** Analog magnitude 0..1: a half-tilted stick walks instead of running. */
   throttle: number;
   /** Manual aim from a touch drag, screen space. Null when not aiming by touch. */
   touchAim: { x: number; z: number } | null;
+  /** True only while the aim finger is down; a released aim stops steering the body. */
+  aimActive: boolean;
   pointer: PointerSample | null;
 }
 
@@ -45,18 +54,23 @@ export class InputController {
   private joyPointer: number | null = null;
   private joyVector = { x: 0, z: 0 };
   private aimPointer: number | null = null;
+  private aimActive = false;
   private aimVector: { x: number; z: number } | null = null;
   private lastAimEvent = { x: 0, y: 0 };
   private pointer: PointerSample | null = null;
   private sprintHeld = false;
+  private stepQueued = false;
+  private stickEngaged = false;
 
   /** Reused every frame: the loop reads the snapshot immediately and never retains it. */
   private readonly shot: InputSnapshot = {
     moveX: 0,
     moveZ: 0,
     sprint: false,
+    step: false,
     throttle: 0,
     touchAim: null,
+    aimActive: false,
     pointer: null,
   };
   private readonly aimSample = { x: 0, z: 0 };
@@ -69,7 +83,9 @@ export class InputController {
       event.preventDefault();
     }
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      // Press = step, hold = sprint. Both verbs live on the same key.
       this.sprintHeld = true;
+      this.stepQueued = true;
       event.preventDefault();
     }
   };
@@ -83,14 +99,19 @@ export class InputController {
   private readonly onBlur = (): void => {
     this.keys.clear();
     this.sprintHeld = false;
+    this.stepQueued = false;
     this.releaseJoystick();
     this.aimPointer = null;
+    this.aimActive = false;
     this.aimVector = null;
   };
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('.lab') || target?.closest('.ghost-btn')) return;
+    // Buttons and links own their pointers. Without this, a touch on the
+    // traversal button would also start an aim drag on the stage, capture the
+    // pointer and leave the sprint held after the finger lifts.
+    if (target?.closest('.lab') || target?.closest('button') || target?.closest('a')) return;
 
     if (event.pointerType === 'mouse') {
       this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
@@ -103,6 +124,7 @@ export class InputController {
 
     if (inRight) {
       this.aimPointer = event.pointerId;
+      this.aimActive = true;
       this.lastAimEvent = { x: event.clientX, y: event.clientY };
       this.stage.setPointerCapture(event.pointerId);
       event.preventDefault();
@@ -140,7 +162,9 @@ export class InputController {
   private readonly onPointerUp = (event: PointerEvent): void => {
     if (this.aimPointer === event.pointerId) {
       this.aimPointer = null;
+      this.aimActive = false;
       // Releasing keeps the last aim direction: the shot goes where you aimed.
+      // Only the body stops facing it, so movement can own the silhouette again.
     }
     if (event.pointerType === 'mouse') {
       this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
@@ -199,6 +223,7 @@ export class InputController {
 
   private readonly onSprintDown = (event: PointerEvent): void => {
     this.sprintHeld = true;
+    this.stepQueued = true;
     this.sprintButton.dataset.active = 'true';
     event.preventDefault();
   };
@@ -225,17 +250,24 @@ export class InputController {
     const nx = dx / radius;
     const nz = dy / radius;
     const magnitude = Math.hypot(nx, nz);
-    const deadzone = 0.14;
-    if (magnitude < deadzone) {
+    // Hysteresis: leaving the centre and returning to it use different gates, so
+    // a thumb resting near dead centre cannot make the body twitch.
+    const deadzone = this.stickEngaged ? INPUT.releaseDeadzone : INPUT.deadzone;
+    if (magnitude <= deadzone) {
+      this.stickEngaged = false;
       this.joyVector = { x: 0, z: 0 };
     } else {
-      const scaled = Math.min(1, (magnitude - deadzone) / (1 - deadzone)) / magnitude;
-      this.joyVector = { x: nx * scaled, z: nz * scaled };
+      this.stickEngaged = true;
+      const travel = Math.min(1, (magnitude - deadzone) / (1 - deadzone));
+      // Expo: fine control near the centre, unchanged full speed at the rim.
+      const curved = Math.pow(travel, INPUT.curve) / magnitude;
+      this.joyVector = { x: nx * curved, z: nz * curved };
     }
   }
 
   private releaseJoystick(): void {
     this.joyPointer = null;
+    this.stickEngaged = false;
     this.joyVector = { x: 0, z: 0 };
     this.joystick.dataset.state = 'idle';
     this.knob.style.transform = 'translate(0px, 0px)';
@@ -268,6 +300,9 @@ export class InputController {
     shot.moveZ = z;
     // Sprint only engages while actually moving: no accidental bursts.
     shot.sprint = this.sprintHeld && moving;
+    // A press is consumed here, so one tap can never fire two steps.
+    shot.step = this.stepQueued;
+    this.stepQueued = false;
     shot.throttle = throttle;
     if (this.aimVector) {
       this.aimSample.x = this.aimVector.x;
@@ -276,6 +311,7 @@ export class InputController {
     } else {
       shot.touchAim = null;
     }
+    shot.aimActive = this.aimActive;
     shot.pointer = this.pointer;
     return shot;
   }

@@ -8,8 +8,9 @@
  * factions before they are worth anything in match play.
  */
 
-import { ATTACK, DRILL } from '../core/config';
+import { ATTACK, DRILL, STEP } from '../core/config';
 import {
+  canStepNow,
   canSwing,
   createCombatant,
   isAlive,
@@ -43,7 +44,9 @@ const ROSTER: readonly RosterEntry[] = [
 
 const IDLE: MoveIntent = Object.freeze({ x: 0, z: 0, sprint: false, throttle: 1 });
 /** Bots are stepped sequentially, so one scratch intent is enough for all of them. */
-const BOT_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, throttle: 0.9 };
+const BOT_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 0.9 };
+/** Copies the frame intent so the drill can add one edge-triggered step request. */
+const PLAYER_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 1 };
 
 export interface Drill {
   combatants: Combatant[];
@@ -51,6 +54,8 @@ export interface Drill {
   /** Seconds of buffered attack input. */
   buffer: number;
   bufferAim: number | null;
+  /** Seconds of buffered step input. */
+  stepBuffer: number;
 }
 
 export function createDrill(world: SimWorld): Drill {
@@ -61,7 +66,7 @@ export function createDrill(world: SimWorld): Drill {
     combatant.ai.rank = index;
     combatant.ai.think = DRILL.think[index % DRILL.think.length] + index * 0.08;
   });
-  return { combatants, elapsed: 0, buffer: 0, bufferAim: null };
+  return { combatants, elapsed: 0, buffer: 0, bufferAim: null, stepBuffer: 0 };
 }
 
 export function playerOf(drill: Drill): Combatant {
@@ -73,6 +78,7 @@ export function resetDrill(drill: Drill): void {
   drill.elapsed = 0;
   drill.buffer = 0;
   drill.bufferAim = null;
+  drill.stepBuffer = 0;
 }
 
 /**
@@ -85,6 +91,17 @@ export function queuePlayerAttack(drill: Drill, aim: number | null): void {
   drill.buffer = ATTACK.buffer;
   drill.bufferAim = aim;
   if (aim !== null && Number.isFinite(aim)) player.actor.facing = aim;
+}
+
+/**
+ * Buffers a step press. The gate is the same one the HUD reads, so a press that
+ * would be refused (committed swing, downed, cooldown, stamina) is not queued
+ * either. It can never fire the indicator and the input into disagreement.
+ */
+export function queuePlayerStep(drill: Drill): void {
+  const player = playerOf(drill);
+  if (!canStepNow(player)) return;
+  drill.stepBuffer = STEP.buffer;
 }
 
 function nearestOpponent(combatants: readonly Combatant[], self: Combatant): Combatant | null {
@@ -133,6 +150,14 @@ function stepBot(drill: Drill, bot: Combatant, dt: number, world: SimWorld): voi
     const orbit = Math.sin(drill.elapsed * DRILL.orbitSpeed + bot.ai.rank * 1.7) * DRILL.strafe;
     ax -= dirZ * orbit;
     az += dirX * orbit;
+
+    // The sentinels own the same movement verb as the player and pay through the
+    // same gate: stamina, cooldown, windup/active refusal, the recovery window
+    // and the downed state. They spend it to enter swing reach from outside it,
+    // and to break an opponent that got inside their retreat band.
+    const closing = distance > ATTACK.reach && distance <= DRILL.stepEngage;
+    const retreating = distance < DRILL.retreat;
+    BOT_INTENT.step = (closing || retreating) && canStepNow(bot);
     BOT_INTENT.x = ax;
     BOT_INTENT.z = az;
     intent = BOT_INTENT;
@@ -181,14 +206,28 @@ function separate(combatants: readonly Combatant[]): void {
 export function stepDrill(drill: Drill, intent: MoveIntent, dt: number, world: SimWorld): HitEvent[] {
   drill.elapsed += dt;
   drill.buffer = Math.max(0, drill.buffer - dt);
+  drill.stepBuffer = Math.max(0, drill.stepBuffer - dt);
 
   const player = playerOf(drill);
   if (drill.buffer > 0 && canSwing(player)) {
     requestAttack(player, drill.bufferAim ?? player.actor.facing);
     drill.buffer = 0;
+    // The swing owns the body from this step on. A step queued just before it
+    // must not survive and fire out of the attack it was pressed alongside.
+    drill.stepBuffer = 0;
   }
 
-  stepCombatant(player, intent, dt, world);
+  PLAYER_INTENT.x = intent.x;
+  PLAYER_INTENT.z = intent.z;
+  PLAYER_INTENT.sprint = intent.sprint;
+  PLAYER_INTENT.throttle = intent.throttle;
+  PLAYER_INTENT.step = false;
+  if (drill.stepBuffer > 0 && canStepNow(player)) {
+    PLAYER_INTENT.step = true;
+    drill.stepBuffer = 0;
+  }
+
+  stepCombatant(player, PLAYER_INTENT, dt, world);
   for (const combatant of drill.combatants) {
     if (combatant !== player) stepBot(drill, combatant, dt, world);
   }

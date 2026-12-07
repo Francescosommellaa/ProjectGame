@@ -14,7 +14,8 @@ export interface Hud {
   setPerf(fps: number, frameMs: number): void;
   setDebug(text: string | null): void;
   setTouchHint(visible: boolean): void;
-  setSprintAvailable(available: boolean): void;
+  /** One traversal control, two verbs: the step lights it, the sprint dims it. */
+  setTraversal(stepReady: boolean, sprintReady: boolean): void;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -58,12 +59,14 @@ export function createHud(): Hud {
   const attackSmall = attackButton.querySelector<HTMLElement>('small');
 
   if (matchMedia('(pointer: coarse)').matches) {
-    sprintHint.textContent = 'Tieni';
+    sprintHint.textContent = 'Tieni: scatto';
+    touchHint.textContent = 'Joystick per muoverti · trascina a destra per mirare · Passo: tocca per schivare, tieni per scattare';
     if (attackKey) attackKey.textContent = 'Tocca';
     if (attackSmall) attackSmall.textContent = 'Tocca';
   } else {
     // A mouse never sees the joystick hint: name the keys it actually uses.
-    touchHint.textContent = 'WASD per muoverti · mouse per mirare · Spazio o J per attaccare';
+    touchHint.textContent = 'WASD muoviti · mouse mira · Shift: passo, tieni per scatto · Spazio o J attacco';
+    sprintHint.textContent = 'Tieni: scatto';
     if (attackKey) attackKey.textContent = 'Click · Spazio · J';
     if (attackSmall) attackSmall.textContent = 'Spazio';
   }
@@ -88,7 +91,8 @@ export function createHud(): Hud {
   let shownMs = '';
   let shownDebug: string | null = null;
   let shownHint = true;
-  let shownSprintAvailable: boolean | null = null;
+  let shownStepReady: boolean | null = null;
+  let shownSprintReady: boolean | null = null;
 
   return {
     setVitals(hp: number, maxHp: number, stamina: number): void {
@@ -193,10 +197,15 @@ export function createHud(): Hud {
       shownHint = visible;
       touchHint.classList.toggle('gone', !visible);
     },
-    setSprintAvailable(available: boolean): void {
-      if (available === shownSprintAvailable) return;
-      shownSprintAvailable = available;
-      sprintButton.setAttribute('aria-disabled', String(!available));
+    setTraversal(stepReady: boolean, sprintReady: boolean): void {
+      if (stepReady !== shownStepReady) {
+        shownStepReady = stepReady;
+        sprintButton.dataset.step = stepReady ? 'ready' : 'empty';
+      }
+      if (sprintReady !== shownSprintReady) {
+        shownSprintReady = sprintReady;
+        sprintButton.dataset.sprint = sprintReady ? 'ready' : 'empty';
+      }
     },
   };
 }
