@@ -21,10 +21,11 @@ import {
   type HairId,
   type Sex,
 } from '../character/anatomy';
+import { createFocusTrap, type FocusTrap } from './focusTrap';
 
 export interface CharacterLab {
   element: HTMLElement;
-  setOpen(open: boolean): void;
+  setOpen(open: boolean, restoreFocusTo?: HTMLElement | null): void;
   isOpen(): boolean;
   setReadout(text: string): void;
   sync(options: CharacterOptions): void;
@@ -33,6 +34,8 @@ export interface CharacterLab {
 interface LabCallbacks {
   onChange(options: CharacterOptions): void;
   onRotate(degrees: number): void;
+  /** The ✕ must travel through the shell so it can re-enable input and the hub. */
+  onClose?(): void;
 }
 
 const clone = (options: CharacterOptions): CharacterOptions => ({
@@ -44,12 +47,17 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
   let options = clone(initial);
   let open = false;
   let readout = '';
+  let restoreFocus: HTMLElement | null = null;
 
   const element = document.createElement('aside');
   element.id = 'lab';
   element.className = 'lab';
   element.hidden = true;
+  element.tabIndex = -1;
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-modal', 'true');
   element.setAttribute('aria-label', 'Banco personaggio');
+  const focusTrap: FocusTrap = createFocusTrap(element);
 
   const head = document.createElement('div');
   head.className = 'lab-head';
@@ -61,7 +69,10 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
   close.className = 'lab-close';
   close.setAttribute('aria-label', 'Chiudi banco personaggio');
   close.textContent = '✕';
-  close.addEventListener('click', () => setOpen(false));
+  close.addEventListener('click', () => {
+    if (callbacks.onClose) callbacks.onClose();
+    else setOpen(false);
+  });
   head.append(title, close);
 
   const body = document.createElement('div');
@@ -292,12 +303,29 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
     body.append(actions, readoutElement);
   }
 
-  function setOpen(next: boolean): void {
-    open = next;
-    element.hidden = !next;
-    if (next) render();
+  function setOpen(next: boolean, restoreFocusTo: HTMLElement | null = null): void {
+    if (next) {
+      if (restoreFocusTo instanceof HTMLElement) restoreFocus = restoreFocusTo;
+      else if (!restoreFocus && document.activeElement instanceof HTMLElement) restoreFocus = document.activeElement;
+      if (!open) {
+        open = true;
+        element.hidden = false;
+        render();
+        focusTrap.activate();
+      }
+    } else if (open) {
+      focusTrap.deactivate();
+      open = false;
+      element.hidden = true;
+      const target = restoreFocus;
+      restoreFocus = null;
+      target?.focus();
+      window.setTimeout(() => {
+        target?.focus();
+      }, 0);
+    }
     const toggle = document.getElementById('labToggle');
-    toggle?.setAttribute('aria-expanded', String(next));
+    toggle?.setAttribute('aria-expanded', String(open));
   }
 
   render();

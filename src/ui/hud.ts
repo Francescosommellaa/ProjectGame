@@ -16,6 +16,8 @@ export interface Hud {
   setTouchHint(visible: boolean): void;
   /** One traversal control, two verbs: the step lights it, the sprint dims it. */
   setTraversal(stepReady: boolean, sprintReady: boolean): void;
+  /** Re-words the coarse-pointer hint when the player swaps stick sides. */
+  setControls(inverted: boolean): void;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -58,16 +60,20 @@ export function createHud(): Hud {
   const attackKey = attackChip.querySelector<HTMLElement>('.ac-key');
   const attackSmall = attackButton.querySelector<HTMLElement>('small');
 
-  if (matchMedia('(pointer: coarse)').matches) {
+  const coarsePointer = matchMedia('(pointer: coarse)').matches;
+
+  if (coarsePointer) {
     sprintHint.textContent = 'Tieni: scatto';
-    touchHint.textContent = 'Joystick per muoverti · trascina a destra per mirare · Passo: tocca per schivare, tieni per scattare';
-    if (attackKey) attackKey.textContent = 'Tocca';
-    if (attackSmall) attackSmall.textContent = 'Tocca';
+    if (attackKey) attackKey.textContent = 'Tieni';
+    if (attackSmall) attackSmall.textContent = 'Tieni';
+    touchHint.textContent =
+      'Stick sinistro muove · punta il destro per mirare e attaccare · Passo: tocca per schivare, tieni per scattare';
   } else {
     // A mouse never sees the joystick hint: name the keys it actually uses.
-    touchHint.textContent = 'WASD muoviti · mouse mira · Shift: passo, tieni per scatto · Spazio o J attacco';
+    touchHint.textContent =
+      'WASD per muoverti · mouse per mirare · Shift: passo, tieni per scatto · tieni Spazio o J per attaccare';
     sprintHint.textContent = 'Tieni: scatto';
-    if (attackKey) attackKey.textContent = 'Click · Spazio · J';
+    if (attackKey) attackKey.textContent = 'Tieni · Spazio · J';
     if (attackSmall) attackSmall.textContent = 'Spazio';
   }
 
@@ -206,6 +212,12 @@ export function createHud(): Hud {
         shownSprintReady = sprintReady;
         sprintButton.dataset.sprint = sprintReady ? 'ready' : 'empty';
       }
+    },
+    setControls(inverted: boolean): void {
+      if (!coarsePointer) return;
+      const move = inverted ? 'Stick destro muove' : 'Stick sinistro muove';
+      const aim = inverted ? 'punta il sinistro' : 'punta il destro';
+      touchHint.textContent = `${move} · ${aim} per mirare e attaccare · Passo: tocca per schivare, tieni per scattare`;
     },
   };
 }

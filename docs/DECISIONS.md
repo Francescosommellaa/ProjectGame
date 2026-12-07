@@ -24,6 +24,9 @@ smorzamento del puntatore, dimensioni del joystick).
 Conseguenza: l'input touch usa un trascinamento manuale sul lato destro; il desktop usa il mouse.
 Nessuna magnetizzazione, nessun snap su bersaglio, nessuna selezione implicita.
 
+Aggiornamento D8: il trascinamento del lato destro è sostituito dallo stick destro. La regola resta
+intatta: lo stick sceglie una direzione, mai un bersaglio.
+
 ## D3 — Lingua e internazionalizzazione · confermata
 
 UI italiana e inglese fin dall'inizio, codice e documenti tecnici in inglese, documenti di design in
@@ -66,10 +69,37 @@ Implementazione: `src/core/viewport.ts`, test `tests/viewport.test.ts`.
 Le forme attuali non vanno difese come definitive. Ogni revisione artistica confronta con il
 riferimento del founder; i limiti della pipeline parametrica sono dichiarati, non nascosti.
 
-## D8 — Movimento: fusione intento-corpo, flusso e passo · 7 dic 2026 · implementata
+## D8 — Due stick configurabili, attacco in tenuta · 7 dic 2026 · implementata
+
+Il founder ha chiesto due stick: sinistro movimento, destro mira e attacco, con la possibilità di
+invertirli, renderli fissi e riposizionarli. È una deroga esplicita a `BRIEF.md` §8 ("Non introdurre
+automaticamente un secondo joystick permanente"): lo stick destro è **dinamico per default**, quindi
+non permanente; la modalità fissa è una scelta del giocatore, non un default imposto.
+
+"Attacco automatico" significa che tenere premuto ripete il fendente appena il personaggio può
+colpire. Non significa scegliere il bersaglio: la mira resta manuale (D2). Lo stick destro attiva
+l'attacco perché nel gioco esiste solo il fendente; non è stata inventata un'abilità separata.
+
+Lo stick di mira contribuisce solo fuori dalla deadzone: al centro non c'è direzione e non parte
+nessun colpo. Così il primo fendente usa la direzione appena scelta, mai il facing precedente.
+
+Conseguenze:
+
+- `input/controls.ts`: dati puri del layout, mapping lato/ruolo, clamp e normalizzazione.
+- `input/input.ts`: due stick multi-touch, pulsante e tastiera in tenuta, nessun auto-aim.
+- `ui/settings.ts`: modalità dinamica/fissa, inversione, trascinamento delle basi, persistenza in
+  `localStorage` (`projectgame.controls.v1`).
+- `render/telegraph.ts`: arco di mira del giocatore visibile a riposo, con lo stesso linguaggio
+  carica/colpo/recupero dei nemici durante il fendente.
+- `sim/drill.ts`: il facing non cambia più durante una fase impegnata, anche se l'input continua ad
+  arrivare ogni frame.
+
+## D9 — Movimento: fusione intento-corpo, flusso e passo · 7 dic 2026 · implementata
 
 Il founder ha chiesto la fluidità di Brawl Stars e, oltre l'imitazione, un movimento che faccia
 sentire il giocatore un'unica cosa con il personaggio, eliminando le frustrazioni del riferimento.
+Compatibile con i due stick di D8: gli stick scelgono direzione e mira, il movimento sotto di essi è
+un solo corpo.
 
 Decisione:
 
@@ -83,18 +113,22 @@ Decisione:
    costo di stamina, cooldown e buffer. Annulla il recupero del fendente, è rifiutata in carica e nel
    colpo. Non è un'abilità: nessun danno, nessuna invulnerabilità. È il secondo verbo del movimento,
    e alza il tetto di abilità senza aggiungere statistiche.
-4. **Un solo controllo** — pressione = passo, tenuta = scatto. Meno superficie di errore sul mobile,
-   nessuna attivazione accidentale (il passo richiede stamina e cooldown, lo scatto richiede
-   movimento).
+4. **Un controllo per i verbi di traversata** — pressione = passo, tenuta = scatto: Shift su desktop,
+   pulsante Passo sul touch. Gli stick restano quelli di D8 (muovi, mira), quindi la mano che mira non
+   deve lasciare la mira per schivare. Il passo richiede stamina e cooldown, lo scatto richiede
+   movimento: nessuna attivazione accidentale.
 5. **Corpo leggibile** — lean laterale e pitch in avanti sono presentazione pura (`MOTION`), non
-   modificano timing, collisioni o camera. Senza una mira attiva (dito alzato sul touch) il corpo
-   segue la corsa; l'ultima direzione di mira resta quella del colpo, non dell'orientamento.
+   modificano timing, collisioni o camera. Senza una mira attiva (stick di mira al centro, dito
+   alzato) il corpo segue la corsa; l'ultima direzione di mira resta quella del colpo, non
+   dell'orientamento.
 
 Conseguenza: `src/sim/sim.ts` contiene il modello; i numeri vivono in `MOVEMENT`, `STEP`, `INPUT`,
-`MOTION`; i contratti in `tests/movement.test.ts`. Il drill mostra il verbo anche in mano ai bot: le
-sentinelle spendono il passo in ingaggio e in ritirata attraverso lo stesso gate (`canStepNow`),
-quindi costi, cooldown e regole di fase restano identici a quelli del giocatore. La sensazione con un
-pollice reale non è ancora misurata: resta un punto di playtest dichiarato in `BALANCING.md`.
+`MOTION`; i contratti in `tests/movement.test.ts`. `INPUT` governa anche deadzone con isteresi e
+curva expo dello stick di movimento, così mezza inclinazione cammina. Il drill mostra il verbo anche
+in mano ai bot: le sentinelle spendono il passo in ingaggio e in ritirata attraverso lo stesso gate
+(`canStepNow`), quindi costi, cooldown e regole di fase restano identici a quelli del giocatore. La
+sensazione con un pollice reale non è ancora misurata: resta un punto di playtest dichiarato in
+`BALANCING.md`.
 
 ## Decisioni ancora aperte
 

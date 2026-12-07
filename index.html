@@ -22,6 +22,9 @@
             <div class="perf" id="perf" aria-live="off">
               <b data-perf="fps">–</b> FPS<span class="sep">/</span><b data-perf="ms">–</b> ms
             </div>
+            <button id="controlsToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="settings">
+              Controlli
+            </button>
             <button id="labToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="lab">
               Personaggio
             </button>
@@ -49,9 +52,16 @@
           </div>
         </section>
 
-        <div id="joystick" class="stick" data-state="idle" aria-hidden="true">
+        <div id="moveStick" class="stick" data-state="idle" aria-hidden="true">
           <div class="stick-ring"></div>
-          <div id="joystickKnob" class="stick-knob"></div>
+          <div id="moveKnob" class="stick-knob"></div>
+          <span class="stick-label">Muovi</span>
+        </div>
+
+        <div id="aimStick" class="stick" data-state="idle" aria-hidden="true">
+          <div class="stick-ring"></div>
+          <div id="aimKnob" class="stick-knob"></div>
+          <span class="stick-label">Mira</span>
         </div>
 
         <button id="attackBtn" class="attack-btn" type="button" aria-label="Attacco">
@@ -64,7 +74,7 @@
           <small id="sprintHint">Tieni: scatto</small>
         </button>
 
-        <p id="touchHint" class="touch-hint">Joystick per muoverti · trascina a destra per mirare · Passo: tocca per schivare, tieni per scattare</p>
+        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Passo: tocca per schivare, tieni per scattare</p>
 
         <div id="respawn" class="respawn" role="timer" hidden>
           <span class="respawn-label">Rientro in arena</span>

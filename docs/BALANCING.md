@@ -67,7 +67,8 @@ carica/colpo sono quelli del giocatore, non una variante per bot.
 
 Verificato da `tests/movement.test.ts` (risposta, inversione, stop, throttle analogico, flusso su
 muro e spigolo, nessun guadagno di velocità, passo, cooldown, gate di stamina, finestra di attacco,
-passo dei bot in ingaggio e ritirata, determinismo). Suite completa: 59 test verdi.
+passo dei bot in ingaggio e ritirata, layout dei due stick, determinismo). Suite completa: 63 test
+verdi su 6 file.
 
 ## 4. Stamina (implementato)
 

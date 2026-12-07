@@ -15,6 +15,7 @@ export interface Hub {
 interface HubCallbacks {
   onPlay(): void;
   onCharacter(): void;
+  onControls(): void;
 }
 
 export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
@@ -69,7 +70,8 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
 
   const play = action('01', "Entra nell'arena", true, () => callbacks.onPlay());
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
-  menu.append(play, character);
+  const controls = action('03', 'Controlli', false, () => callbacks.onControls());
+  menu.append(play, character, controls);
 
   const modeRow = document.createElement('div');
   modeRow.className = 'hub-mode';
@@ -93,7 +95,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
-    'WASD o joystick per muoverti · mouse o trascinamento per mirare · C per il personaggio';
+    'Due stick: movimento e mira/attacco · C per il personaggio · Controlli per invertirli o spostarli';
 
   panel.append(eyebrow, title, lede, menu, modeRow, foot);
   element.append(panel);

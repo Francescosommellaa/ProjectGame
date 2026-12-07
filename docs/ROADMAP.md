@@ -38,10 +38,13 @@ Fatto e verificato:
   (Entra nell'arena, Banco personaggio, cambio presentazione PvE/PvP), ritorno con Esc.
 - HUD leggibile: pannello vita/stamina numerico, chip della fase d'attacco, minimappa dell'arena,
   piastre di alleati e nemici, vignetta di danno, avviso di rientro.
+- Controlli: due stick (sinistro movimento, destro mira + attacco), dinamici o fissi, invertibili e
+  riposizionabili dal pannello Controlli; layout persistente per browser. L'attacco si ripete in
+  tenuta, sempre con mira manuale.
 - Costo dell'interfaccia controllato: scritture DOM solo al cambio di valore, pannello debug a 5 Hz,
   minimappa non ridisegnata fuori dalla partita, vettori di mira e stato di presentazione riusati
   fra i frame, ombre a 1024 su puntatore coarse.
-- Movimento: throttle analogico del joystick (si cammina a mezza inclinazione), virata a velocità
+- Movimento: throttle analogico dello stick (si cammina a mezza inclinazione), virata a velocità
   angolare limitata, interpolazione di posizione e facing fra gli step della simulazione.
 - Movimento: risposta in ~60 ms, inversione di 180° in ~50 ms, flusso tangenziale su muri e spigoli
   (il corpo gira intorno allo spigolo invece di incastrarsi), virata del corpo verso la corsa
@@ -52,12 +55,13 @@ Fatto e verificato:
 - Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, arco di
   colpo 120° × 2,35 m, facing impegnato al commit, un colpo per bersaglio, nessun fuoco amico.
 - Telegrafia delle tre fazioni: arco a terra costruito dagli stessi numeri della simulazione, con
-  linguaggio carica/colpo/recupero e colori oro/menta/rosso brace.
+  linguaggio carica/colpo/recupero e colori oro/menta/rosso brace. Per il giocatore l'arco resta
+  visibile anche a riposo e mostra la mira manuale corrente.
 - Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici;
   le sentinelle usano il passo in ingaggio e in ritirata con lo stesso gate del giocatore.
-- Verifica: `npm run typecheck` 0 errori, `npm test` 59 test verdi su 5 file (aggiunti
-  `tests/combat.test.ts` e `tests/movement.test.ts`), `npm run build` riuscita (warning chunk
-  >500 kB invariato).
+- Verifica: `npm run typecheck` 0 errori, `npm test` 63 test verdi su 6 file (aggiunti
+  `tests/combat.test.ts`, `tests/movement.test.ts` e `tests/controls.test.ts`), `npm run build`
+  riuscita (warning chunk >500 kB invariato).
 
 Pendente e dichiarato:
 

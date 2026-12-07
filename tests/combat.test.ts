@@ -197,6 +197,32 @@ describe('drill', () => {
     expect(canSwing(player)).toBe(true);
   });
 
+  it('repeats while the attack is held and never re-aims a committed swing', () => {
+    const drill = createDrill(world);
+    const player = playerOf(drill);
+    // Solo drill: incoming hits must not end the measured window.
+    drill.combatants.splice(1);
+
+    let swings = 0;
+    let lastPhase = player.attack.phase;
+    let committedFacing = Number.NaN;
+    for (let i = 0; i < 420; i += 1) {
+      // What main does every frame while the input stays held.
+      queuePlayerAttack(drill, 0.6);
+      stepDrill(drill, idle, SIM_STEP, world);
+      if (player.attack.phase === 'windup' && lastPhase !== 'windup') {
+        swings += 1;
+        committedFacing = player.actor.facing;
+      }
+      if (player.attack.phase !== 'idle') {
+        expect(player.actor.facing).toBeCloseTo(committedFacing, 5);
+      }
+      lastPhase = player.attack.phase;
+    }
+
+    expect(swings).toBeGreaterThanOrEqual(3);
+  });
+
   it('restores stamina and clears the sprint at respawn', () => {
     const target = make('target', 'enemy', 0, 0, 100);
     target.actor.hp = 0;

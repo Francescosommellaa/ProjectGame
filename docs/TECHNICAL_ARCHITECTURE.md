@@ -20,16 +20,23 @@ combattimento autoritativo.
 core  ←  sim  ←  main
 core  ←  render  ←  main
 character → render/materials, core
-input → (nessuna dipendenza dal mondo)
-ui → core
+input → input/controls (nessuna dipendenza dal mondo)
+ui → core, input/controls
 ```
 
 Regole:
 
 - `sim` non importa `three`, non tocca il DOM, non legge input o tempo reale.
 - `render` e `character` leggono lo stato, non lo scrivono.
-- `main` è l'unico punto di composizione: crea mondo, personaggio, input, HUD e ciclo.
+- `main` è l'unico punto di composizione: crea mondo, personaggio, input, HUD, impostazioni e ciclo.
 - `config` non importa nulla: solo dati.
+- `input/controls.ts` è dati puri (lati, ruoli, clamp); `ui/settings.ts` possiede il pannello e la
+  persistenza `localStorage`; `input/input.ts` applica il layout e produce lo snapshot.
+- Il focus su un pulsante non sospende WASD/Spazio: solo i campi di testo sono esclusi. Con il gioco
+  attivo Space è l'attacco e il default del pulsante focalizzato è soppresso; i pannelli disabilitano
+  il controller, quindi lì Space e Invio attivano normalmente i loro pulsanti.
+- Lo stick di mira produce attacco solo fuori dalla deadzone; niente latch al pointerdown, così il
+  primo colpo non può usare la direzione precedente allo stick dinamico.
 
 ## 3. Ciclo di gioco
 

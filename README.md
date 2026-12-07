@@ -4,9 +4,9 @@ Action RPG competitivo 3D, browser-first e mobile-first. Visuale dall'alto incli
 fantasy originale, Cerca e Distruggi 4v4 come nucleo competitivo.
 
 **Stato: I1 — Core Technology.** C'è un gioco 3D giocabile con movimento, sprint a stamina,
-collisioni, camera competitiva e un personaggio parametrico con blend shape e animazioni mixate.
-**Non** esistono ancora combattimento, multiplayer, account, PvE, shop o Battle Pass: non sono
-simulati e non vengono mostrati.
+collisioni, un fendente con telegraph in un drill PvE, camera competitiva e un personaggio
+parametrico con blend shape e animazioni mixate. **Non** esistono ancora multiplayer, account,
+PvE completo, shop o Battle Pass: non sono simulati e non vengono mostrati.
 
 Il brief del founder è l'unica fonte di verità: [`docs/BRIEF.md`](docs/BRIEF.md).
 
@@ -25,22 +25,28 @@ npm run build
 - Renderer Three.js con tone mapping ACES, ombre PCFSoft e materiali condivisi.
 - Arena 30×20 m con collisioni che coincidono con la geometria visibile.
 - Camera fissa: fov 42°, distanza costante, stage 16:9. Ogni dispositivo vede lo stesso campo.
-- Movimento con accelerazione, cambio direzione, sprint a raffica con stamina e recupero.
-- Input: joystick touch fisso, trascinamento manuale per mirare, WASD, mouse, Shift.
-  **Nessuna mira automatica.**
+- Movimento con accelerazione, cambio direzione, flusso tangenziale su muri e spigoli, sprint a
+  raffica con stamina e recupero, passo direzionale sterzabile su ogni attore.
+- Input: due stick touch (sinistro movimento, destro mira + attacco), dinamici o fissi,
+  invertibili e riposizionabili dal pannello Controlli; WASD, mouse, Shift. L'attacco si ripete in
+  tenuta; sul controllo di traversata la pressione è il passo e la tenuta lo scatto. **Nessuna mira
+  automatica.**
 - Personaggio: due basi anatomiche indipendenti, tre volti per sesso, tre acconciature per sesso,
   capelli a masse e ciocche, tre blend shape facciali, rig a 19 ossa, skinning pesato, tre clip
   blendate per velocità.
 - Banco personaggio (pulsante "Personaggio" o `C`): sesso, corporatura, volto, capelli, carnagione,
   colori, blend shape, rotazione, casuale, reset, readout geometrico.
+- Pannello Controlli (topbar o hub): modalità stick, inversione, posizioni trascinabili, reset;
+  layout persistente nel browser.
 
 ## Controlli
 
 | Azione | Touch | Desktop |
 | --- | --- | --- |
-| Movimento | joystick sinistro | WASD / frecce |
-| Mira | trascina sul lato destro | mouse |
-| Scatto | pulsante Scatto | Shift |
+| Movimento | stick sinistro (destro se invertiti) | WASD / frecce |
+| Mira + attacco | stick destro (sinistro se invertiti), puntalo e tienilo così | mouse, Spazio o J in tenuta |
+| Passo / Scatto | pulsante Passo: tocca = passo, tieni = scatto | Shift: tocca = passo, tieni = scatto |
+| Controlli | pulsante Controlli o azione hub | pulsante Controlli o azione hub |
 | Banco personaggio | pulsante Personaggio | `C` |
 | Debug | — | `F3` o `?debug=1` |
 
@@ -48,11 +54,11 @@ npm run build
 
 ```
 src/core/        matematica, configurazione, viewport competitivo
-src/sim/         simulazione pura (movimento, stamina, collisioni)
-src/render/      renderer, materiali, mondo e camera
+src/sim/         simulazione pura (movimento, stamina, collisioni, combattimento, drill)
+src/render/      renderer, materiali, mondo, telegraph e camera
 src/character/   geometria scultorea, rig, animazione, blend shape
-src/input/       tastiera, mouse, touch
-src/ui/          HUD e banco personaggio
+src/input/       layout stick, tastiera, mouse, touch
+src/ui/          HUD, pannello controlli e banco personaggio
 tests/           contratti e simulazione
 docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ```
@@ -60,9 +66,10 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ## Verifiche
 
 - `npm run typecheck` pulito.
-- `npm test`: 24 test (viewport su 10 formati, movimento/stamina/collisioni/determinismo, contratti
-  materiali, contratti personaggio).
-- `npm run build`: build di produzione riuscita (611 kB JS, 157 kB gzip).
+- `npm test`: 63 test (viewport su 10 formati, movimento/passo/stamina/collisioni/determinismo,
+  combattimento e ripetizione in tenuta, layout stick, passo dei bot, contratti materiali e
+  personaggio).
+- `npm run build`: build di produzione riuscita (650 kB JS, 170 kB gzip).
 
 ## Limiti dichiarati
 
