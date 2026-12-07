@@ -139,6 +139,38 @@ facingMarker.rotation.x = Math.PI / 2;
 facingMarker.castShadow = false;
 world.scene.add(facingMarker);
 
+/* Site markers for A/B bomb sites. */
+for (const site of map.sites) {
+  const group = new THREE.Group();
+  group.position.set(site.x, 0, site.z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(site.r - 0.35, site.r, 48),
+    materials.get('emissive', site.id === 'A' ? 0x4f8cff : 0xff7a4f, site.id === 'A' ? 0x4f8cff : 0xff7a4f),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  group.add(ring);
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(site.id, 32, 32);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+  sprite.scale.set(2.2, 2.2, 1);
+  sprite.position.set(0, 2.6, 0);
+  group.add(sprite);
+  world.scene.add(group);
+}
+
 const playerRing = new THREE.Mesh(
   new THREE.RingGeometry(0.42, 0.48, 36),
   materials.get('metal', 0xdfe6c8),
@@ -310,7 +342,7 @@ function startPlay(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(true);
-  resetPvpMatch(match);
+  resetPvpMatch(match, true);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
   actor.facing = Math.PI;
@@ -357,7 +389,7 @@ function backToHub(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(false);
-  resetPvpMatch(match);
+  resetPvpMatch(match, true);
   sceneState = 'hub';
   stageElement.dataset.scene = 'hub';
   actor.pos.x = map.hub.x;
@@ -825,6 +857,17 @@ function frame(now: number): void {
   }
   plates.update(plateEntries);
 
+  const roundEndEl = document.getElementById('roundEnd');
+  const roundEndText = document.getElementById('roundEndText');
+  if (roundEndEl) {
+    if (match.roundOver) {
+      roundEndEl.hidden = false;
+      if (roundEndText) roundEndText.textContent = match.winner === 'attack' ? 'Attaccanti vincono' : 'Difensori vincono';
+    } else {
+      roundEndEl.hidden = true;
+    }
+  }
+
   world.render();
 
   hud.setAttack(player.attack.phase, attackProgress(player), player.attack.cooldown);
@@ -850,8 +893,29 @@ function frame(now: number): void {
         : Math.max(0, match.roundDuration - match.skirmish.elapsed);
       const mm = Math.floor(remaining / 60);
       const ss = Math.ceil(remaining % 60);
-      roundTimer.textContent = `${mm}:${String(ss).padStart(2, '0')} ${match.bomb.status}`;
+      roundTimer.textContent = `${mm}:${String(ss).padStart(2, '0')}`;
     }
+
+    const sdRound = document.getElementById('sdRound');
+    if (sdRound) sdRound.textContent = String(match.roundNumber);
+    const sdScoreAtk = document.getElementById('sdScoreAtk');
+    if (sdScoreAtk) sdScoreAtk.textContent = String(match.scoreAttack);
+    const sdScoreDef = document.getElementById('sdScoreDef');
+    if (sdScoreDef) sdScoreDef.textContent = String(match.scoreDefend);
+    const sideFlipped = match.sideFlipped;
+    const teamOf = (faction: string) => {
+      const base = faction === 'enemy' ? 'defend' : 'attack';
+      if (!sideFlipped) return base;
+      return base === 'attack' ? 'defend' : 'attack';
+    };
+    const atkAlive = match.skirmish.combatants.filter((c) => teamOf(c.faction) === 'attack' && isAlive(c)).length;
+    const defAlive = match.skirmish.combatants.filter((c) => teamOf(c.faction) === 'defend' && isAlive(c)).length;
+    const sdAtkAlive = document.getElementById('sdAtkAlive');
+    if (sdAtkAlive) sdAtkAlive.textContent = String(atkAlive);
+    const sdDefAlive = document.getElementById('sdDefAlive');
+    if (sdDefAlive) sdDefAlive.textContent = String(defAlive);
+    const sdBomb = document.getElementById('sdBomb');
+    if (sdBomb) sdBomb.textContent = `Bomba: ${match.bomb.status}${match.bomb.site ? ' ' + match.bomb.site : ''}`;
   }
 
   hintClock += dt;
