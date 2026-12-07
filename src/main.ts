@@ -25,6 +25,7 @@ import { createArmory } from './ui/armory';
 import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
+import { isStandalone, canPlay, installInstructions, type BeforeInstallPromptEvent } from './pwa';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -62,6 +63,7 @@ const hub = createHub({
   onArmory: () => toggleArmory(),
   onControls: () => toggleSettings(),
   onFullscreen: () => requestFullscreenMode(),
+  onInstall: () => requestInstallMode(),
 });
 
 stageElement.append(hub.element);
@@ -347,6 +349,40 @@ function requestFullscreenMode(): void {
   }
 }
 
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event as BeforeInstallPromptEvent;
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+});
+
+function requestInstallMode(): void {
+  if (isStandalone()) {
+    window.alert('ProjectGame è già installato sulla schermata Home.');
+    return;
+  }
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    void promptEvent.prompt();
+    promptEvent.userChoice
+      .then((choice) => {
+        if (choice.outcome !== 'accepted') {
+          deferredInstallPrompt = promptEvent;
+        }
+      })
+      .catch(() => {
+        deferredInstallPrompt = promptEvent;
+      });
+    return;
+  }
+  window.alert(installInstructions());
+}
+
 function setArmoryOpen(next: boolean): void {
   if (next) {
     if (settings.isOpen()) setSettingsOpen(false);
@@ -386,6 +422,11 @@ let aimAngleNow: number | null = null;
 
 function startPlay(): void {
   if (sceneState === 'play') return;
+  if (!canPlay()) {
+    window.alert(installInstructions());
+    requestInstallMode();
+    return;
+  }
   // Enter fullscreen for the game: drop browser chrome/navigation/search so the
   // whole screen is available. Vendor-prefixed APIs cover older Safari/Edge.
   const root = document.documentElement as HTMLElement & {
@@ -1120,5 +1161,8 @@ const debugApi = {
   settings: () => settings.isOpen(),
   enterArena: () => startPlay(),
   exitArena: () => backToHub(),
+  canPlay: () => canPlay(),
+  isStandalone: () => isStandalone(),
+  requestInstall: () => requestInstallMode(),
 };
 (window as unknown as { __projectgame: typeof debugApi }).__projectgame = debugApi;

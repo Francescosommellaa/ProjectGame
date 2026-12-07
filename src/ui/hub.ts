@@ -16,6 +16,7 @@ interface HubCallbacks {
   onControls(): void;
   onArmory(): void;
   onFullscreen(): void;
+  onInstall(): void;
 }
 
 export function createHub(callbacks: HubCallbacks): Hub {
@@ -76,12 +77,15 @@ export function createHub(callbacks: HubCallbacks): Hub {
   const armory = action('03', 'Armeria', false, () => callbacks.onArmory());
   const fullscreen = action('04', 'Schermo intero', false, () => callbacks.onFullscreen());
   const controls = action('05', 'Controlli', false, () => callbacks.onControls());
-  menu.append(play, character, armory, fullscreen, controls);
+  const install = action('06', 'Aggiungi alla Home', false, () => callbacks.onInstall());
+  install.setAttribute('aria-label', 'Aggiungi ProjectGame alla schermata Home per giocare');
+  install.title = 'Richiede l\'installazione dell\'app per poter giocare';
+  menu.append(play, character, armory, fullscreen, controls, install);
 
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
-    'Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo. Clicca “Avvia partita 4v4” (o premi Invio) per iniziare · C per il personaggio · Controlli per invertire o spostare gli stick';
+    'Per giocare devi aggiungere ProjectGame alla schermata Home. Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo. Clicca “Avvia partita 4v4” (o premi Invio) per iniziare · C per il personaggio · Controlli per invertire o spostare gli stick';
 
   panel.append(eyebrow, title, lede, menu, foot);
   element.append(panel);

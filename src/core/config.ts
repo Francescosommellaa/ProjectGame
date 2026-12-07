@@ -301,13 +301,13 @@ export const CAMERA = {
 
 export const HUB_CAMERA = {
   /** Hub rig: a closer, lower three-quarter hero shot. Never used in a match. */
-  offset: { x: 0.25, y: 4.8, z: 6.9 },
+  offset: { x: 0, y: 4.8, z: 6.9 },
   lookHeight: 1.05,
-  /** Aim left of the hero so the menu can own the left third of the frame. */
-  lookX: -1.35,
+  /** Centre the hero so the hub reads as a character-first menu. */
+  lookX: 0,
   /** Slow orbit, so the hub reads as a living place instead of a static menu. */
   orbitSpeed: 0.16,
-  orbitAmplitude: 0.08,
+  orbitAmplitude: 0.12,
 } as const;
 
 export const RENDER = {
