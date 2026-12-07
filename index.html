@@ -10,13 +10,13 @@
 <body>
   <main id="app">
     <div id="stage">
-      <canvas id="scene" aria-label="Arena 3D di ProjectGame"></canvas>
+      <canvas id="scene" role="img" aria-label="Arena 3D di ProjectGame"></canvas>
 
       <div id="hud">
         <header id="topbar">
           <div class="brand">
             <span class="brand-mark">ProjectGame</span>
-            <span class="brand-tag" id="buildTag">I1 · Core Technology</span>
+            <span class="brand-tag" id="buildTag">Addestramento · I1</span>
           </div>
           <div class="top-actions">
             <div class="perf" id="perf" aria-live="off">
@@ -28,14 +28,24 @@
           </div>
         </header>
 
-        <section id="vitals" aria-label="Stato del personaggio">
-          <div class="vital">
-            <span class="vital-label">Vita</span>
-            <div class="bar"><i id="hpFill" class="bar-fill bar-hp"></i></div>
+        <section id="playerPanel" aria-label="Stato del personaggio">
+          <div class="pp-top">
+            <span class="pp-name">Eroe</span>
+            <span class="pp-value"><b id="hpValue">100</b><span class="pp-sep">/</span><span id="hpMax">100</span></span>
           </div>
-          <div class="vital">
-            <span class="vital-label">Stamina</span>
-            <div class="bar"><i id="staminaFill" class="bar-fill bar-stamina"></i></div>
+          <div class="bar"><i id="hpFill" class="bar-fill bar-hp"></i></div>
+
+          <div class="pp-top pp-sub">
+            <span class="pp-label">Stamina</span>
+            <span class="pp-value"><b id="staminaValue">100</b></span>
+          </div>
+          <div class="bar"><i id="staminaFill" class="bar-fill bar-stamina"></i></div>
+
+          <div id="attackChip" class="attack-chip" data-phase="idle">
+            <span class="ac-dot" aria-hidden="true"></span>
+            <span id="attackLabel" class="ac-label">Pronto</span>
+            <span class="ac-key">Click · Spazio · J</span>
+            <span class="ac-track"><i id="attackFill"></i></span>
           </div>
         </section>
 
@@ -44,13 +54,24 @@
           <div id="joystickKnob" class="stick-knob"></div>
         </div>
 
+        <button id="attackBtn" class="attack-btn" type="button" aria-label="Attacco">
+          <span>Attacco</span>
+          <small>Spazio</small>
+        </button>
+
         <button id="sprintBtn" class="sprint-btn" type="button" aria-label="Scatto">
           <span>Scatto</span>
           <small id="sprintHint">Shift</small>
         </button>
 
-        <p id="touchHint" class="touch-hint">Joystick per muoversi · trascina a destra per mirare</p>
+        <p id="touchHint" class="touch-hint">Joystick per muoverti · trascina a destra per mirare · Attacco per colpire</p>
 
+        <div id="respawn" class="respawn" role="timer" hidden>
+          <span class="respawn-label">Rientro in arena</span>
+          <strong id="respawnTime">3.0</strong>
+        </div>
+
+        <div id="hurt" class="hurt" aria-hidden="true"></div>
         <div id="debug" class="debug" hidden></div>
       </div>
     </div>

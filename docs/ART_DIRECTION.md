@@ -57,9 +57,11 @@ Famiglie e parametri esatti vivono in [`STYLE_CONTRACT.md`](STYLE_CONTRACT.md) e
 
 - Chiave calda da destra-alto (`0xffdcb5`), riempimento blu-violetto da sinistra, rim magenta da
   dietro. Hemisphere indaco per l'ambiente.
-- ACES tone mapping, esposizione ~1.08, ombre PCFSoft.
+- ACES tone mapping, esposizione dal profilo (PvE 1.1, PvP 0.98), ombre PCFSoft.
 - Camera prospettica fov 42°, distanza fissa, altezza sguardo 1,05 m. Nessuno zoom dinamico.
-- Nebbia 26–70 m: chiude il fondale senza nascondere il campo di gioco.
+- Nebbia 24–68 m in PvE, 30–76 m in PvP: chiude il fondale senza nascondere il campo.
+- L'unica camera che si muove è quella dell'hub (inquadratura d'ingresso con orbita lenta, fuori
+  partita). In match la distanza resta identica per tutti i giocatori.
 - Il cielo non è visibile con la camera competitiva: la notte si racconta con palette, nebbia e
   luci, non con una luna fuori inquadratura.
 
@@ -89,7 +91,8 @@ Le armi non sono ancora nel build: questa è la grammatica da rispettare quando 
 ## 7. Interfaccia
 
 - Pannelli scuri indaco, linee sottili, oro per lo stato attivo, tipografia serif per i titoli.
-- HUD essenziale: vita e stamina in basso a sinistra, azioni a destra, centro libero.
+- HUD essenziale: pannello del giocatore in alto a sinistra (vita e stamina numeriche, fase
+d'attacco), minimappa in alto a destra, azioni touch a destra, centro libero.
 - Nessun colore acceso fuori da oro, pergamena, magia e tinte di squadra.
 - Transizioni brevi (120–220 ms).
 
@@ -116,6 +119,22 @@ Stessa geometria e stessa simulazione, due profili (`PRESENTATION` in `src/core/
 - Glow usato per nascondere geometria povera.
 - UI da browser game amatoriale o da pannello amministrativo.
 - Particelle che coprono telegraph o riducono la lettura del combattimento.
+
+## 11. Linguaggio dei telegraphi
+
+Un solo linguaggio per tutte le fazioni; cambia il colore, mai la forma o il tempo.
+
+- **Geometria** — arco a terra costruito dalla portata e dall'angolo della simulazione. Se il
+  disegno e l'hitbox divergono è un bug, non una scelta artistica.
+- **Carica** — area scura completa, riempimento luminoso che cresce verso la portata.
+- **Colpo** — area piena e bordo chiaro: nel frame attivo il telegraph è l'elemento più luminoso
+dello schermo.
+- **Recupero** — resta solo l'area scura, più ampia e piatta: si legge come "ora è scoperto".
+- **Colori di fazione** — oro `#e8b866` per il giocatore, menta `#6fe3b4` per gli alleati, rosso
+  brace `#e0614f` per i nemici. Sono gli stessi colori di minimappa e piastre; nessuna abilità può
+  usare queste tre tinte come colore dominante.
+- **Niente trasparenza additiva** — il telegraph è geometria emissiva opaca: resta leggibile anche
+  con bloom, particelle o sfondi chiari, e non dipende dal blending.
 
 ## 10. Criteri di qualità e limite dichiarato
 

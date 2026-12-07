@@ -4,7 +4,7 @@
  * input devices, wall-clock time or randomness.
  */
 
-import { approach, clamp, damp, normalize2 } from '../core/math';
+import { approach, approachAngle, clamp } from '../core/math';
 import { MOVEMENT, SIM_STEP, STAMINA } from '../core/config';
 
 export interface Vec2 {
@@ -35,6 +35,11 @@ export interface MoveIntent {
   x: number;
   z: number;
   sprint: boolean;
+  /**
+   * Analog walk control, 0..1. Omitted means full tilt, which is what keyboard
+   * and bots use. Sim never invents a throttle of its own.
+   */
+  throttle?: number;
 }
 
 export interface Aabb {
@@ -92,8 +97,13 @@ function endSprint(actor: ActorState): void {
 }
 
 export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, world: SimWorld): void {
-  const dir = normalize2(intent.x, intent.z);
-  const moving = dir.length > 0.12;
+  const throttle = clamp(intent.throttle ?? 1, 0, 1);
+  // Normalised inline: this runs for every actor on every step, so it must not
+  // allocate a vector object per call.
+  const length = Math.hypot(intent.x, intent.z);
+  const moving = length > 0.12 && throttle > 0;
+  const dirX = moving ? intent.x / length : 0;
+  const dirZ = moving ? intent.z / length : 0;
 
   actor.restCooldown = Math.max(0, actor.restCooldown - dt);
   actor.regenDelay = Math.max(0, actor.regenDelay - dt);
@@ -111,9 +121,10 @@ export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, wor
     actor.stamina = Math.min(STAMINA.max, actor.stamina + regen * dt);
   }
 
-  const targetSpeed = actor.sprinting ? MOVEMENT.sprintSpeed : MOVEMENT.runSpeed;
-  const targetX = moving ? dir.x * targetSpeed : 0;
-  const targetZ = moving ? dir.z * targetSpeed : 0;
+  // Sprint stays a committed full burst; normal locomotion follows the stick.
+  const targetSpeed = actor.sprinting ? MOVEMENT.sprintSpeed : MOVEMENT.runSpeed * throttle;
+  const targetX = moving ? dirX * targetSpeed : 0;
+  const targetZ = moving ? dirZ * targetSpeed : 0;
 
   const opposing = actor.vel.x * targetX + actor.vel.z * targetZ < 0;
   const rate = !moving ? MOVEMENT.decel : opposing ? MOVEMENT.counterAccel : MOVEMENT.accel;
@@ -134,12 +145,13 @@ export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, wor
   }
 }
 
-/** Turns the actor toward a manual aim direction. No magnetism, no assist. */
-export function stepFacing(actor: ActorState, targetAngle: number, dt: number, turnSpeed = 15): void {
+/**
+ * Turns the actor toward a manual aim direction at a bounded angular rate.
+ * No magnetism, no assist: only the ergonomics of the turn are smoothed.
+ */
+export function stepFacing(actor: ActorState, targetAngle: number, dt: number, turnSpeed = 16): void {
   if (!Number.isFinite(targetAngle)) return;
-  const delta = Math.atan2(Math.sin(targetAngle - actor.facing), Math.cos(targetAngle - actor.facing));
-  actor.facing += delta * damp(turnSpeed, dt);
-  actor.facing = Math.atan2(Math.sin(actor.facing), Math.cos(actor.facing));
+  actor.facing = approachAngle(actor.facing, targetAngle, turnSpeed * dt);
 }
 
 function resolveCollisions(actor: ActorState, world: SimWorld): void {

@@ -1,8 +1,10 @@
 # Combat system
 
-**Stato: non implementato.** In I1 esistono solo movimento, sprint e stamina. Questo documento fissa
-i contratti che l'implementazione di I2 dovrà rispettare; i valori numerici sono proposte da
-validare in playtest.
+**Stato: parziale.** In I1 esistono movimento, sprint, stamina, la macchina dell'attacco a tre fasi,
+l'area di colpo ad arco, la telegrafia per tutte le fazioni e un drill di addestramento locale
+(giocatore, un alleato, due sentinelle). Classi d'arma, proiettili, knockback, abilità, duello 1v1 e
+bot completi restano da implementare in I2. I valori numerici sono da validare in playtest;
+l'implementazione è elencata in §11.
 
 ## 1. Principi
 
@@ -24,7 +26,10 @@ Ogni attacco attraversa tre fasi dichiarate:
 | `recovery` | recupero | mobilità ridotta; finestra di punizione |
 
 - L'input durante le fasi viene bufferizzato per una finestra breve, non eseguito a sorpresa.
-- Il movimento durante l'attacco è moltiplicato per la mobilità della classe.
+- Il facing viene impegnato al momento del colpo: durante `windup` e `active` non si può ruotare
+  l'area. È ciò che rende la telegrafia onesta.
+- Un fendente colpisce ogni bersaglio una sola volta.
+- Il movimento durante l'attacco è moltiplicato per la mobilità della fase/classe.
 - Annullare il recupero con lo sprint è consentito a costo di stamina: è una scelta, non un default.
 - Le hitbox sono forme dichiarative (arco, cerchio, linea, proiettile) valutate dal server.
 
@@ -82,6 +87,35 @@ In I3 l'esito del combattimento è deciso dal server: hitbox, danni, abilità, v
 di vittoria. Il client predice solo il proprio movimento e mostra correzioni. In I2 il combattimento
 gira in locale per validare il feeling, ma la logica vive già in `src/sim/` per poter essere spostata
 sul server senza riscritture.
+
+## 11. Implementato in I1 (anticipo di I2)
+
+Il primo taglio serve a rendere leggibile il combattimento prima di aggiungere armi e abilità.
+
+- **Macchina** — `src/sim/combat.ts`: `windup` 0,28 s, `active` 0,10 s, `recovery` 0,36 s,
+  cooldown 0,12 s, buffer d'input 0,20 s. Fasi e tempi vivono in `ATTACK` (`src/core/config.ts`).
+- **Area** — arco di 120° (metà angolo π/3) con portata 2,35 m, danno 18, un colpo per bersaglio per
+  fendente, nessun fuoco amico. La portata si misura centro-centro: il bordo dell'arco è la linea
+  che il giocatore vede.
+- **Mobilità** — 0,45 in carica, 0,20 nel colpo, 0,55 nel recupero. Lo sprint non parte durante un
+  fendente.
+- **Telegrafia** — `src/render/telegraph.ts` costruisce l'arco dagli stessi numeri della simulazione.
+  Carica: area scura completa + riempimento luminoso che cresce fino alla portata. Colpo: area piena
+  più bordo bianco. Recupero: resta solo l'area scura, che è la finestra di punizione. Colori per
+  fazione in `ART_DIRECTION.md` §11.
+- **Lettura dell'interfaccia** — chip di stato attacco del giocatore, piastre sopra alleati e nemici
+  con fase nominata, minimappa con aree d'attacco e colori di fazione, vignetta di danno.
+- **Drill** — `src/sim/drill.ts`: un giocatore, un alleato, due sentinelle nemiche, respawn 3 s,
+  bot deterministici che decidono solo da ciò che vedono. Non è multiplayer simulato e non viene
+  presentato come tale.
+- **Verifica** — `tests/combat.test.ts`: ordine e durata delle fasi, commit del facing, un colpo per
+  bersaglio, bordo dell'arco, nessun fuoco amico, morte e respawn, ripristino di vita e stamina al
+  respawn, mobilità ridotta, determinismo del drill, buffer che non ripete il colpo,
+  immobilizzazione durante il respawn.
+
+**Non ancora implementato:** knockback e rendimenti decrescenti, resa della morte oltre al
+rovesciamento, classi d'arma, proiettili, abilità, condizioni di vittoria del duello 1v1, autorità
+server (I3). La barra di vita rigenera solo al respawn: nessuna rigenerazione passiva inventata.
 
 ## 10. Criteri di accettazione I2
 

@@ -40,6 +40,72 @@ export const STAMINA = {
   low: 25,
 } as const;
 
+/**
+ * Attack state machine (COMBAT_SYSTEM §2). The renderer builds the telegraph
+ * from these same numbers, so the drawn area is the hit area.
+ */
+export const ATTACK = {
+  /** Anticipation: the opponent reads the swing before it can hit. */
+  windup: 0.28,
+  /** Hitbox window. */
+  active: 0.1,
+  /** Punish window: mobility returns slowly. */
+  recovery: 0.36,
+  /** Minimum gap between swings after recovering. */
+  cooldown: 0.12,
+  /** Input buffer so a press just before readiness is not swallowed. */
+  buffer: 0.2,
+  /** Centre-to-target reach in metres. */
+  reach: 2.35,
+  /** Half of the swing arc; the full cone is twice this. */
+  halfAngle: Math.PI / 3,
+  damage: 18,
+  /** Movement multiplier while winding up / striking / recovering. */
+  windupMobility: 0.45,
+  activeMobility: 0.2,
+  recoveryMobility: 0.55,
+} as const;
+
+/** Training drill: bots and respawn rules. */
+export const DRILL = {
+  respawn: 3,
+  /** Distance at which a bot stops closing and starts swinging. */
+  engage: 1.45,
+  /** Distance below which a bot backs off. */
+  retreat: 1.0,
+  /** Lateral orbit amplitude, so constructs do not stack. */
+  strafe: 0.62,
+  orbitSpeed: 0.8,
+  /** Base think cadence per bot, plus a deterministic spread. */
+  think: [0.85, 1.15, 1.4] as [number, number, number],
+  thinkSpread: 0.28,
+  /** Minimum centre distance between two bodies. */
+  separation: 0.8,
+} as const;
+
+export const MINIMAP = {
+  width: 178,
+  height: 122,
+  padding: 8,
+} as const;
+
+/** World-space status plates. Values are stage pixels at 720p design height. */
+export const PLATES = {
+  /** Anchor above the body, in metres. Clears the tallest construct silhouette. */
+  anchor: 2.35,
+  /** Nominal plate box, used to keep two close combatants from covering each other. */
+  width: 94,
+  height: 30,
+  gap: 4,
+  /** Never under the top bar. */
+  topInset: 58,
+  /** Never over the touch controls. */
+  bottomInset: 92,
+  /** Cull margin in NDC, so a plate does not linger at the frame edge. */
+  cullX: 1.15,
+  cullY: 1.2,
+} as const;
+
 export const ARENA = {
   halfWidth: 15,
   halfDepth: 10,
@@ -56,9 +122,23 @@ export const CAMERA = {
   followLambda: 9.5,
 } as const;
 
+export const HUB_CAMERA = {
+  /** Hub rig: a closer, lower three-quarter hero shot. Never used in a match. */
+  offset: { x: 0.25, y: 4.8, z: 6.9 },
+  lookHeight: 1.05,
+  /** Aim left of the hero so the menu can own the left third of the frame. */
+  lookX: -1.35,
+  /** Slow orbit, so the hub reads as a living place instead of a static menu. */
+  orbitSpeed: 0.16,
+  orbitAmplitude: 0.08,
+} as const;
+
 export const RENDER = {
   maxPixelRatio: 2,
+  /** Desktop shadow map. */
   shadowMapSize: 2048,
+  /** Touch GPUs pay for every shadow texel: half resolution keeps the same look at this range. */
+  shadowMapSizeCoarse: 1024,
 } as const;
 
 /**
@@ -81,7 +161,7 @@ export const PRESENTATION = {
     floor: [0x7fb7d9, 0x6fa6cc, 0x8cc2e0],
     stone: {
       earth: 0x3a2a4f,
-      dais: 0xa8cbe8,
+      dais: 0x86accd,
       wall: 0x8e3f86,
       coping: 0xb05aa8,
       tower: 0x7a3576,

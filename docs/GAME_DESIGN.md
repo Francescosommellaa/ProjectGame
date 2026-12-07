@@ -87,10 +87,20 @@ Sezioni: Play, Single Player, Multiplayer, Character, Weapons, Abilities, Invent
 Battle Pass, Shop, Profile, Competitive, Settings. Personaggio 3D centrale, gerarchia chiara,
 transizioni brevi, feedback audio. Deve sembrare un videogioco, non un sito.
 
+Stato implementato (I1): ingresso con l'eroe sul dais, camera d'ingresso con orbita lenta e
+scelta della presentazione PvE/PvP. Le azioni reali sono tre: Entra nell'arena, Personaggio,
+cambio profilo. Le sezioni dell'elenco sopra non sono ancora costruite e non vengono mostrate.
+
 ## 12. HUD
 
 Vita, stamina, abilità e cooldown, timer, round, stato dei compagni, stato dell'obiettivo, minimap,
 indicatori contestuali. Centro dello schermo libero.
+
+Stato implementato (I1): pannello del giocatore in alto a sinistra con vita e stamina numeriche,
+chip della fase d'attacco (Pronto / Carica / Colpo / Recupero), minimappa in alto a destra con
+ostacoli, dais, combattenti, facing e aree d'attacco, piastre sopra alleati e nemici con vita e fase,
+vignetta sui danni e avviso di rientro. Il centro resta libero. Timer, round, obiettivo e abilità
+non esistono ancora e non sono mostrati.
 
 ## 13. Audio
 

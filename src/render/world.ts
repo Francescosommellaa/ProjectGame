@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { ARENA, ARENA_PROPS, CAMERA, PRESENTATION, RENDER, type VisualMode } from '../core/config';
+import { ARENA, ARENA_PROPS, CAMERA, HUB_CAMERA, PRESENTATION, RENDER, type VisualMode } from '../core/config';
 import { STAGE_ASPECT } from '../core/viewport';
 import { box, loft, mergeStatic } from '../character/geometry';
 import { materials } from './materials';
@@ -25,14 +25,16 @@ export interface World {
   renderer: THREE.WebGLRenderer;
   resize(width: number, height: number): void;
   follow(target: THREE.Vector3, dt: number, snap?: boolean): void;
-  /** Play framing is fixed for everyone; inspect framing only exists outside gameplay. */
-  setFraming(mode: 'play' | 'inspect'): void;
+  /** Play framing is fixed for everyone; hub and inspect only exist outside a match. */
+  setFraming(mode: Framing): void;
   render(): void;
   info(): WorldInfo;
   dispose(): void;
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+export type Framing = 'play' | 'inspect' | 'hub';
 
 export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World {
   const profile = PRESENTATION[mode];
@@ -48,6 +50,11 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
   renderer.toneMappingExposure = profile.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // Touch GPUs fill shadows at a fraction of the desktop rate; the map range is
+  // short enough that half resolution is visually identical here.
+  const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const shadowMapSize = coarsePointer ? RENDER.shadowMapSizeCoarse : RENDER.shadowMapSize;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(profile.fog.color);
@@ -67,7 +74,7 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
   const key = new THREE.DirectionalLight(profile.key.color, profile.key.intensity);
   key.position.copy(V(9, 17, 7));
   key.castShadow = true;
-  key.shadow.mapSize.set(RENDER.shadowMapSize, RENDER.shadowMapSize);
+  key.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 60;
   key.shadow.camera.left = -17;
@@ -395,34 +402,62 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
 
   const framingOffset = V(profile.camera.x, profile.camera.y, profile.camera.z);
   const inspectOffset = V(1.15, 2.05, 2.85);
-  let inspectFraming = false;
+  let framing: Framing = 'play';
   let framingLook = CAMERA.lookHeight;
+  let framingLookX = 0;
+  let hubClock = 0;
 
-  function setFraming(mode: 'play' | 'inspect'): void {
-    inspectFraming = mode === 'inspect';
+  // Scratch vectors for the camera solve: follow() runs every frame.
+  const cameraGoal = new THREE.Vector3();
+  const lookGoal = new THREE.Vector3();
+
+  function setFraming(mode: Framing): void {
+    if (mode !== framing) hubClock = 0;
+    framing = mode;
   }
 
   function follow(target: THREE.Vector3, dt: number, snap = false): void {
     const k = snap ? 1 : 1 - Math.exp(-CAMERA.followLambda * dt);
-    const wantX = inspectFraming ? inspectOffset.x : profile.camera.x;
-    const wantY = inspectFraming ? inspectOffset.y : profile.camera.y;
-    const wantZ = inspectFraming ? inspectOffset.z : profile.camera.z;
-    const wantLook = inspectFraming ? 1.0 : CAMERA.lookHeight;
+
+    let wantX: number = profile.camera.x;
+    let wantY: number = profile.camera.y;
+    let wantZ: number = profile.camera.z;
+    let wantLook: number = CAMERA.lookHeight;
+    let wantLookX: number = 0;
+
+    if (framing === 'inspect') {
+      wantX = inspectOffset.x;
+      wantY = inspectOffset.y;
+      wantZ = inspectOffset.z;
+      wantLook = 1.0;
+    } else if (framing === 'hub') {
+      // Hub is the one place the camera is allowed to move: a slow hero orbit.
+      hubClock += dt;
+      const yaw = Math.sin(hubClock * HUB_CAMERA.orbitSpeed) * HUB_CAMERA.orbitAmplitude;
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      wantX = HUB_CAMERA.offset.x * cos - HUB_CAMERA.offset.z * sin;
+      wantY = HUB_CAMERA.offset.y;
+      wantZ = HUB_CAMERA.offset.x * sin + HUB_CAMERA.offset.z * cos;
+      wantLook = HUB_CAMERA.lookHeight;
+      wantLookX = HUB_CAMERA.lookX;
+    }
 
     framingOffset.x += (wantX - framingOffset.x) * k;
     framingOffset.y += (wantY - framingOffset.y) * k;
     framingOffset.z += (wantZ - framingOffset.z) * k;
     framingLook += (wantLook - framingLook) * k;
+    framingLookX += (wantLookX - framingLookX) * k;
 
-    const desired = V(target.x + framingOffset.x, framingOffset.y, target.z + framingOffset.z);
-    camera.position.lerp(desired, k);
-    lookTarget.lerp(V(target.x, framingLook, target.z), k);
+    cameraGoal.set(target.x + framingOffset.x, framingOffset.y, target.z + framingOffset.z);
+    camera.position.lerp(cameraGoal, k);
+    lookGoal.set(target.x + framingLookX, framingLook, target.z);
+    lookTarget.lerp(lookGoal, k);
     camera.lookAt(lookTarget);
     playerRing.position.set(target.x, 0.035, target.z);
 
     key.position.set(target.x + 9, 17, target.z + 7);
     key.target.position.set(target.x, 0, target.z);
-    key.target.updateMatrixWorld();
   }
 
   function resize(width: number, height: number): void {

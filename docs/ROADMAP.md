@@ -34,6 +34,22 @@ Fatto e verificato:
 - Materiali: 10 famiglie registrate, nessun materiale costruito fuori da `materials.ts`.
 - Personaggio: 19 ossa, 3 morph target facciali, 3 acconciature per sesso geometricamente distinte,
   pesi di skinning normalizzati, 3 clip di locomozione con blending per velocità.
+- Hub d'ingresso: stati `hub`/`play`, camera d'ingresso con orbita lenta, azioni reali
+  (Entra nell'arena, Banco personaggio, cambio presentazione PvE/PvP), ritorno con Esc.
+- HUD leggibile: pannello vita/stamina numerico, chip della fase d'attacco, minimappa dell'arena,
+  piastre di alleati e nemici, vignetta di danno, avviso di rientro.
+- Costo dell'interfaccia controllato: scritture DOM solo al cambio di valore, pannello debug a 5 Hz,
+  minimappa non ridisegnata fuori dalla partita, vettori di mira e stato di presentazione riusati
+  fra i frame, ombre a 1024 su puntatore coarse.
+- Movimento: throttle analogico del joystick (si cammina a mezza inclinazione), virata a velocità
+  angolare limitata, interpolazione di posizione e facing fra gli step della simulazione.
+- Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, arco di
+  colpo 120° × 2,35 m, facing impegnato al commit, un colpo per bersaglio, nessun fuoco amico.
+- Telegrafia delle tre fazioni: arco a terra costruito dagli stessi numeri della simulazione, con
+  linguaggio carica/colpo/recupero e colori oro/menta/rosso brace.
+- Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici.
+- Verifica: `npm run typecheck` 0 errori, `npm test` 36 test verdi (aggiunti `tests/combat.test.ts`),
+  `npm run build` riuscita (warning chunk >500 kB invariato).
 
 Pendente e dichiarato:
 
@@ -77,7 +93,8 @@ Blocco noto: hosting del game server (serve un account; vedi `DECISIONS.md` D4).
 
 Creator completo con salvaguardia persistente, tre skin iniziali, armeria, abilità, inventario,
 profilo, hub con personaggio 3D centrale, transizioni e feedback. Include preset, randomizzazione,
-reset e rotazione (già presenti nel banco personaggio come base).
+reset e rotazione (già presenti nel banco personaggio come base). La base d'ingresso dell'hub è
+già in I1; qui arrivano le sezioni e la persistenza.
 
 ## I5 — Single Player · pendente
 

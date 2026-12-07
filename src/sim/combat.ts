@@ -1,0 +1,247 @@
+/**
+ * Combat state machine (COMBAT_SYSTEM §2). Pure simulation: no DOM, no timers,
+ * no randomness. Every swing is a declared sequence of phases, and the hitbox is
+ * an arc that the renderer draws from the same constants, so what the opponent
+ * sees is exactly what can hit them.
+ */
+
+import { ATTACK, STAMINA } from '../core/config';
+import { clamp } from '../core/math';
+import { createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
+
+export type Faction = 'player' | 'ally' | 'enemy';
+
+export type AttackPhase = 'idle' | 'windup' | 'active' | 'recovery';
+
+export interface AttackState {
+  phase: AttackPhase;
+  /** Seconds already spent inside the current phase. */
+  time: number;
+  cooldown: number;
+  /** Targets already struck by this swing; one hit per target per swing. */
+  hitIds: string[];
+}
+
+export interface Combatant {
+  id: string;
+  name: string;
+  faction: Faction;
+  actor: ActorState;
+  attack: AttackState;
+  /** Where the combatant respawns after being downed. */
+  anchor: { x: number; z: number };
+  /** Seconds left before returning to the arena; 0 while standing. */
+  downed: number;
+  /** Deterministic bot bookkeeping; inert for the player. */
+  ai: { think: number; rank: number };
+}
+
+export interface HitEvent {
+  attackerId: string;
+  targetId: string;
+  damage: number;
+  /** Impact point on the walk plane. */
+  x: number;
+  z: number;
+}
+
+export function createCombatant(
+  id: string,
+  name: string,
+  faction: Faction,
+  x: number,
+  z: number,
+  hp: number,
+  world: SimWorld,
+): Combatant {
+  const actor = createActor(world, x, z);
+  actor.hp = hp;
+  actor.maxHp = hp;
+  return {
+    id,
+    name,
+    faction,
+    actor,
+    attack: { phase: 'idle', time: 0, cooldown: 0, hitIds: [] },
+    anchor: { x, z },
+    downed: 0,
+    ai: { think: 0, rank: 0 },
+  };
+}
+
+export function isAlive(combatant: Combatant): boolean {
+  return combatant.downed <= 0;
+}
+
+/** During anticipation and the active window the facing is committed: no aiming out of a swing. */
+export function isCommitted(phase: AttackPhase): boolean {
+  return phase === 'windup' || phase === 'active';
+}
+
+export function canSwing(combatant: Combatant): boolean {
+  return isAlive(combatant) && combatant.attack.phase === 'idle' && combatant.attack.cooldown <= 0;
+}
+
+export function attackMobility(phase: AttackPhase): number {
+  if (phase === 'windup') return ATTACK.windupMobility;
+  if (phase === 'active') return ATTACK.activeMobility;
+  if (phase === 'recovery') return ATTACK.recoveryMobility;
+  return 1;
+}
+
+/** 0..1 across the current phase; the HUD and the telegraph both read this. */
+export function attackProgress(combatant: Combatant): number {
+  const attack = combatant.attack;
+  if (attack.phase === 'windup') return clamp(attack.time / ATTACK.windup, 0, 1);
+  if (attack.phase === 'active') return clamp(attack.time / ATTACK.active, 0, 1);
+  if (attack.phase === 'recovery') return clamp(attack.time / ATTACK.recovery, 0, 1);
+  return 0;
+}
+
+/**
+ * Starts a swing, committing the facing to the manual aim of this instant.
+ * Returns false while recovering, cooling down or downed.
+ */
+export function requestAttack(combatant: Combatant, facing?: number): boolean {
+  if (!canSwing(combatant)) return false;
+  if (facing !== undefined && Number.isFinite(facing)) combatant.actor.facing = facing;
+  combatant.attack.phase = 'windup';
+  combatant.attack.time = 0;
+  combatant.attack.hitIds.length = 0;
+  return true;
+}
+
+function advanceAttack(combatant: Combatant, dt: number): void {
+  const attack = combatant.attack;
+  let remaining = dt;
+
+  for (let guard = 0; guard < 4 && remaining > 0; guard += 1) {
+    if (attack.phase === 'idle') {
+      attack.cooldown = Math.max(0, attack.cooldown - remaining);
+      return;
+    }
+    const duration =
+      attack.phase === 'windup' ? ATTACK.windup : attack.phase === 'active' ? ATTACK.active : ATTACK.recovery;
+    const left = duration - attack.time;
+    if (remaining < left) {
+      attack.time += remaining;
+      return;
+    }
+    remaining -= left;
+    if (attack.phase === 'windup') {
+      attack.phase = 'active';
+      attack.time = 0;
+    } else if (attack.phase === 'active') {
+      attack.phase = 'recovery';
+      attack.time = 0;
+    } else {
+      attack.phase = 'idle';
+      attack.time = 0;
+      attack.cooldown = ATTACK.cooldown;
+    }
+  }
+}
+
+function respawn(combatant: Combatant): void {
+  const actor = combatant.actor;
+  actor.pos.x = combatant.anchor.x;
+  actor.pos.z = combatant.anchor.z;
+  actor.vel.x = 0;
+  actor.vel.z = 0;
+  actor.hp = actor.maxHp;
+  actor.stamina = STAMINA.max;
+  actor.sprinting = false;
+  actor.sprintTime = 0;
+  actor.restCooldown = 0;
+  actor.regenDelay = 0;
+  combatant.attack.phase = 'idle';
+  combatant.attack.time = 0;
+  combatant.attack.cooldown = 0;
+  combatant.attack.hitIds.length = 0;
+}
+
+function down(combatant: Combatant, respawnAfter: number): void {
+  combatant.actor.hp = 0;
+  combatant.downed = respawnAfter;
+  combatant.actor.vel.x = 0;
+  combatant.actor.vel.z = 0;
+  combatant.attack.phase = 'idle';
+  combatant.attack.time = 0;
+  combatant.attack.hitIds.length = 0;
+}
+
+/** Advances movement plus the attack clock. Movement is slowed by the attack phase. */
+/** Rewritten in place per step: stepActor reads it synchronously and retains nothing. */
+const STEP_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, throttle: 1 };
+
+export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: number, world: SimWorld): void {
+  if (!isAlive(combatant)) {
+    combatant.downed = Math.max(0, combatant.downed - dt);
+    combatant.actor.vel.x = 0;
+    combatant.actor.vel.z = 0;
+    if (combatant.downed <= 0) respawn(combatant);
+    return;
+  }
+
+  advanceAttack(combatant, dt);
+
+  const mobility = attackMobility(combatant.attack.phase);
+  STEP_INTENT.x = intent.x;
+  STEP_INTENT.z = intent.z;
+  STEP_INTENT.sprint = intent.sprint && combatant.attack.phase === 'idle';
+  STEP_INTENT.throttle = (intent.throttle ?? 1) * mobility;
+  stepActor(combatant.actor, STEP_INTENT, dt, world);
+}
+
+function strikeReaches(attacker: Combatant, target: Combatant): boolean {
+  const dx = target.actor.pos.x - attacker.actor.pos.x;
+  const dz = target.actor.pos.z - attacker.actor.pos.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > ATTACK.reach) return false;
+  if (distance < 1e-4) return true;
+  const forwardX = Math.sin(attacker.actor.facing);
+  const forwardZ = Math.cos(attacker.actor.facing);
+  const cos = (dx * forwardX + dz * forwardZ) / distance;
+  return cos >= Math.cos(ATTACK.halfAngle);
+}
+
+function hostile(a: Combatant, b: Combatant): boolean {
+  return (a.faction === 'enemy') !== (b.faction === 'enemy');
+}
+
+/**
+ * Resolves every active swing for one simulation step. One hit per target per
+ * swing, no friendly fire, no target acquisition: the arc and the facing decide.
+ */
+export function resolveSwings(combatants: readonly Combatant[], respawnAfter: number): HitEvent[] {
+  const hits: HitEvent[] = [];
+
+  for (const attacker of combatants) {
+    if (attacker.attack.phase !== 'active' || !isAlive(attacker)) continue;
+    for (const target of combatants) {
+      if (target === attacker || !isAlive(target) || !hostile(attacker, target)) continue;
+      if (attacker.attack.hitIds.includes(target.id)) continue;
+      if (!strikeReaches(attacker, target)) continue;
+
+      attacker.attack.hitIds.push(target.id);
+      target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);
+      hits.push({
+        attackerId: attacker.id,
+        targetId: target.id,
+        damage: ATTACK.damage,
+        x: target.actor.pos.x,
+        z: target.actor.pos.z,
+      });
+
+      if (target.actor.hp <= 0) down(target, respawnAfter);
+    }
+  }
+
+  return hits;
+}
+
+/** Full heal and return to the anchor, used when a drill starts or restarts. */
+export function resetCombatant(combatant: Combatant): void {
+  combatant.downed = 0;
+  respawn(combatant);
+}

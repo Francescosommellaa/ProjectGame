@@ -1,0 +1,112 @@
+/**
+ * Attack telegraph. The arc is built from the same ATTACK constants the
+ * simulation uses to resolve hits, so the drawn area can never lie.
+ *
+ * Phase language (readable at a glance, identical for every faction):
+ *   windup   dark zone + bright fill growing to full reach
+ *   active   full bright fill + white rim
+ *   recovery huge dark zone only: this is the punish window
+ *
+ * Faction colours follow ART_DIRECTION §11: gold for the player, mint for allies,
+ * ember red for enemies. Opaque emissive geometry, no transparency blending.
+ */
+
+import * as THREE from 'three';
+import { ATTACK } from '../core/config';
+import type { AttackPhase, Faction } from '../sim/combat';
+import { materials } from './materials';
+
+interface Palette {
+  zone: number;
+  fill: number;
+  edge: number;
+  flash: number;
+}
+
+/**
+ * Zone and fill use the matte leather family: its warm base keeps the hue under
+ * the cool key light (the emissive family washes bright tints to white). The
+ * thin rim and the active flash stay emissive, so the strike still glows.
+ */
+const PALETTE: Readonly<Record<Faction, Palette>> = Object.freeze({
+  player: { zone: 0x241804, fill: 0xc08a24, edge: 0xffd76e, flash: 0xfff0c8 },
+  ally: { zone: 0x08241b, fill: 0x2f9c74, edge: 0x6affc9, flash: 0xe4fff5 },
+  enemy: { zone: 0x260805, fill: 0xa32c1c, edge: 0xff7457, flash: 0xffd6cb },
+});
+
+const GROUND_Y = 0.125;
+
+function sector(inner: number, outer: number, halfAngle: number): THREE.BufferGeometry {
+  // RingGeometry lives in XY with angles from +X; rotating it flat and starting
+  // at -90° centres the arc on +Z, which is the facing convention of the game.
+  const geometry = new THREE.RingGeometry(inner, outer, 44, 1, -Math.PI / 2 - halfAngle, halfAngle * 2);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+}
+
+export interface Telegraph {
+  group: THREE.Group;
+  update(x: number, z: number, facing: number, phase: AttackPhase, progress: number, alive: boolean): void;
+  dispose(): void;
+}
+
+export function createTelegraph(faction: Faction): Telegraph {
+  const palette = PALETTE[faction];
+  const group = new THREE.Group();
+  group.name = `telegraph:${faction}`;
+
+  const zoneGeometry = sector(ATTACK.reach * 0.2, ATTACK.reach, ATTACK.halfAngle);
+  const fillGeometry = sector(ATTACK.reach * 0.05, ATTACK.reach * 0.93, ATTACK.halfAngle * 0.96);
+  const edgeGeometry = sector(ATTACK.reach * 0.94, ATTACK.reach, ATTACK.halfAngle);
+  const flashGeometry = sector(ATTACK.reach, ATTACK.reach * 1.07, ATTACK.halfAngle * 1.05);
+
+  const zone = new THREE.Mesh(zoneGeometry, materials.get('leather', palette.zone));
+  const fill = new THREE.Mesh(fillGeometry, materials.get('leather', palette.fill));
+  const edge = new THREE.Mesh(edgeGeometry, materials.get('emissive', palette.edge, palette.edge));
+  const flash = new THREE.Mesh(flashGeometry, materials.get('emissive', palette.flash, palette.flash));
+
+  zone.name = 'telegraph:zone';
+  fill.name = 'telegraph:fill';
+  edge.name = 'telegraph:edge';
+  flash.name = 'telegraph:flash';
+
+  zone.position.y = 0;
+  fill.position.y = 0.006;
+  edge.position.y = 0.012;
+  flash.position.y = 0.018;
+
+  for (const mesh of [zone, fill, edge, flash]) {
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.visible = false;
+    group.add(mesh);
+  }
+
+  group.visible = false;
+
+  function update(x: number, z: number, facing: number, phase: AttackPhase, progress: number, alive: boolean): void {
+    const visible = alive && phase !== 'idle';
+    group.visible = visible;
+    if (!visible) return;
+
+    group.position.set(x, GROUND_Y, z);
+    group.rotation.y = facing;
+
+    zone.visible = phase === 'windup' || phase === 'recovery';
+    fill.visible = phase === 'windup' || phase === 'active';
+    edge.visible = phase === 'windup' || phase === 'active';
+    flash.visible = phase === 'active';
+
+    const grown = phase === 'active' ? 1.04 : 0.12 + 0.88 * Math.max(0, Math.min(1, progress));
+    fill.scale.setScalar(grown);
+    // Recovery keeps only a spent, shorter patch: the full reach belongs to the strike.
+    zone.scale.setScalar(phase === 'recovery' ? 0.55 : 1);
+  }
+
+  function dispose(): void {
+    group.remove(zone, fill, edge, flash);
+    for (const geometry of [zoneGeometry, fillGeometry, edgeGeometry, flashGeometry]) geometry.dispose();
+  }
+
+  return { group, update, dispose };
+}

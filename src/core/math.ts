@@ -34,9 +34,3 @@ export function approachAngle(current: number, target: number, maxDelta: number)
   if (Math.abs(d) <= maxDelta) return target;
   return current + Math.sign(d) * maxDelta;
 }
-
-export function normalize2(x: number, z: number): { x: number; z: number; length: number } {
-  const length = Math.hypot(x, z);
-  if (length < 1e-6) return { x: 0, z: 0, length: 0 };
-  return { x: x / length, z: z / length, length };
-}

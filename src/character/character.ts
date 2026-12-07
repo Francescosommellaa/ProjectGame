@@ -13,6 +13,7 @@ import { applyMorphToHead, buildAnatomy, type Anatomy, type CharacterOptions, ty
 import { buildParts, headGeometry } from './build';
 import { mergeSkinned, type SkinnedPart } from './geometry';
 import { buildLocomotionClips, buildRig, type Rig } from './rig';
+import type { AttackPhase } from '../sim/combat';
 
 export interface CharacterStats {
   triangles: number;
@@ -29,6 +30,8 @@ export interface Character {
   anatomy: Anatomy;
   stats: CharacterStats;
   setLocomotion(speed: number, sprinting: boolean, dt: number): void;
+  /** Adds the swing pose on top of the blended locomotion pose. Call after setLocomotion. */
+  setAttack(phase: AttackPhase, progress: number): void;
   setMorphs(morphs: MorphValues): void;
   dispose(): void;
 }
@@ -119,6 +122,8 @@ export function createCharacter(options: CharacterOptions): Character {
   idle.setEffectiveWeight(1);
 
   let sprintBlend = 0;
+  const attackEuler = new THREE.Euler();
+  const attackQuat = new THREE.Quaternion();
 
   const stats: CharacterStats = {
     triangles,
@@ -151,6 +156,38 @@ export function createCharacter(options: CharacterOptions): Character {
       run.setEffectiveTimeScale(Math.max(0.55, Math.min(1.45, t * 0.85 + 0.2)));
       sprint.setEffectiveTimeScale(1.05);
       mixer.update(dt);
+    },
+    setAttack(phase: AttackPhase, progress: number): void {
+      const p = clamp01(progress);
+      let lean = 0;
+      let twist = 0;
+      let raise = 0;
+      let bend = 0;
+
+      if (phase === 'windup') {
+        lean = -0.1 * p;
+        twist = -0.45 * p;
+        raise = 0.85 * p;
+        bend = 0.45 * p;
+      } else if (phase === 'active') {
+        lean = -0.1 + 0.24 * p;
+        twist = -0.45 + 1.0 * p;
+        raise = 0.85 - 1.05 * p;
+        bend = 0.45 - 0.35 * p;
+      } else if (phase === 'recovery') {
+        lean = 0.14 * (1 - p);
+        twist = 0.55 * (1 - p);
+        raise = -0.2 * (1 - p);
+        bend = 0.1 * (1 - p);
+      }
+
+      root.rotation.x = lean;
+      attackEuler.set(0, twist, 0);
+      rig.bones.chest.quaternion.multiply(attackQuat.setFromEuler(attackEuler));
+      attackEuler.set(0, 0, -raise);
+      rig.bones.upperArmR.quaternion.multiply(attackQuat.setFromEuler(attackEuler));
+      attackEuler.set(0, 0, -bend);
+      rig.bones.foreArmR.quaternion.multiply(attackQuat.setFromEuler(attackEuler));
     },
     setMorphs(morphs: MorphValues): void {
       if (skinMesh) setInfluences(skinMesh, morphs);

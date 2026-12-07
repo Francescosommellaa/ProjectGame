@@ -17,6 +17,8 @@ export interface InputSnapshot {
   moveX: number;
   moveZ: number;
   sprint: boolean;
+  /** Analog magnitude 0..1: a half-tilted stick walks instead of running. */
+  throttle: number;
   /** Manual aim from a touch drag, screen space. Null when not aiming by touch. */
   touchAim: { x: number; z: number } | null;
   pointer: PointerSample | null;
@@ -47,6 +49,17 @@ export class InputController {
   private lastAimEvent = { x: 0, y: 0 };
   private pointer: PointerSample | null = null;
   private sprintHeld = false;
+
+  /** Reused every frame: the loop reads the snapshot immediately and never retains it. */
+  private readonly shot: InputSnapshot = {
+    moveX: 0,
+    moveZ: 0,
+    sprint: false,
+    throttle: 0,
+    touchAim: null,
+    pointer: null,
+  };
+  private readonly aimSample = { x: 0, z: 0 };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat) return;
@@ -228,6 +241,10 @@ export class InputController {
     this.knob.style.transform = 'translate(0px, 0px)';
   }
 
+  /**
+   * Returns a shared object so the frame loop does not allocate. Read it
+   * immediately; copy any value that must outlive the current frame.
+   */
   snapshot(): InputSnapshot {
     let x = this.joyVector.x;
     let z = this.joyVector.z;
@@ -243,16 +260,24 @@ export class InputController {
       z /= magnitude;
     }
 
-    const moving = Math.hypot(x, z) > 0.3;
+    const throttle = Math.min(1, Math.hypot(x, z));
+    const moving = throttle > 0.3;
 
-    return {
-      moveX: x,
-      moveZ: z,
-      // Sprint only engages while actually moving: no accidental bursts.
-      sprint: this.sprintHeld && moving,
-      touchAim: this.aimVector ? { ...this.aimVector } : null,
-      pointer: this.pointer,
-    };
+    const shot = this.shot;
+    shot.moveX = x;
+    shot.moveZ = z;
+    // Sprint only engages while actually moving: no accidental bursts.
+    shot.sprint = this.sprintHeld && moving;
+    shot.throttle = throttle;
+    if (this.aimVector) {
+      this.aimSample.x = this.aimVector.x;
+      this.aimSample.z = this.aimVector.z;
+      shot.touchAim = this.aimSample;
+    } else {
+      shot.touchAim = null;
+    }
+    shot.pointer = this.pointer;
+    return shot;
   }
 
   isSprintHeld(): boolean {
