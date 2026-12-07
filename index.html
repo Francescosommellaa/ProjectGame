@@ -32,6 +32,23 @@
           </div>
         </header>
 
+        <div id="sdHud" class="sd-hud" aria-live="off">
+          <div class="sd-row">
+            <span class="sd-label">Round</span>
+            <b id="sdRound">1</b>
+          </div>
+          <div class="sd-row sd-score">
+            <span>ATK <b id="sdScoreAtk">0</b></span>
+            <span class="sd-sep">-</span>
+            <span>DEF <b id="sdScoreDef">0</b></span>
+          </div>
+          <div class="sd-row">
+            <span>ATK vivi <b id="sdAtkAlive">4</b></span>
+            <span>DEF vivi <b id="sdDefAlive">4</b></span>
+          </div>
+          <div class="sd-row sd-bomb" id="sdBomb">Bomba: idle</div>
+        </div>
+
         <div id="zoneChip" class="zone-chip" aria-live="polite">
           <span class="zone-label">Posizione</span>
           <span id="zoneName" class="zone-name">Spawn attaccanti</span>
@@ -89,6 +106,10 @@
         </div>
 
         <div id="hurt" class="hurt" aria-hidden="true"></div>
+
+        <div id="roundEnd" class="round-end" hidden>
+          <div id="roundEndText" class="round-end-text">Round</div>
+        </div>
         <div id="debug" class="debug" hidden></div>
       </div>
     </div>

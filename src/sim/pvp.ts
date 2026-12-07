@@ -77,6 +77,14 @@ export interface ExplosionState {
 export interface PvpMatch {
   skirmish: Skirmish;
   roundDuration: number;
+  /** Initial spawn anchors, restored on a full match reset. */
+  initialAnchors: { x: number; z: number }[];
+  /** 1-based round number. */
+  roundNumber: number;
+  /** Score for the attacking side this match. */
+  scoreAttack: number;
+  /** Score for the defending side this match. */
+  scoreDefend: number;
   /** Whether the player/ally side is currently defending (sides swapped). */
   sideFlipped: boolean;
   /** Seconds remaining before an ended round resets and swaps sides. */
@@ -122,9 +130,14 @@ function createBomb(): BombState {
 
 export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   const skirmish = createSkirmish(map);
+  const initialAnchors = skirmish.combatants.map((c) => ({ x: c.anchor.x, z: c.anchor.z }));
   return {
     skirmish,
     roundDuration: PVP.roundDuration,
+    initialAnchors,
+    roundNumber: 1,
+    scoreAttack: 0,
+    scoreDefend: 0,
     sideFlipped: false,
     roundEndTimer: null,
     bomb: createBomb(),
@@ -151,21 +164,36 @@ export function createMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   return createPvpMatch(map);
 }
 
-export function resetPvpMatch(match: PvpMatch): void {
-  // Side swap: flip roles and spawns.
-  const attackers = match.skirmish.combatants.filter((c) => c.faction === 'player' || c.faction === 'ally');
-  const defenders = match.skirmish.combatants.filter((c) => c.faction === 'enemy');
-  for (let i = 0; i < Math.min(attackers.length, defenders.length); i += 1) {
-    const a = attackers[i].anchor;
-    const d = defenders[i].anchor;
-    const tmpX = a.x;
-    const tmpZ = a.z;
-    a.x = d.x;
-    a.z = d.z;
-    d.x = tmpX;
-    d.z = tmpZ;
+export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
+  if (fullReset) {
+    // Restore original spawns and scores.
+    match.skirmish.combatants.forEach((c, i) => {
+      const a = match.initialAnchors[i];
+      if (a) {
+        c.anchor.x = a.x;
+        c.anchor.z = a.z;
+      }
+    });
+    match.sideFlipped = false;
+    match.roundNumber = 1;
+    match.scoreAttack = 0;
+    match.scoreDefend = 0;
+  } else {
+    // Side swap: flip roles and spawns.
+    const attackers = match.skirmish.combatants.filter((c) => c.faction === 'player' || c.faction === 'ally');
+    const defenders = match.skirmish.combatants.filter((c) => c.faction === 'enemy');
+    for (let i = 0; i < Math.min(attackers.length, defenders.length); i += 1) {
+      const a = attackers[i].anchor;
+      const d = defenders[i].anchor;
+      const tmpX = a.x;
+      const tmpZ = a.z;
+      a.x = d.x;
+      a.z = d.z;
+      d.x = tmpX;
+      d.z = tmpZ;
+    }
+    match.sideFlipped = !match.sideFlipped;
   }
-  match.sideFlipped = !match.sideFlipped;
 
   resetSkirmish(match.skirmish);
   match.roundDuration = PVP.roundDuration;
@@ -225,6 +253,8 @@ function endRound(match: PvpMatch, winner: PvpTeam, reason: string): void {
   match.roundOver = true;
   match.winner = winner;
   match.winReason = reason;
+  if (winner === 'attack') match.scoreAttack += 1;
+  else match.scoreDefend += 1;
 }
 
 /** Plant instantly. Returns true on success. */
@@ -374,6 +404,7 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
     if (match.roundEndTimer === null) match.roundEndTimer = 3;
     match.roundEndTimer = Math.max(0, match.roundEndTimer - dt);
     if (match.roundEndTimer <= 0) {
+      match.roundNumber += 1;
       resetPvpMatch(match);
     }
     return;
