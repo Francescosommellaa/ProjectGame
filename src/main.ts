@@ -8,7 +8,8 @@ import type { CharacterOptions } from './character/anatomy';
 import { canSprint, speedOf, stepFacing, type MoveIntent } from './sim/sim';
 import { attackProgress, canStepNow, isAlive, isCommitted } from './sim/combat';
 import { EMBERHOLD } from './sim/map';
-import { createSkirmish, playerOf, queuePlayerAttack, resetSkirmish, stepSkirmish } from './sim/skirmish';
+import { queuePlayerAttack } from './sim/skirmish';
+import { createPvpMatch, playerOf, resetPvpMatch, stepPvpMatch } from './sim/pvp';
 import { canSee, isConcealed } from './sim/visibility';
 import { createWorld } from './render/world';
 import { materials } from './render/materials';
@@ -61,7 +62,7 @@ window.setTimeout(() => {
   (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
 }, 0);
 
-const match = createSkirmish(map);
+const match = createPvpMatch(map);
 const player = playerOf(match);
 const actor = player.actor;
 
@@ -81,7 +82,7 @@ interface EntityView {
 }
 
 const entities = new Map<string, EntityView>();
-for (const combatant of match.combatants) {
+for (const combatant of match.skirmish.combatants) {
   const telegraph = createTelegraph(combatant.faction);
   world.scene.add(telegraph.group);
 
@@ -101,7 +102,7 @@ interface VisualState {
 
 const previous = new Map<string, VisualState>();
 const visual = new Map<string, VisualState>();
-for (const combatant of match.combatants) {
+for (const combatant of match.skirmish.combatants) {
   previous.set(combatant.id, {
     x: combatant.actor.pos.x,
     z: combatant.actor.pos.z,
@@ -115,7 +116,7 @@ for (const combatant of match.combatants) {
 }
 
 function syncVisual(): void {
-  for (const combatant of match.combatants) {
+  for (const combatant of match.skirmish.combatants) {
     const before = previous.get(combatant.id);
     const shown = visual.get(combatant.id);
     if (!before || !shown) continue;
@@ -278,7 +279,7 @@ function startPlay(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(true);
-  resetSkirmish(match);
+  resetPvpMatch(match);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
   actor.facing = Math.PI;
@@ -300,7 +301,7 @@ function backToHub(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(false);
-  resetSkirmish(match);
+  resetPvpMatch(match);
   sceneState = 'hub';
   stageElement.dataset.scene = 'hub';
   actor.pos.x = map.hub.x;
@@ -408,7 +409,7 @@ let concealedNow = false;
 
 function refreshVisibility(): void {
   visibleEnemyIds.clear();
-  for (const combatant of match.combatants) {
+  for (const combatant of match.skirmish.combatants) {
     if (combatant.faction !== 'enemy') continue;
     if (canSee(player, combatant, map)) visibleEnemyIds.add(combatant.id);
   }
@@ -421,7 +422,7 @@ function isShown(combatantId: string, faction: string): boolean {
 
 /* Presentation state is allocated once and rewritten in place. */
 const plateByCombatant = new Map<string, PlateEntry>();
-const minimapCombatants: MinimapCombatant[] = match.combatants.map(() => ({
+const minimapCombatants: MinimapCombatant[] = match.skirmish.combatants.map(() => ({
   faction: 'enemy',
   x: 0,
   z: 0,
@@ -459,7 +460,7 @@ function plateFor(id: string): PlateEntry {
 
 function refreshMinimap(): void {
   for (let index = 0; index < minimapCombatants.length; index += 1) {
-    const combatant = match.combatants[index];
+    const combatant = match.skirmish.combatants[index];
     const entry = minimapCombatants[index];
     entry.faction = combatant.faction;
     entry.x = combatant.actor.pos.x;
@@ -567,7 +568,7 @@ function frame(now: number): void {
   // Automatic here means the held input repeats the swing as soon as the actor
   // can swing. The angle is always the manual one; no target is ever chosen.
   if (playable && (snapshot.attackPressed || snapshot.attackHeld)) {
-    queuePlayerAttack(match, aimAngleNow);
+    queuePlayerAttack(match.skirmish, aimAngleNow);
   }
 
   const intent = frameIntent;
@@ -581,7 +582,7 @@ function frame(now: number): void {
     accumulator += dt;
     let steps = 0;
     while (accumulator >= SIM_STEP && steps < 5) {
-      for (const combatant of match.combatants) {
+      for (const combatant of match.skirmish.combatants) {
         const before = previous.get(combatant.id);
         if (!before) continue;
         before.x = combatant.actor.pos.x;
@@ -597,14 +598,14 @@ function frame(now: number): void {
           stepFacing(actor, Math.atan2(intent.x, intent.z), SIM_STEP, MOVEMENT.moveTurn);
         }
       }
-      stepSkirmish(match, intent, SIM_STEP);
+      stepPvpMatch(match, intent, SIM_STEP);
       accumulator -= SIM_STEP;
       steps += 1;
     }
     if (steps === 5) accumulator = 0;
 
     const alpha = Math.max(0, Math.min(1, accumulator / SIM_STEP));
-    for (const combatant of match.combatants) {
+    for (const combatant of match.skirmish.combatants) {
       const before = previous.get(combatant.id);
       const shown = visual.get(combatant.id);
       if (!before || !shown) continue;
@@ -673,7 +674,7 @@ function frame(now: number): void {
   const showCombatant = !inHub;
   plateEntries.length = 0;
 
-  for (const combatant of match.combatants) {
+  for (const combatant of match.skirmish.combatants) {
     const entity = entities.get(combatant.id);
     const shown = visual.get(combatant.id);
     if (!entity || !shown) continue;
@@ -804,8 +805,8 @@ function frame(now: number): void {
         `passo      ${actor.stepTime > 0 ? 'attivo' : actor.stepCooldown > 0 ? `${actor.stepCooldown.toFixed(2)} s` : 'pronto'}`,
         `attacco    ${player.attack.phase}`,
         `vita       ${actor.hp.toFixed(0)}/${actor.maxHp}`,
-        `alleati    ${match.combatants.filter((c) => c.faction === 'ally' && isAlive(c)).length}`,
-        `nemici     ${match.combatants.filter((c) => c.faction === 'enemy' && isAlive(c)).length}`,
+        `alleati    ${match.skirmish.combatants.filter((c) => c.faction === 'ally' && isAlive(c)).length}`,
+        `nemici     ${match.skirmish.combatants.filter((c) => c.faction === 'enemy' && isAlive(c)).length}`,
         `mesh       ${character.stats.triangles.toLocaleString('it-IT')} tri`,
         `camera     ${CAMERA.fov}° fissa`,
       ].join('\n'),
@@ -832,11 +833,11 @@ const debugApi = {
   world,
   map,
   match,
-  combatants: () => match.combatants,
-  brains: () => match.brains,
+  combatants: () => match.skirmish.combatants,
+  brains: () => match.skirmish.brains,
   visibleEnemies: () => Array.from(visibleEnemyIds),
-  attack: (angle?: number) => queuePlayerAttack(match, angle ?? actor.facing),
-  reset: () => resetSkirmish(match),
+  attack: (angle?: number) => queuePlayerAttack(match.skirmish, angle ?? actor.facing),
+  reset: () => resetPvpMatch(match),
   state: () => sceneState,
   controls: () => controls,
   settings: () => settings.isOpen(),

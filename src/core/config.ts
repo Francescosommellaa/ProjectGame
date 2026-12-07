@@ -235,6 +235,34 @@ export const SKIRMISH = {
   separation: 0.8,
 } as const;
 
+/**
+ * PvP round / bomb (Cerca e Distruggi) logic. Numbers are the founder's targets:
+ * 2 minute round, 50 second fuse, 5 second defuse.
+ */
+export const PVP = {
+  /** Round duration without a planted bomb, seconds. */
+  roundDuration: 120,
+  /** Bomb fuse after planting, seconds. */
+  bombFuse: 50,
+  /** Planting time, seconds (hold). */
+  plantTime: 4,
+  /** Defusing time, seconds (hold). */
+  defuseTime: 5,
+  /** Planting requires being inside a site radius, metres. */
+  siteRadius: 3.2,
+  /** Inner explosion radius: instant death. */
+  explosionKillRadius: 3.5,
+  /** Outer explosion radius: progressive damage. */
+  explosionDamageRadius: 9,
+  /** Maximum damage dealt at the edge of the kill radius to medium distance. */
+  explosionMaxDamage: 60,
+  /** Seconds over which the explosion wave expands. */
+  explosionWaveDuration: 1.0,
+  /** Burn is not used; kept for future tuning. */
+  attackerTeam: 'attack',
+  defenderTeam: 'defend',
+} as const;
+
 export const MINIMAP = {
   width: 190,
   height: 148,

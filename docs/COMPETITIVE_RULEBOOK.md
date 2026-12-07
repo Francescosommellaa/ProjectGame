@@ -25,10 +25,10 @@ secondo le condizioni dichiarate.
 
 | Parametro | Proposta | Note |
 | --- | --- | --- |
-| Durata round | 100 s | meno tempo = più pressione; da misurare |
-| Attivazione artefatto | 4,0 s | interrompibile dal movimento |
-| Disattivazione | 7,0 s | con checkpoint intermedi da definire |
-| Detonazione | 45 s | timer visibile e sonoro |
+| Durata round | 120 s | tempo massimo senza piantagione; difensori vincono allo scadere |
+| Piantagione artefatto | 4,0 s | interrompibile dal movimento |
+| Disattivazione | 5,0 s | puo iniziare all'ultimo secondo e vincere lo stesso |
+| Detonazione (fusibile) | 50 s | sostituisce il timer di round una volta piantata |
 | Round per vittoria | 7 | cambio lato dopo 3 o 4 round |
 | Piazzamento artefatto | a terra, area del sito | nessun inventario |
 
