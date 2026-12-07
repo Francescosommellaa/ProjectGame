@@ -15,12 +15,12 @@ html:-ms-fullscreen {
 
 :root {
   color-scheme: dark;
-  --ink: #0a100e;
-  --ink-soft: #121b17;
-  --parchment: #f1edda;
-  --muted: #9fae9d;
-  --gold: #d9b36c;
-  --gold-dim: #8c7444;
+  --ink: #0a1020;
+  --ink-soft: #121b30;
+  --parchment: #ffffff;
+  --muted: #9aa8c8;
+  --gold: #ffd24a;
+  --gold-dim: #c9a030;
   --moss: #86a86f;
   --blood: #d97352;
   --line: rgba(226, 232, 206, 0.14);
@@ -38,7 +38,7 @@ html, body {
   height: 100%;
   min-height: 100dvh;
   overflow: hidden;
-  background: #0b1310;
+  background: #87ceeb;
   color: var(--parchment);
   font-family: "Iowan Old Style", "Palatino Linotype", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -65,7 +65,7 @@ body {
   /* The stage is a fixed 16:9 field; the surrounding space is HUD margin, not
      a visible border. Keep it identical to the stage background so no side
      bands read as bars on wide or narrow screens. */
-  background: #0b1310;
+  background: #87ceeb;
 }
 
 #stage::before {
@@ -99,7 +99,7 @@ body {
   height: var(--stage-h);
   overflow: hidden;
   isolation: isolate;
-  background: #0b1310;
+  background: #87ceeb;
   box-shadow: none;
 }
 
@@ -166,7 +166,7 @@ body {
   padding: calc(5px * var(--ui)) calc(9px * var(--ui));
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(8, 14, 11, 0.55);
+  background: rgba(15, 45, 100, 0.55);
 }
 .perf b { color: var(--parchment); font-weight: 600; }
 .perf .sep { opacity: 0.45; padding: 0 0.35em; }
@@ -179,7 +179,7 @@ body {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--parchment);
-  background: rgba(8, 14, 11, 0.55);
+  background: rgba(15, 45, 100, 0.55);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   padding: calc(7px * var(--ui)) calc(14px * var(--ui));
@@ -189,7 +189,7 @@ body {
 .ghost-btn:hover, .ghost-btn[aria-expanded="true"] {
   color: var(--gold);
   border-color: var(--gold-dim);
-  background: rgba(24, 33, 26, 0.85);
+  background: rgba(30, 70, 140, 0.85);
 }
 
 .ghost-btn:focus-visible,
@@ -209,7 +209,7 @@ body {
   padding: calc(10px * var(--ui)) calc(12px * var(--ui)) calc(9px * var(--ui));
   display: grid;
   gap: calc(4px * var(--ui));
-  background: linear-gradient(180deg, rgba(9, 13, 26, 0.84) 0%, rgba(7, 10, 21, 0.66) 100%);
+  background: linear-gradient(180deg, rgba(20, 60, 120, 0.84) 0%, rgba(15, 45, 100, 0.66) 100%);
   border: 1px solid var(--line);
   border-radius: calc(10px * var(--ui));
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
@@ -245,7 +245,7 @@ body {
   position: relative;
   height: calc(8px * var(--ui));
   border-radius: 999px;
-  background: rgba(5, 8, 16, 0.8);
+  background: rgba(15, 40, 90, 0.8);
   border: 1px solid rgba(226, 232, 206, 0.1);
   overflow: hidden;
 }
@@ -302,7 +302,7 @@ body {
   grid-column: 1 / -1;
   height: calc(3px * var(--ui));
   border-radius: 999px;
-  background: rgba(5, 8, 16, 0.8);
+  background: rgba(15, 40, 90, 0.8);
   overflow: hidden;
 }
 
@@ -330,7 +330,7 @@ body {
   display: grid;
   gap: calc(4px * var(--ui));
   padding: calc(6px * var(--ui));
-  background: linear-gradient(180deg, rgba(9, 13, 26, 0.82) 0%, rgba(7, 10, 21, 0.6) 100%);
+  background: linear-gradient(180deg, rgba(20, 60, 120, 0.82) 0%, rgba(15, 45, 100, 0.6) 100%);
   border: 1px solid var(--line);
   border-radius: calc(10px * var(--ui));
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
@@ -368,7 +368,7 @@ body {
   align-items: center;
   gap: calc(8px * var(--ui));
   padding: calc(6px * var(--ui)) calc(14px * var(--ui));
-  background: linear-gradient(180deg, rgba(9, 13, 26, 0.84) 0%, rgba(7, 10, 21, 0.68) 100%);
+  background: linear-gradient(180deg, rgba(20, 60, 120, 0.84) 0%, rgba(7, 10, 21, 0.68) 100%);
   border: 1px solid var(--line-strong);
   border-radius: calc(10px * var(--ui));
   font-size: calc(9px * var(--ui));
@@ -413,7 +413,7 @@ body {
   justify-items: center;
   gap: calc(2px * var(--ui));
   padding: calc(3px * var(--ui)) calc(5px * var(--ui)) calc(4px * var(--ui));
-  background: rgba(6, 9, 20, 0.62);
+  background: rgba(20, 50, 110, 0.62);
   border: 1px solid rgba(226, 232, 206, 0.14);
   border-radius: calc(5px * var(--ui));
   font-size: calc(8px * var(--ui));
@@ -438,7 +438,7 @@ body {
   width: 100%;
   height: calc(3px * var(--ui));
   border-radius: 999px;
-  background: rgba(4, 7, 14, 0.85);
+  background: rgba(10, 30, 70, 0.85);
   overflow: hidden;
 }
 
@@ -496,7 +496,7 @@ body {
   justify-items: center;
   gap: calc(2px * var(--ui));
   padding: calc(12px * var(--ui)) calc(24px * var(--ui));
-  background: rgba(8, 10, 20, 0.82);
+  background: rgba(15, 45, 100, 0.82);
   border: 1px solid rgba(232, 120, 96, 0.45);
   border-radius: calc(12px * var(--ui));
   text-align: center;
@@ -647,7 +647,7 @@ body {
   align-items: stretch;
   min-width: calc(230px * var(--ui));
   padding: calc(8px * var(--ui)) calc(14px * var(--ui));
-  background: linear-gradient(180deg, rgba(9, 13, 26, 0.86) 0%, rgba(7, 10, 21, 0.72) 100%);
+  background: linear-gradient(180deg, rgba(20, 60, 120, 0.86) 0%, rgba(15, 45, 100, 0.72) 100%);
   border: 1px solid var(--line-strong);
   border-radius: calc(12px * var(--ui));
   font-size: calc(11px * var(--ui));
@@ -690,7 +690,7 @@ body {
 .sd-plant-track {
   height: calc(6px * var(--ui));
   border-radius: 999px;
-  background: rgba(5, 8, 16, 0.8);
+  background: rgba(15, 40, 90, 0.8);
   border: 1px solid rgba(226, 232, 206, 0.1);
   overflow: hidden;
 }
@@ -734,7 +734,7 @@ body {
   letter-spacing: 0.12em;
   color: var(--parchment);
   padding: calc(4px * var(--ui)) calc(12px * var(--ui));
-  background: rgba(8, 14, 11, 0.55);
+  background: rgba(15, 45, 100, 0.55);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   z-index: 2;

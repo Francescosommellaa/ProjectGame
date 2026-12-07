@@ -21,9 +21,9 @@ interface Palette {
 }
 
 const PALETTE: Readonly<Record<Faction, Palette>> = Object.freeze({
-  player: { stone: 0x6b5a7a, core: 0xffd58a },
-  ally: { stone: 0x35575a, core: 0x6fe3b4 },
-  enemy: { stone: 0x452a4c, core: 0xff6a58 },
+  player: { stone: 0x7a6a5a, core: 0xffd24a },
+  ally: { stone: 0x4a8a6a, core: 0x6fe3b4 },
+  enemy: { stone: 0x9a5a4a, core: 0xff6a58 },
 });
 
 export interface Construct {

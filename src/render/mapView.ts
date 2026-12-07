@@ -60,7 +60,7 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
       const height = 0.05 + ((col * 3 + row * 5) % 3) * 0.004;
       const x = map.grid.minX + cell * (col + 0.5);
       const z = map.grid.minZ + cell * (row + 0.5);
-      put('stone', tint, box(cell - 0.08, height, cell - 0.08, V(x, height / 2, z)));
+      put('foliage', tint, box(cell - 0.08, height, cell - 0.08, V(x, height / 2, z)));
     }
   }
 
@@ -170,7 +170,7 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
       const flame = new THREE.OctahedronGeometry(0.36, 0);
       flame.scale(1, 1.9, 1);
       flame.translate(prop.x, 3.82, prop.z);
-      put('emissive', 0xb45a24, flame, 0xff4a00);
+      put('emissive', 0xff8a3d, flame, 0xff6a00);
       put('metal', palette.trim, new THREE.TorusGeometry(0.62, 0.04, 4, 10).rotateX(Math.PI / 2).translate(prop.x, 3.18, prop.z));
       continue;
     }
@@ -360,7 +360,7 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
       7,
     );
     trunk.translate(x, 0, z);
-    put('wood', 0x4a3350, trunk);
+    put('wood', 0x8a5a30, trunk);
     for (let tier = 0; tier < 3; tier += 1) {
       const baseY = (1.55 + tier * 0.95) * scale;
       const radius = (1.6 - tier * 0.36) * scale;
@@ -372,7 +372,7 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
         9,
       );
       cone.translate(x, 0, z);
-      put('foliage', tier % 2 === 0 ? 0x2b5f5b : 0x33706a, cone);
+      put('foliage', tier % 2 === 0 ? 0x4aa84a : 0x55b855, cone);
     }
   }
 
@@ -393,7 +393,7 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
       7,
     );
     rock.translate(x, 0, z);
-    put('stone', palette.wallDark, rock);
+    put('stone', 0x8a7a60, rock);
   }
 
   /* ------------------------------------------------------------------- bake */
