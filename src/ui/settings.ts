@@ -14,6 +14,7 @@ import {
   type ControlLayout,
   type StickSide,
 } from '../input/controls';
+import { createFocusTrap, type FocusTrap } from './focusTrap';
 
 const STORAGE_KEY = 'projectgame.controls.v1';
 
@@ -36,7 +37,7 @@ export function saveControls(layout: ControlLayout): void {
 
 export interface SettingsPanel {
   element: HTMLElement;
-  setOpen(open: boolean): void;
+  setOpen(open: boolean, restoreFocusTo?: HTMLElement | null): void;
   isOpen(): boolean;
   sync(layout: ControlLayout): void;
 }
@@ -49,12 +50,17 @@ export function createSettings(
   let layout = cloneLayout(initial);
   let open = false;
   let dragging: { side: StickSide; pointerId: number } | null = null;
+  let restoreFocus: HTMLElement | null = null;
 
   const element = document.createElement('aside');
   element.id = 'settings';
   element.className = 'settings';
   element.hidden = true;
+  element.tabIndex = -1;
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-modal', 'true');
   element.setAttribute('aria-label', 'Impostazioni controlli');
+  const focusTrap: FocusTrap = createFocusTrap(element);
 
   const head = document.createElement('div');
   head.className = 'lab-head';
@@ -258,12 +264,29 @@ export function createSettings(
     }
   }
 
-  function setOpen(next: boolean): void {
-    open = next;
-    element.hidden = !next;
-    if (next) render();
-    else dragging = null;
-    document.getElementById('controlsToggle')?.setAttribute('aria-expanded', String(next));
+  function setOpen(next: boolean, restoreFocusTo: HTMLElement | null = null): void {
+    if (next) {
+      if (restoreFocusTo instanceof HTMLElement) restoreFocus = restoreFocusTo;
+      else if (!restoreFocus && document.activeElement instanceof HTMLElement) restoreFocus = document.activeElement;
+      if (!open) {
+        open = true;
+        element.hidden = false;
+        render();
+        focusTrap.activate();
+      }
+    } else if (open) {
+      focusTrap.deactivate();
+      open = false;
+      element.hidden = true;
+      dragging = null;
+      const target = restoreFocus;
+      restoreFocus = null;
+      target?.focus();
+      window.setTimeout(() => {
+        target?.focus();
+      }, 0);
+    }
+    document.getElementById('controlsToggle')?.setAttribute('aria-expanded', String(open));
   }
 
   render();

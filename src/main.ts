@@ -223,8 +223,14 @@ stageElement.append(lab.element);
 
 function setLabOpen(next: boolean): void {
   targetInspectYaw = 0;
-  if (next && settings.isOpen()) settings.setOpen(false);
-  lab.setOpen(next);
+  if (next) {
+    if (settings.isOpen()) setSettingsOpen(false);
+  }
+  const opener =
+    document.activeElement instanceof HTMLElement && !settings.element.contains(document.activeElement)
+      ? document.activeElement
+      : labToggle;
+  lab.setOpen(next, next ? opener : null);
   input.cancel();
   input.setEnabled(!next && !settings.isOpen() && sceneState === 'play');
   if (next) hub.setOpen(false);
@@ -237,8 +243,12 @@ function toggleLab(): void {
 
 function setSettingsOpen(next: boolean): void {
   if (next === settings.isOpen()) return;
-  if (next && lab.isOpen()) lab.setOpen(false);
-  settings.setOpen(next);
+  const opener =
+    document.activeElement instanceof HTMLElement && !lab.element.contains(document.activeElement)
+      ? document.activeElement
+      : controlsToggle;
+  if (next && lab.isOpen()) setLabOpen(false);
+  settings.setOpen(next, next ? opener : null);
   input.cancel();
   input.setEnabled(!next && !lab.isOpen() && sceneState === 'play');
   if (next) hub.setOpen(false);
