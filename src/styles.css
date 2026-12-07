@@ -24,8 +24,9 @@ html, body {
   margin: 0;
   width: 100%;
   height: 100%;
+  min-height: 100dvh;
   overflow: hidden;
-  background: var(--ink);
+  background: #0b1310;
   color: var(--parchment);
   font-family: "Iowan Old Style", "Palatino Linotype", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -48,8 +49,11 @@ body {
   inset: 0;
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(120% 90% at 50% 0%, #1b2a22 0%, #0d1512 55%, #070b09 100%);
+  min-height: 100dvh;
+  /* The stage is a fixed 16:9 field; the surrounding space is HUD margin, not
+     a visible border. Keep it identical to the stage background so no side
+     bands read as bars on wide or narrow screens. */
+  background: #0b1310;
 }
 
 #stage::before {
@@ -84,7 +88,7 @@ body {
   overflow: hidden;
   isolation: isolate;
   background: #0b1310;
-  box-shadow: 0 0 0 1px rgba(226, 232, 206, 0.06), 0 30px 90px rgba(0, 0, 0, 0.55);
+  box-shadow: none;
 }
 
 #scene {
@@ -592,7 +596,11 @@ body {
   letter-spacing: 0.1em;
   color: var(--muted);
 }
-.sprint-btn[aria-disabled="true"] { opacity: 0.4; }
+.sprint-btn[data-step="ready"] {
+  box-shadow: inset 0 0 0 2px rgba(217, 179, 108, 0.42), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.sprint-btn[data-step="empty"] { opacity: 0.78; }
+.sprint-btn[data-sprint="empty"]:not([data-active="true"]) small { color: rgba(159, 174, 157, 0.45); }
 .sprint-btn[data-active="true"] {
   border-color: var(--parchment);
   box-shadow: 0 0 0 3px rgba(217, 179, 108, 0.18), 0 6px 20px rgba(0, 0, 0, 0.4);

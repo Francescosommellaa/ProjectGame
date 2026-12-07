@@ -46,14 +46,30 @@ Fatto e verificato:
   fra i frame, ombre a 1024 su puntatore coarse.
 - Movimento: throttle analogico dello stick (si cammina a mezza inclinazione), virata a velocità
   angolare limitata, interpolazione di posizione e facing fra gli step della simulazione.
+- Movimento: risposta in ~60 ms, inversione di 180° in ~50 ms, flusso tangenziale su muri e spigoli
+  (il corpo gira intorno allo spigolo invece di incastrarsi), virata del corpo verso la corsa
+  quando non c'è mira manuale.
+- Passo direzionale sterzabile: 0,17 s, 12,4 m/s, sterzata 9 rad/s, costo 18, cooldown 0,52 s,
+  buffer 0,18 s. Disponibile da fermo e in recupero, rifiutato in carica/colpo. Un solo controllo:
+  pressione = passo, tenuta = scatto. HUD: anello sul pulsante quando il passo è pronto.
+- Fendente senza radice: mobilità 0,85 in carica, 0,78 nel colpo, 0,95 in recupero. Attaccare non
+  toglie il movimento, quindi uno scambio ha una via d'uscita.
+- Copertura reale: la linea di vista degli stessi ostacoli ferma il colpo; i muri alti parano, le
+  casse basse no. Peek-and-hit possibile.
+- Bot del drill con percezione umana: 9 m + linea di vista, memoria 1,3 s, reazione 0,45 s, mira a
+  cadenza 0,18 s, think 1,05–1,55 s, velocità 0,82 del giocatore. Niente onniscienza, niente
+  fendente attraverso i muri.
 - Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, arco di
   colpo 120° × 2,35 m, facing impegnato al commit, un colpo per bersaglio, nessun fuoco amico.
 - Telegrafia delle tre fazioni: arco a terra costruito dagli stessi numeri della simulazione, con
   linguaggio carica/colpo/recupero e colori oro/menta/rosso brace. Per il giocatore l'arco resta
   visibile anche a riposo e mostra la mira manuale corrente.
-- Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici.
-- Verifica: `npm run typecheck` 0 errori, `npm test` 61 test verdi (inclusi `tests/map.test.ts`,
-  `tests/skirmish.test.ts` e `tests/geometry.test.ts`), `npm run build` riuscita (warning chunk
+- Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici;
+  le sentinelle usano il passo in ingaggio e in ritirata con lo stesso gate del giocatore.
+- Mappa competitiva Emberhold 4v4: attaccanti/difensori, A/B/mid, cespugli e visibilità.
+- Verifica: `npm run typecheck` 0 errori, `npm test` verdi (aggiunti `tests/map.test.ts`,
+  `tests/skirmish.test.ts`, `tests/geometry.test.ts`, `tests/combat.test.ts`,
+  `tests/movement.test.ts` e `tests/controls.test.ts`), `npm run build` riuscita (warning chunk
   >500 kB invariato).
 
 Pendente e dichiarato:

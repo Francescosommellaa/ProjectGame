@@ -94,7 +94,76 @@ Conseguenze:
 - `sim/drill.ts`: il facing non cambia più durante una fase impegnata, anche se l'input continua ad
   arrivare ogni frame.
 
-## D9 — Emberhold, mappa 4v4 e prova bot · 7 dic 2026 · implementata
+## D9 — Movimento: fusione intento-corpo, flusso e passo · 7 dic 2026 · implementata
+
+Il founder ha chiesto la fluidità di Brawl Stars e, oltre l'imitazione, un movimento che faccia
+sentire il giocatore un'unica cosa con il personaggio, eliminando le frustrazioni del riferimento.
+Compatibile con i due stick di D8: gli stick scelgono direzione e mira, il movimento sotto di essi è
+un solo corpo.
+
+Decisione:
+
+1. **Risposta immediata** — accelerazione 180 m/s² (~30 ms), frenata 260, inversione 360. La velocità
+   esprime l'intenzione, non la insegue. Nessuna deriva tra stick e corpo. I numeri originali si
+   leggevano come inerzia e facevano scivolare l'animazione; il corpo ora segue il pollice senza
+   ritardo percettibile.
+2. **Flusso sulle superfici** — quando un muro blocca, la componente che spinge nel muro viene
+   rimossa e quella tangente resta a velocità piena. Su uno spigolo convesso il contatto usa la
+   faccia sfiorata, non la normale diagonale. Il giocatore non resta mai incastrato; la direzione
+   resta la sua, il sistema non ne sceglie una.
+3. **Passo** — ogni attore possiede una spinta breve e sterzabile (0,15 s), da fermo o in corsa, con
+   costo di stamina, cooldown e buffer. Annulla il recupero del fendente, è rifiutata in carica e nel
+   colpo. Non è un'abilità: nessun danno, nessuna invulnerabilità. È il secondo verbo del movimento,
+   e alza il tetto di abilità senza aggiungere statistiche.
+4. **Un controllo per i verbi di traversata** — pressione = passo, tenuta = scatto: Shift su desktop,
+   pulsante Passo sul touch. Gli stick restano quelli di D8 (muovi, mira), quindi la mano che mira non
+   deve lasciare la mira per schivare. Il passo richiede stamina e cooldown, lo scatto richiede
+   movimento: nessuna attivazione accidentale.
+5. **Corpo leggibile** — lean laterale e pitch in avanti sono presentazione pura (`MOTION`), non
+   modificano timing, collisioni o camera. Senza una mira attiva (stick di mira al centro, dito
+   alzato) il corpo segue la corsa; l'ultima direzione di mira resta quella del colpo, non
+   dell'orientamento.
+
+Conseguenza: `src/sim/sim.ts` contiene il modello; i numeri vivono in `MOVEMENT`, `STEP`, `INPUT`,
+`MOTION`; i contratti in `tests/movement.test.ts`. `INPUT` governa anche deadzone con isteresi e
+curva expo dello stick di movimento, così mezza inclinazione cammina. Il drill mostra il verbo anche
+in mano ai bot: le sentinelle spendono il passo in ingaggio e in ritirata attraverso lo stesso gate
+(`canStepNow`), quindi costi, cooldown e regole di fase restano identici a quelli del giocatore. La
+sensazione con un pollice reale non è ancora misurata: resta un punto di playtest dichiarato in
+`BALANCING.md`.
+
+## D10 — Il fendente non radica, i bot vedono come un umano, i muri parano · 7 dic 2026 · implementata
+
+Il founder ha giocato la build e ha riportato quattro problemi concreti: attaccare quasi ferma il
+personaggio e non lascia vie di fuga, i bot sono velocissimi e reagiscono all'istante (sanno sempre
+dove sei), e i muri non fermano i colpi. Sono difetti di modello, non di pelle.
+
+Decisione:
+
+1. **L'arco impegna il colpo, non i piedi** — la mobilità in attacco passa da 0,45/0,2/0,55 a
+   0,85/0,78/0,95. Attaccare resta un piccolo peso leggibile, ma non toglie il controllo: chi si
+   trova in uno scambio può sempre disimpegnarsi. Il passo resta rifiutato in carica e nel colpo
+   perché sposterebbe la telegrafia, non perché il corpo sia fermo.
+2. **La copertura è reale** — il fendente controlla la linea di vista con gli stessi ostacoli della
+   simulazione: muri e pilastri alti almeno 1,2 m fermano il colpo, le casse basse no. La stessa
+   linea di vista governa la percezione dei bot, quindi il muro è protezione e informazione.
+3. **I bot non sono onniscienti** — percepiscono entro 9 m e solo con linea di vista; ricordano
+   l'ultima posizione nota per 1,3 s e poi tornano al loro posto. Niente inseguimento attraverso un
+   muro, niente fendente attraverso la pietra.
+4. **Il tempo di reazione è umano** — 0,45 s di battito alla prima acquisizione, mira aggiornata a
+   cadenza 0,18 s invece che ogni frame, 1,05–1,55 s fra due fendenti. Il colpo parte con la mira di
+   un istante prima: un sidestep è una schivata.
+5. **I bot camminano più piano del giocatore** (0,82 di throttle, ~4,2 m/s contro 5,1): restare a
+   contatto è una loro scelta e una tua decisione, non un destino. Il passo resta lo stesso verbo,
+   agli stessi costi, e ora richiede un bersaglio visibile.
+
+Conseguenze: `src/sim/sim.ts` espone `hasLineOfSight` (Liang–Barsky sugli stessi AABB della
+collisione) e gli ostacoli portano l'altezza; `combat.ts` lo usa in `strikeReaches`; `drill.ts`
+implementa percezione, memoria, reazione e mira a cadenza. I contratti nuovi sono in
+`tests/combat.test.ts` e `tests/movement.test.ts`. Le misure headless e la calibrazione aperta sono
+in `BALANCING.md` §3.1; la sensazione con due pollici resta da verificare su hardware.
+
+## D11 — Emberhold, mappa 4v4 e prova bot · 7 dic 2026 · implementata
 
 Il founder ha chiesto una mappa PvP strutturata come una mappa di CS2 e presentata con lo stile di
 Brawl Stars, con cespugli per l'invisibilità e altre funzioni tecniche, da testare con i bot. La
@@ -125,6 +194,7 @@ Conseguenze:
   vengono mostrati. Restano proposte in `COMPETITIVE_RULEBOOK.md`.
 - Il bilanciamento delle corsie è misurato sulla griglia (30 m A, 35 m B; rotazioni 26/22 m), non su
   playtest umani.
+
 
 ## Decisioni ancora aperte
 

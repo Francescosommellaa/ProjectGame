@@ -40,10 +40,14 @@ spettacolare PvE; `?mode=pvp` resta disponibile per i link diretti.
   tengono gli angoli, si nascondono nei cespugli, ruotano quando un sito è sotto pressione e
   reagiscono con ritardo; non vedono attraverso i muri.
 - Camera fissa: fov 42°, distanza costante, stage 16:9. Ogni dispositivo vede lo stesso campo.
-- Movimento con accelerazione, cambio direzione, sprint a raffica con stamina e recupero.
+- Movimento con accelerazione, cambio direzione, flusso tangenziale su muri e spigoli, sprint a
+  raffica con stamina e recupero, passo direzionale sterzabile su ogni attore.
+- Fendente che non radica: si attacca in corsa; i muri alti fermano i colpi, i bot vedono solo con
+  linea di vista e con un tempo di reazione, quindi cover e peek sono reali.
 - Input: due stick touch (sinistro movimento, destro mira + attacco), dinamici o fissi,
   invertibili e riposizionabili dal pannello Controlli; WASD, mouse, Shift. L'attacco si ripete in
-  tenuta. **Nessuna mira automatica.**
+  tenuta; sul controllo di traversata la pressione è il passo e la tenuta lo scatto. **Nessuna mira
+  automatica.**
 - Personaggio: due basi anatomiche indipendenti, tre volti per sesso, tre acconciature per sesso,
   capelli a masse e ciocche, tre blend shape facciali, rig a 19 ossa, skinning pesato, tre clip
   blendate per velocità.
@@ -58,7 +62,7 @@ spettacolare PvE; `?mode=pvp` resta disponibile per i link diretti.
 | --- | --- | --- |
 | Movimento | stick sinistro (destro se invertiti) | WASD / frecce |
 | Mira + attacco | stick destro (sinistro se invertiti), puntalo e tienilo così | mouse, Spazio o J in tenuta |
-| Scatto | pulsante Scatto | Shift |
+| Passo / Scatto | pulsante Passo: tocca = passo, tieni = scatto | Shift: tocca = passo, tieni = scatto |
 | Controlli | pulsante Controlli o azione hub | pulsante Controlli o azione hub |
 | Banco personaggio | pulsante Personaggio | `C` |
 | Debug | — | `F3` o `?debug=1` |
@@ -79,10 +83,11 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ## Verifiche
 
 - `npm run typecheck` pulito.
-- `npm test`: 61 test (viewport su 10 formati, movimento/stamina/collisioni/determinismo,
-  combattimento e ripetizione in tenuta, layout stick, contratti materiali e personaggio,
-  connettività mappa, spawn, LoS, cespugli, corsie e skirmish bot).
-- `npm run build`: build di produzione riuscita (672 kB JS, 177 kB gzip; warning chunk >500 kB noto).
+- `npm test`: 84 test (viewport su 10 formati, movimento/passo/stamina/collisioni/determinismo,
+  combattimento e ripetizione in tenuta, mobilità in attacco, copertura e linea di vista, layout
+  stick, percezione e reazione dei bot, connettività mappa, spawn, LoS, cespugli, corsie e skirmish
+  bot, contratti materiali e personaggio).
+- `npm run build`: build di produzione riuscita (warning chunk >500 kB noto).
 
 ## Limiti dichiarati
 

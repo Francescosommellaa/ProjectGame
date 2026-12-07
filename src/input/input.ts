@@ -5,8 +5,12 @@
  * setting: dynamic (the base is born under the thumb) or fixed, invertible and
  * repositionable. Aim is always manual: no target selection, no snap, no
  * assist.
+ *
+ * One traversal control carries two verbs: press starts a step, holding flows
+ * into a sprint burst. Desktop puts both on Shift, touch on the Passo button.
  */
 
+import { INPUT } from '../core/config';
 import {
   cloneLayout,
   roleForSide,
@@ -26,6 +30,8 @@ export interface InputSnapshot {
   moveX: number;
   moveZ: number;
   sprint: boolean;
+  /** Edge-triggered: true for one frame after the traversal control is pressed. */
+  step: boolean;
   throttle: number;
   /** Absolute aim direction; null while the aim stick is centred. */
   aim: { x: number; z: number } | null;
@@ -64,6 +70,8 @@ interface StickState {
   radius: number;
   x: number;
   z: number;
+  /** Move stick only: hysteresis so a resting thumb cannot make the body twitch. */
+  engaged: boolean;
 }
 
 export class InputController {
@@ -87,6 +95,7 @@ export class InputController {
   private stickAimHeld = false;
   private attackPressed = false;
   private aimActive = false;
+  private stepQueued = false;
 
   private readonly moveVector = { x: 0, z: 0 };
   private readonly aimVector = { x: 0, z: 0 };
@@ -95,6 +104,7 @@ export class InputController {
     moveX: 0,
     moveZ: 0,
     sprint: false,
+    step: false,
     throttle: 0,
     aim: null,
     pointer: null,
@@ -162,6 +172,7 @@ export class InputController {
     this.attackMouseHeld = false;
     this.attackButtonHeld = false;
     this.attackPressed = false;
+    this.stepQueued = false;
     this.pointer = null;
     this.cancelSticks();
   }
@@ -186,6 +197,9 @@ export class InputController {
     shot.moveZ = z;
     shot.throttle = length;
     shot.sprint = this.sprintKeyHeld || this.sprintButtonHeld;
+    // A press is consumed here, so one tap can never fire two steps.
+    shot.step = this.stepQueued;
+    this.stepQueued = false;
     shot.pointer = this.pointer;
     shot.attackHeld =
       this.attackKeyHeld || this.attackMouseHeld || this.attackButtonHeld || this.stickAimHeld;
@@ -305,6 +319,28 @@ export class InputController {
     elements.knob.style.transform = `translate(${(dirX * clamped).toFixed(1)}px, ${(dirY * clamped).toFixed(1)}px)`;
 
     const magnitude = distance / stick.radius;
+
+    if (stick.role === 'move') {
+      // Hysteresis plus expo: leaving the centre and returning to it use
+      // different gates, so a resting thumb cannot make the body twitch, and a
+      // half tilt walks instead of running.
+      const deadzone = stick.engaged ? INPUT.releaseDeadzone : INPUT.deadzone;
+      if (magnitude <= deadzone) {
+        stick.engaged = false;
+        stick.x = 0;
+        stick.z = 0;
+      } else {
+        stick.engaged = true;
+        const travel = Math.min(1, (magnitude - deadzone) / (1 - deadzone));
+        const curved = Math.pow(travel, INPUT.curve) / magnitude;
+        stick.x = (dx / stick.radius) * curved;
+        stick.z = (dy / stick.radius) * curved;
+      }
+      this.moveVector.x = stick.x;
+      this.moveVector.z = stick.z;
+      return;
+    }
+
     if (magnitude < DEADZONE) {
       stick.x = 0;
       stick.z = 0;
@@ -312,12 +348,6 @@ export class InputController {
       const scale = Math.min(1, (magnitude - DEADZONE) / (1 - DEADZONE)) / magnitude;
       stick.x = (dx / stick.radius) * scale;
       stick.z = (dy / stick.radius) * scale;
-    }
-
-    if (stick.role === 'move') {
-      this.moveVector.x = stick.x;
-      this.moveVector.z = stick.z;
-      return;
     }
 
     const length = Math.hypot(stick.x, stick.z);
@@ -364,6 +394,7 @@ export class InputController {
       radius,
       x: 0,
       z: 0,
+      engaged: false,
     };
     this.sticks[side] = stick;
     const elements = this.elementsFor(role);
@@ -442,7 +473,9 @@ export class InputController {
         event.preventDefault();
       }
       if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+        // Press = step, hold = sprint. Both verbs live on the same key.
         this.sprintKeyHeld = true;
+        this.stepQueued = true;
         event.preventDefault();
       }
     }
@@ -471,7 +504,9 @@ export class InputController {
 
   private readonly onSprintDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
+    // Press = step, hold = sprint. The drill decides whether the step is legal.
     this.sprintButtonHeld = true;
+    this.stepQueued = true;
     this.sprintButton.setPointerCapture(event.pointerId);
     event.preventDefault();
   };

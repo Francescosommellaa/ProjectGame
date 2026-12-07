@@ -14,7 +14,8 @@ export interface Hud {
   setPerf(fps: number, frameMs: number): void;
   setDebug(text: string | null): void;
   setTouchHint(visible: boolean): void;
-  setSprintAvailable(available: boolean): void;
+  /** One traversal control, two verbs: the step lights it, the sprint dims it. */
+  setTraversal(stepReady: boolean, sprintReady: boolean): void;
   /** Re-words the coarse-pointer hint when the player swaps stick sides. */
   setControls(inverted: boolean): void;
   /** Current callout and whether a bush currently hides the local player. */
@@ -66,15 +67,16 @@ export function createHud(): Hud {
   const coarsePointer = matchMedia('(pointer: coarse)').matches;
 
   if (coarsePointer) {
-    sprintHint.textContent = 'Tieni';
+    sprintHint.textContent = 'Tieni: scatto';
     if (attackKey) attackKey.textContent = 'Tieni';
     if (attackSmall) attackSmall.textContent = 'Tieni';
     touchHint.textContent =
-      'Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa';
+      'Stick sinistro muove · punta il destro per mirare e attaccare · Passo: tocca per schivare, tieni per scattare';
   } else {
     // A mouse never sees the joystick hint: name the keys it actually uses.
     touchHint.textContent =
-      'WASD per muoverti · mouse per mirare · tieni Spazio o J per attaccare';
+      'WASD per muoverti · mouse per mirare · Shift: passo, tieni per scatto · tieni Spazio o J per attaccare';
+    sprintHint.textContent = 'Tieni: scatto';
     if (attackKey) attackKey.textContent = 'Tieni · Spazio · J';
     if (attackSmall) attackSmall.textContent = 'Spazio';
   }
@@ -99,7 +101,8 @@ export function createHud(): Hud {
   let shownMs = '';
   let shownDebug: string | null = null;
   let shownHint = true;
-  let shownSprintAvailable: boolean | null = null;
+  let shownStepReady: boolean | null = null;
+  let shownSprintReady: boolean | null = null;
   let shownZone = '';
   let shownConcealed: boolean | null = null;
 
@@ -206,16 +209,21 @@ export function createHud(): Hud {
       shownHint = visible;
       touchHint.classList.toggle('gone', !visible);
     },
-    setSprintAvailable(available: boolean): void {
-      if (available === shownSprintAvailable) return;
-      shownSprintAvailable = available;
-      sprintButton.setAttribute('aria-disabled', String(!available));
+    setTraversal(stepReady: boolean, sprintReady: boolean): void {
+      if (stepReady !== shownStepReady) {
+        shownStepReady = stepReady;
+        sprintButton.dataset.step = stepReady ? 'ready' : 'empty';
+      }
+      if (sprintReady !== shownSprintReady) {
+        shownSprintReady = sprintReady;
+        sprintButton.dataset.sprint = sprintReady ? 'ready' : 'empty';
+      }
     },
     setControls(inverted: boolean): void {
       if (!coarsePointer) return;
-      touchHint.textContent = inverted
-        ? 'Stick destro muove · punta il sinistro per mirare e attaccare · Scatto per la corsa'
-        : 'Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa';
+      const move = inverted ? 'Stick destro muove' : 'Stick sinistro muove';
+      const aim = inverted ? 'punta il sinistro' : 'punta il destro';
+      touchHint.textContent = `${move} · ${aim} per mirare e attaccare · Passo: tocca per schivare, tieni per scattare`;
     },
     setZone(name: string, concealed: boolean): void {
       if (name !== shownZone) {

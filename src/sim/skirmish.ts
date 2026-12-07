@@ -419,7 +419,7 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
         moveX = direction.x;
         moveZ = direction.z;
       }
-      wantSprint = wantSprint || Math.hypot(goal.x - self.actor.pos.x, goal.z - self.actor.pos.z) > 10;
+      wantSprint = wantSprint || Math.hypot(goal.x - self.actor.pos.x, goal.z - self.actor.pos.z) > 5;
       if (brain.role === 'lurk') wantSprint = false;
     }
   }
@@ -518,7 +518,7 @@ export function stepSkirmish(match: Skirmish, intent: MoveIntent, dt: number): H
   stepCombatant(player, intent, dt, match.map.world);
   for (const brain of match.brains) stepBot(match, brain, dt);
 
-  const hits = resolveSwings(match.combatants, SKIRMISH.respawn);
+  const hits = resolveSwings(match.combatants, SKIRMISH.respawn, match.map.world);
   separate(match);
   return hits;
 }

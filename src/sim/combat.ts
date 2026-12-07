@@ -5,9 +5,17 @@
  * sees is exactly what can hit them.
  */
 
-import { ATTACK, BUSH, STAMINA } from '../core/config';
+import { ATTACK, BUSH, DRILL, STAMINA } from '../core/config';
 import { clamp } from '../core/math';
-import { createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
+import {
+  canStep,
+  createActor,
+  hasLineOfSight,
+  stepActor,
+  type ActorState,
+  type MoveIntent,
+  type SimWorld,
+} from './sim';
 
 export type Faction = 'player' | 'ally' | 'enemy';
 
@@ -33,7 +41,17 @@ export interface Combatant {
   /** Seconds left before returning to the arena; 0 while standing. */
   downed: number;
   /** Deterministic bot bookkeeping; inert for the player. */
-  ai: { think: number; rank: number };
+  ai: {
+    think: number;
+    rank: number;
+    react: number;
+    track: number;
+    memory: number;
+    seen: boolean;
+    aimAngle: number;
+    lastX: number;
+    lastZ: number;
+  };
   /** Seconds this body is forced visible after attacking (bush rule). */
   reveal: number;
   /** Last hostile that damaged this body, for a credible retaliation. */
@@ -71,7 +89,17 @@ export function createCombatant(
     attack: { phase: 'idle', time: 0, cooldown: 0, hitIds: [] },
     anchor: { x, z },
     downed: 0,
-    ai: { think: 0, rank: 0 },
+    ai: {
+      think: 0,
+      rank: 0,
+      react: 0,
+      track: 0,
+      memory: 0,
+      seen: false,
+      aimAngle: 0,
+      lastX: x,
+      lastZ: z,
+    },
     reveal: 0,
     lastHitBy: null,
     hitMemory: 0,
@@ -89,6 +117,16 @@ export function isCommitted(phase: AttackPhase): boolean {
 
 export function canSwing(combatant: Combatant): boolean {
   return isAlive(combatant) && combatant.attack.phase === 'idle' && combatant.attack.cooldown <= 0;
+}
+
+/**
+ * The single gate for "would a step press be accepted right now?".
+ * HUD readiness and input buffering both read this, so the indicator can never
+ * promise a step the simulation would refuse: no readiness in windup, in the
+ * active window, while downed, on cooldown or without stamina.
+ */
+export function canStepNow(combatant: Combatant): boolean {
+  return isAlive(combatant) && !isCommitted(combatant.attack.phase) && canStep(combatant.actor);
 }
 
 export function attackMobility(phase: AttackPhase): number {
@@ -165,6 +203,10 @@ function respawn(combatant: Combatant): void {
   actor.sprintTime = 0;
   actor.restCooldown = 0;
   actor.regenDelay = 0;
+  actor.stepTime = 0;
+  actor.stepCooldown = 0;
+  actor.contactX = 0;
+  actor.contactZ = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
@@ -172,6 +214,17 @@ function respawn(combatant: Combatant): void {
   combatant.reveal = 0;
   combatant.lastHitBy = null;
   combatant.hitMemory = 0;
+  // A respawned construct starts from a clean read of the world: no stale aim
+  // point and no memory of where the target was before it went down.
+  const ai = combatant.ai;
+  ai.think = DRILL.think[ai.rank % DRILL.think.length];
+  ai.react = 0;
+  ai.track = 0;
+  ai.memory = 0;
+  ai.seen = false;
+  ai.aimAngle = actor.facing;
+  ai.lastX = combatant.anchor.x;
+  ai.lastZ = combatant.anchor.z;
 }
 
 function down(combatant: Combatant, respawnAfter: number): void {
@@ -179,6 +232,9 @@ function down(combatant: Combatant, respawnAfter: number): void {
   combatant.downed = respawnAfter;
   combatant.actor.vel.x = 0;
   combatant.actor.vel.z = 0;
+  combatant.actor.stepTime = 0;
+  combatant.actor.contactX = 0;
+  combatant.actor.contactZ = 0;
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
@@ -187,7 +243,7 @@ function down(combatant: Combatant, respawnAfter: number): void {
 
 /** Advances movement plus the attack clock. Movement is slowed by the attack phase. */
 /** Rewritten in place per step: stepActor reads it synchronously and retains nothing. */
-const STEP_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, throttle: 1 };
+const STEP_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 1 };
 
 export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: number, world: SimWorld): void {
   if (!isAlive(combatant)) {
@@ -208,16 +264,34 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
   STEP_INTENT.x = intent.x;
   STEP_INTENT.z = intent.z;
   STEP_INTENT.sprint = intent.sprint && combatant.attack.phase === 'idle';
+  // A step is allowed while idle and during recovery: cutting the punish window
+  // is a learned movement option, and it pays stamina. Windup and the active
+  // window stay committed, or the telegraph would move with the swing.
+  STEP_INTENT.step = intent.step === true && !isCommitted(combatant.attack.phase);
   STEP_INTENT.throttle = (intent.throttle ?? 1) * mobility;
   stepActor(combatant.actor, STEP_INTENT, dt, world);
 }
 
-function strikeReaches(attacker: Combatant, target: Combatant): boolean {
+function strikeReaches(attacker: Combatant, target: Combatant, world: SimWorld): boolean {
   const dx = target.actor.pos.x - attacker.actor.pos.x;
   const dz = target.actor.pos.z - attacker.actor.pos.z;
   const distance = Math.hypot(dx, dz);
   if (distance > ATTACK.reach) return false;
   if (distance < 1e-4) return true;
+  // Cover is real: a wall between the two bodies stops the arc. Peeking works
+  // because the same walls hide the body from a bot's sight.
+  if (
+    !hasLineOfSight(
+      world,
+      attacker.actor.pos.x,
+      attacker.actor.pos.z,
+      target.actor.pos.x,
+      target.actor.pos.z,
+      ATTACK.coverHeight,
+    )
+  ) {
+    return false;
+  }
   const forwardX = Math.sin(attacker.actor.facing);
   const forwardZ = Math.cos(attacker.actor.facing);
   const cos = (dx * forwardX + dz * forwardZ) / distance;
@@ -232,7 +306,11 @@ function hostile(a: Combatant, b: Combatant): boolean {
  * Resolves every active swing for one simulation step. One hit per target per
  * swing, no friendly fire, no target acquisition: the arc and the facing decide.
  */
-export function resolveSwings(combatants: readonly Combatant[], respawnAfter: number): HitEvent[] {
+export function resolveSwings(
+  combatants: readonly Combatant[],
+  respawnAfter: number,
+  world: SimWorld,
+): HitEvent[] {
   const hits: HitEvent[] = [];
 
   for (const attacker of combatants) {
@@ -240,7 +318,7 @@ export function resolveSwings(combatants: readonly Combatant[], respawnAfter: nu
     for (const target of combatants) {
       if (target === attacker || !isAlive(target) || !hostile(attacker, target)) continue;
       if (attacker.attack.hitIds.includes(target.id)) continue;
-      if (!strikeReaches(attacker, target)) continue;
+      if (!strikeReaches(attacker, target, world)) continue;
 
       attacker.attack.hitIds.push(target.id);
       target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACK, DRILL, SIM_STEP, STAMINA } from '../src/core/config';
+import { ATTACK, DRILL, MOVEMENT, SIM_STEP, STAMINA } from '../src/core/config';
 import {
   attackMobility,
   canSwing,
@@ -88,7 +88,7 @@ describe('attack area', () => {
     run(attacker, ATTACK.windup + 0.01);
     expect(attacker.attack.phase).toBe('active');
 
-    const hits = resolveSwings([attacker, front, behind, far, friend], DRILL.respawn);
+    const hits = resolveSwings([attacker, front, behind, far, friend], DRILL.respawn, world);
     expect(hits.map((hit) => hit.targetId)).toEqual(['front']);
     expect(front.actor.hp).toBe(100 - ATTACK.damage);
     expect(behind.actor.hp).toBe(100);
@@ -96,7 +96,7 @@ describe('attack area', () => {
     expect(friend.actor.hp).toBe(100);
 
     // Same active window, later step: the target is not struck twice.
-    expect(resolveSwings([attacker, front, behind, far, friend], DRILL.respawn)).toHaveLength(0);
+    expect(resolveSwings([attacker, front, behind, far, friend], DRILL.respawn, world)).toHaveLength(0);
   });
 
   it('respects the arc edge: a target just outside the cone survives', () => {
@@ -105,7 +105,7 @@ describe('attack area', () => {
     const outside = make('outside', 'enemy', 2.2, 0.2);
     requestAttack(attacker, 0);
     run(attacker, ATTACK.windup + 0.01);
-    const hits = resolveSwings([attacker, inside, outside], DRILL.respawn);
+    const hits = resolveSwings([attacker, inside, outside], DRILL.respawn, world);
     expect(hits.map((hit) => hit.targetId)).toEqual(['inside']);
   });
 
@@ -115,7 +115,7 @@ describe('attack area', () => {
 
     requestAttack(attacker, 0);
     run(attacker, ATTACK.windup + 0.01);
-    const hits = resolveSwings([attacker, target], DRILL.respawn);
+    const hits = resolveSwings([attacker, target], DRILL.respawn, world);
     expect(hits).toHaveLength(1);
     expect(isAlive(target)).toBe(false);
     expect(target.downed).toBe(DRILL.respawn);
@@ -127,26 +127,72 @@ describe('attack area', () => {
     expect(target.actor.pos.z).toBeCloseTo(1.6, 5);
   });
 
+  it('never roots the feet: a committed swing keeps most of the run speed', () => {
+    const runner = make('a', 'player', 0, 0);
+    const intent: MoveIntent = { x: 1, z: 0, sprint: false };
+    for (let i = 0; i < Math.round(0.5 / SIM_STEP); i += 1) {
+      stepCombatant(runner, intent, SIM_STEP, world);
+    }
+    expect(speedOf(runner.actor)).toBeCloseTo(MOVEMENT.runSpeed, 1);
+
+    requestAttack(runner, 0);
+    for (let i = 0; i < Math.round(0.1 / SIM_STEP); i += 1) {
+      stepCombatant(runner, intent, SIM_STEP, world);
+    }
+    expect(runner.attack.phase).toBe('windup');
+    expect(speedOf(runner.actor)).toBeGreaterThan(MOVEMENT.runSpeed * 0.7);
+  });
+
+  it('keeps the strike out of covered bodies but lets it pass over low crates', () => {
+    const strike = (cover: SimWorld): number => {
+      const attacker = createCombatant('a', 'a', 'player', 0, 0, 100, cover);
+      const target = createCombatant('t', 't', 'enemy', 0, 2.2, 100, cover);
+      requestAttack(attacker, 0);
+      for (let i = 0; i < Math.round((ATTACK.windup + 0.01) / SIM_STEP); i += 1) {
+        stepCombatant(attacker, idle, SIM_STEP, cover);
+      }
+      return resolveSwings([attacker, target], DRILL.respawn, cover).length;
+    };
+
+    const wall: SimWorld = {
+      halfWidth: 15,
+      halfDepth: 10,
+      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: ATTACK.coverHeight + 0.2 }],
+    };
+    expect(strike(wall)).toBe(0);
+
+    const crate: SimWorld = {
+      halfWidth: 15,
+      halfDepth: 10,
+      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: ATTACK.coverHeight - 0.2 }],
+    };
+    expect(strike(crate)).toBe(1);
+  });
+
   it('slows movement while the swing is committed and restores it after', () => {
     const attacker = make('a', 'player', 0, 0);
     const control = make('control', 'player', 0, 0);
     const intent: MoveIntent = { x: 1, z: 0, sprint: false };
 
     requestAttack(attacker, 0);
-    const steps = Math.round((ATTACK.windup + ATTACK.active) / SIM_STEP);
+    // Stop one step short of the active window so the sample is the swing, not recovery.
+    const steps = Math.round((ATTACK.windup + ATTACK.active - SIM_STEP) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) {
       stepCombatant(attacker, intent, SIM_STEP, world);
       stepCombatant(control, intent, SIM_STEP, world);
     }
 
-    expect(speedOf(attacker.actor)).toBeLessThan(speedOf(control.actor) * 0.8);
+    expect(attacker.attack.phase).toBe('active');
+    expect(speedOf(attacker.actor)).toBeLessThan(speedOf(control.actor) * 0.9);
 
-    const recoverySteps = Math.round(ATTACK.recovery / SIM_STEP);
-    for (let i = 0; i < recoverySteps; i += 1) stepCombatant(attacker, intent, SIM_STEP, world);
+    // Halfway through recovery: the punish window is a window, not a root.
+    const halfRecovery = Math.round((ATTACK.recovery * 0.5) / SIM_STEP);
+    for (let i = 0; i < halfRecovery; i += 1) stepCombatant(attacker, intent, SIM_STEP, world);
+    expect(attacker.attack.phase).toBe('recovery');
+    expect(speedOf(attacker.actor)).toBeGreaterThan(speedOf(control.actor) * 0.9);
+
+    for (let i = 0; i < halfRecovery + 2; i += 1) stepCombatant(attacker, intent, SIM_STEP, world);
     expect(attacker.attack.phase).toBe('idle');
-
-    // Recovery still limits mobility; free movement afterwards is full speed again.
-    expect(speedOf(attacker.actor)).toBeLessThan(speedOf(control.actor));
     for (let i = 0; i < Math.round(0.4 / SIM_STEP); i += 1) stepCombatant(attacker, intent, SIM_STEP, world);
     expect(speedOf(attacker.actor)).toBeCloseTo(speedOf(control.actor), 1);
   });

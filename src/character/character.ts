@@ -29,7 +29,8 @@ export interface Character {
   rig: Rig;
   anatomy: Anatomy;
   stats: CharacterStats;
-  setLocomotion(speed: number, sprinting: boolean, dt: number): void;
+  /** `surge` is the 0..1 step blend: it pushes the sprint pose and speeds its cycle. */
+  setLocomotion(speed: number, sprinting: boolean, dt: number, surge?: number): void;
   /** Adds the swing pose on top of the blended locomotion pose. Call after setLocomotion. */
   setAttack(phase: AttackPhase, progress: number): void;
   setMorphs(morphs: MorphValues): void;
@@ -139,10 +140,13 @@ export function createCharacter(options: CharacterOptions): Character {
     rig,
     anatomy,
     stats,
-    setLocomotion(speed: number, sprinting: boolean, dt: number): void {
+    setLocomotion(speed: number, sprinting: boolean, dt: number, surge = 0): void {
       const t = Math.max(0, Math.min(1.6, speed / MOVEMENT.runSpeed));
-      const target = sprinting ? 1 : 0;
-      sprintBlend += (target - sprintBlend) * (1 - Math.exp(-13 * dt));
+      const push = clamp01(surge);
+      // A step reads as a sprint pushed harder: the legs must not wait for the
+      // blend to catch up, or the surge looks like the body is being dragged.
+      const target = Math.max(sprinting ? 1 : 0, push);
+      sprintBlend += (target - sprintBlend) * (1 - Math.exp(-30 * dt));
 
       const idleWeight = Math.max(0, 1 - t);
       const runWeight = Math.min(1, t) * (1 - sprintBlend);
@@ -153,8 +157,8 @@ export function createCharacter(options: CharacterOptions): Character {
       run.setEffectiveWeight(runWeight / total);
       sprint.setEffectiveWeight(sprintWeight / total);
 
-      run.setEffectiveTimeScale(Math.max(0.55, Math.min(1.45, t * 0.85 + 0.2)));
-      sprint.setEffectiveTimeScale(1.05);
+      run.setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, t * 0.9 + 0.15)));
+      sprint.setEffectiveTimeScale(1.05 + push * 0.6);
       mixer.update(dt);
     },
     setAttack(phase: AttackPhase, progress: number): void {

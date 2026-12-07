@@ -10,14 +10,66 @@ export const MOVEMENT = {
   runSpeed: 5.1,
   /** Peak sprint speed. */
   sprintSpeed: 8.0,
-  /** Acceleration toward the requested velocity. */
-  accel: 34,
+  /** Acceleration toward the requested velocity: about 30 ms to full speed. */
+  accel: 180,
   /** Deceleration when the stick is released. */
-  decel: 44,
-  /** Extra braking when the input opposes current velocity. */
-  counterAccel: 52,
+  decel: 260,
+  /** Braking when the input opposes current velocity: 180° in about two frames. */
+  counterAccel: 360,
+  /** How fast the body turns toward movement when no manual aim is active. */
+  moveTurn: 22,
+  /**
+   * Speed kept when a surface redirects the intent along itself. 1 keeps the full
+   * tangential speed: touching a wall at an angle is a carve, not a stutter.
+   */
+  surfaceFlow: 1,
+  /** Below this tangential share the contact is head-on, so the body stops instead of sliding. */
+  flowMin: 0.18,
   /** Vertical squash of the walk plane: top-down games read better slightly foreshortened. */
   depthScale: 1,
+} as const;
+
+/**
+ * The step: a short, steerable surge every actor owns. It is the movement answer
+ * to a dodge, not a combat ability: no damage, no invulnerability, no targeting.
+ * Press starts it, holding the same control continues into a sprint burst.
+ */
+export const STEP = {
+  /** Active steering window. */
+  duration: 0.15,
+  /** Surge speed, metres per second. */
+  speed: 13.5,
+  /** How fast the stick bends the committed heading during the step. */
+  steer: 16,
+  /** Velocity response, near-instant so the surge reads as the player's own body. */
+  accel: 500,
+  cost: 18,
+  cooldown: 0.52,
+  /** Stamina needed to start a step. */
+  minStamina: 18,
+  /** Press buffer, so a step pressed into recovery is not swallowed. */
+  buffer: 0.18,
+} as const;
+
+/** Joystick shaping. Ergonomics only: it never chooses a direction for the player. */
+export const INPUT = {
+  /** Pushing out of the centre needs this tilt. */
+  deadzone: 0.10,
+  /** Returning to the centre releases below this, so the stick cannot chatter. */
+  releaseDeadzone: 0.05,
+  /** Expo curve: fine control near the centre, full speed at full tilt. */
+  curve: 1.15,
+} as const;
+
+/** Presentation-only body language. Reading the body is part of controlling it. */
+export const MOTION = {
+  /** Sideways lean, radians per m/s of lateral speed. */
+  lateralLean: 0.034,
+  /** Forward pitch during a step. */
+  stepPitch: 0.24,
+  leanLambda: 20,
+  /** Hard cap so the silhouette never tips over. */
+  leanLimit: 0.2,
 } as const;
 
 export const STAMINA = {
@@ -60,25 +112,58 @@ export const ATTACK = {
   /** Half of the swing arc; the full cone is twice this. */
   halfAngle: Math.PI / 3,
   damage: 18,
-  /** Movement multiplier while winding up / striking / recovering. */
-  windupMobility: 0.45,
-  activeMobility: 0.2,
-  recoveryMobility: 0.55,
+  /**
+   * Movement multiplier while winding up / striking / recovering. The swing owns
+   * the arc, never the feet: attacking must not root the player, or a trade has
+   * no escape and the fight has no footwork. A small weight is kept so the body
+   * still reads as committed.
+   */
+  windupMobility: 0.85,
+  activeMobility: 0.78,
+  recoveryMobility: 0.95,
+  /**
+   * A strike is a body-length arc at the walk plane: only cover at least this
+   * tall stops it. Crates are low cover you can swing over; walls and pillars
+   * block the hit, so they are real cover.
+   */
+  coverHeight: 1.2,
 } as const;
 
 /** Training drill: bots and respawn rules. */
 export const DRILL = {
   respawn: 3,
   /** Distance at which a bot stops closing and starts swinging. */
-  engage: 1.45,
+  engage: 1.75,
   /** Distance below which a bot backs off. */
   retreat: 1.0,
+  /**
+   * Closing step: outside swing reach but inside this range, a bot spends its
+   * step to enter attack range. Stamina, cooldown and phase gates still decide
+   * whether the step is accepted, exactly as for the player.
+   */
+  stepEngage: 3.6,
   /** Lateral orbit amplitude, so constructs do not stack. */
   strafe: 0.62,
   orbitSpeed: 0.8,
   /** Base think cadence per bot, plus a deterministic spread. */
-  think: [0.85, 1.15, 1.4] as [number, number, number],
-  thinkSpread: 0.28,
+  think: [1.05, 1.3, 1.55] as [number, number, number],
+  thinkSpread: 0.3,
+  /**
+   * Perception. A bot targets only what it can see: inside this radius and not
+   * cut by cover. It is not omniscient, so a wall is information as well as
+   * protection.
+   */
+  sight: 9,
+  /** Cover at least this tall hides a body from a bot's sight. */
+  sightCover: 0.9,
+  /** How long a bot keeps walking to the last place it saw the target. */
+  memory: 1.3,
+  /** A human needs a beat to react: no swing and no chase before this expires. */
+  reaction: 0.45,
+  /** How often the aim point refreshes. Tracking is a cadence, not a servo. */
+  track: 0.18,
+  /** Bots walk a little slower than a player, so disengaging is always possible. */
+  botThrottle: 0.82,
   /** Minimum centre distance between two bodies. */
   separation: 0.8,
 } as const;
@@ -178,7 +263,7 @@ export const CAMERA = {
   /** Fixed rig: identical for every player, no dynamic zoom in competitive play. */
   offset: { x: 0, y: 13.9, z: 10.8 },
   lookHeight: 1.05,
-  followLambda: 9.5,
+  followLambda: 16,
 } as const;
 
 export const HUB_CAMERA = {
