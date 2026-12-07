@@ -69,7 +69,9 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
     return button;
   }
 
-  const play = action('01', 'Partita 4v4', true, () => callbacks.onPlay());
+  const play = action('01', 'Avvia partita 4v4', true, () => callbacks.onPlay());
+  play.setAttribute('aria-label', 'Avvia la partita 4v4 su Emberhold');
+  play.title = 'Clicca per iniziare la simulazione 4v4';
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
   const controls = action('03', 'Controlli', false, () => callbacks.onControls());
   menu.append(play, character, controls);
@@ -96,7 +98,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
-    'Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo · C per il personaggio · Controlli per invertire o spostare gli stick';
+    'Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo. Clicca “Avvia partita 4v4” (o premi Invio) per iniziare · C per il personaggio · Controlli per invertire o spostare gli stick';
 
   panel.append(eyebrow, title, lede, menu, modeRow, foot);
   element.append(panel);

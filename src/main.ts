@@ -57,6 +57,9 @@ const hub = createHub(visualMode, {
   onControls: () => toggleSettings(),
 });
 stageElement.append(hub.element);
+window.setTimeout(() => {
+  (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
+}, 0);
 
 const match = createSkirmish(map);
 const player = playerOf(match);
@@ -302,6 +305,9 @@ function backToHub(): void {
   hud.setZone(map.calloutAt(actor.pos.x, actor.pos.z)?.name ?? 'Territorio', false);
   hudElement.inert = true;
   hub.setOpen(true);
+  window.setTimeout(() => {
+    (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
+  }, 0);
 }
 
 const controlsToggle = document.getElementById('controlsToggle');
@@ -316,6 +322,11 @@ window.addEventListener('keydown', (event) => {
   const typing = !!target?.closest('input, textarea, select, [contenteditable="true"]');
   if (!typing && !event.repeat && (event.code === 'KeyC' || event.key.toLowerCase() === 'c')) {
     toggleLab();
+  }
+  if (!typing && !event.repeat && sceneState === 'hub' && (event.code === 'Enter' || event.code === 'Space' || event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    startPlay();
+    return;
   }
   if (!event.repeat && (event.code === 'Escape' || event.key === 'Escape')) {
     if (settings.isOpen()) setSettingsOpen(false);
