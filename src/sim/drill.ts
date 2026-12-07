@@ -23,7 +23,7 @@ import {
   type Faction,
   type HitEvent,
 } from './combat';
-import { stepFacing, type MoveIntent, type SimWorld } from './sim';
+import { hasLineOfSight, stepFacing, type MoveIntent, type SimWorld } from './sim';
 
 interface RosterEntry {
   id: string;
@@ -44,7 +44,13 @@ const ROSTER: readonly RosterEntry[] = [
 
 const IDLE: MoveIntent = Object.freeze({ x: 0, z: 0, sprint: false, throttle: 1 });
 /** Bots are stepped sequentially, so one scratch intent is enough for all of them. */
-const BOT_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 0.9 };
+const BOT_INTENT: MoveIntent = {
+  x: 0,
+  z: 0,
+  sprint: false,
+  step: false,
+  throttle: DRILL.botThrottle,
+};
 /** Copies the frame intent so the drill can add one edge-triggered step request. */
 const PLAYER_INTENT: MoveIntent = { x: 0, z: 0, sprint: false, step: false, throttle: 1 };
 
@@ -124,60 +130,127 @@ function nearestOpponent(combatants: readonly Combatant[], self: Combatant): Com
   return best;
 }
 
+/** A bot targets only what a body in its place could see: range plus line of sight. */
+function canSee(bot: Combatant, target: Combatant, world: SimWorld): boolean {
+  const distance = Math.hypot(
+    target.actor.pos.x - bot.actor.pos.x,
+    target.actor.pos.z - bot.actor.pos.z,
+  );
+  if (distance > DRILL.sight) return false;
+  return hasLineOfSight(
+    world,
+    bot.actor.pos.x,
+    bot.actor.pos.z,
+    target.actor.pos.x,
+    target.actor.pos.z,
+    DRILL.sightCover,
+  );
+}
+
 function stepBot(drill: Drill, bot: Combatant, dt: number, world: SimWorld): void {
   if (!isAlive(bot)) {
     stepCombatant(bot, IDLE, dt, world);
     return;
   }
 
+  const ai = bot.ai;
+  ai.track = Math.max(0, ai.track - dt);
+  ai.react = Math.max(0, ai.react - dt);
+  ai.memory = Math.max(0, ai.memory - dt);
+  ai.think -= dt;
+
   const target = nearestOpponent(drill.combatants, bot);
-  let intent: MoveIntent = IDLE;
+  const visible = target !== null && canSee(bot, target, world);
+  let targetDistance = Infinity;
 
-  if (target) {
-    const dx = target.actor.pos.x - bot.actor.pos.x;
-    const dz = target.actor.pos.z - bot.actor.pos.z;
-    const distance = Math.hypot(dx, dz) || 1e-4;
-    const dirX = dx / distance;
-    const dirZ = dz / distance;
-    let ax = 0;
-    let az = 0;
+  if (target && visible) {
+    targetDistance = Math.hypot(
+      target.actor.pos.x - bot.actor.pos.x,
+      target.actor.pos.z - bot.actor.pos.z,
+    );
+    ai.lastX = target.actor.pos.x;
+    ai.lastZ = target.actor.pos.z;
+    ai.memory = DRILL.memory;
+    // Tracking is a cadence, not a servo: the body aims where the target was a
+    // moment ago, so a sidestep is a real dodge and a bot is not born locked on.
+    if (ai.track <= 0) {
+      ai.aimAngle = Math.atan2(target.actor.pos.x - bot.actor.pos.x, target.actor.pos.z - bot.actor.pos.z);
+      ai.track = DRILL.track;
+    }
+    if (!ai.seen) {
+      // New contact: a human needs a beat before acting on it.
+      ai.seen = true;
+      ai.react = DRILL.reaction;
+    }
+  } else {
+    ai.seen = false;
+  }
 
-    if (distance > DRILL.engage) {
+  // No target in sight: walk to the last place it was seen, then back to the post.
+  // It cannot track a body behind a wall, which is what makes cover information.
+  const goalX = visible ? ai.lastX : ai.memory > 0 ? ai.lastX : bot.anchor.x;
+  const goalZ = visible ? ai.lastZ : ai.memory > 0 ? ai.lastZ : bot.anchor.z;
+  const goalDx = goalX - bot.actor.pos.x;
+  const goalDz = goalZ - bot.actor.pos.z;
+  const goalDistance = Math.hypot(goalDx, goalDz) || 1e-4;
+  const dirX = goalDx / goalDistance;
+  const dirZ = goalDz / goalDistance;
+
+  let ax = 0;
+  let az = 0;
+  const walkingHome = !visible && ai.memory <= 0;
+  if (goalDistance > 0.12) {
+    if (walkingHome) {
       ax += dirX;
       az += dirZ;
-    } else if (distance < DRILL.retreat) {
+    } else if (goalDistance > DRILL.engage) {
+      ax += dirX;
+      az += dirZ;
+    } else if (goalDistance < DRILL.retreat) {
       ax -= dirX * 0.9;
       az -= dirZ * 0.9;
     }
-
-    // Each construct circles on its own phase so the two never stack up.
-    const orbit = Math.sin(drill.elapsed * DRILL.orbitSpeed + bot.ai.rank * 1.7) * DRILL.strafe;
-    ax -= dirZ * orbit;
-    az += dirX * orbit;
-
-    // The sentinels own the same movement verb as the player and pay through the
-    // same gate: stamina, cooldown, windup/active refusal, the recovery window
-    // and the downed state. They spend it to enter swing reach from outside it,
-    // and to break an opponent that got inside their retreat band.
-    const closing = distance > ATTACK.reach && distance <= DRILL.stepEngage;
-    const retreating = distance < DRILL.retreat;
-    BOT_INTENT.step = (closing || retreating) && canStepNow(bot);
-    BOT_INTENT.x = ax;
-    BOT_INTENT.z = az;
-    intent = BOT_INTENT;
-
-    if (!isCommitted(bot.attack.phase)) stepFacing(bot.actor, Math.atan2(dx, dz), dt);
-
-    bot.ai.think -= dt;
-    if (distance <= ATTACK.reach * 0.9 && bot.ai.think <= 0) {
-      if (requestAttack(bot, Math.atan2(dx, dz))) {
-        const base = DRILL.think[bot.ai.rank % DRILL.think.length];
-        bot.ai.think = base + DRILL.thinkSpread * (0.5 + 0.5 * Math.sin(drill.elapsed * 0.9));
-      }
-    }
   }
 
-  stepCombatant(bot, intent, dt, world);
+  // Each construct circles on its own phase so the two never stack up. Only a
+  // tracked body is worth orbiting: circling a remembered point reads as noise.
+  if (visible) {
+    const orbit = Math.sin(drill.elapsed * DRILL.orbitSpeed + ai.rank * 1.7) * DRILL.strafe;
+    ax -= dirZ * orbit;
+    az += dirX * orbit;
+  }
+
+  // The sentinels own the same movement verb as the player and pay through the
+  // same gate: stamina, cooldown, windup/active refusal, the recovery window and
+  // the downed state. They spend it to enter swing reach from outside it, and to
+  // break an opponent that got inside their retreat band. A step needs a target
+  // it can see: no dashing at a memory.
+  const closing = targetDistance > ATTACK.reach && targetDistance <= DRILL.stepEngage;
+  const retreating = targetDistance < DRILL.retreat;
+  BOT_INTENT.step = visible && (closing || retreating) && canStepNow(bot);
+  BOT_INTENT.x = ax;
+  BOT_INTENT.z = az;
+  // Returning to the post is a walk, not a hunt.
+  BOT_INTENT.throttle = walkingHome ? DRILL.botThrottle * 0.6 : DRILL.botThrottle;
+
+  // Facing follows the last refreshed aim point, never the live body.
+  if (!isCommitted(bot.attack.phase)) {
+    const faceAngle = visible || ai.memory > 0 ? ai.aimAngle : Math.atan2(ax, az);
+    if (ax !== 0 || az !== 0 || visible || ai.memory > 0) stepFacing(bot.actor, faceAngle, dt);
+  }
+
+  if (
+    visible &&
+    targetDistance <= ATTACK.reach * 0.9 &&
+    ai.think <= 0 &&
+    ai.react <= 0 &&
+    requestAttack(bot, ai.aimAngle)
+  ) {
+    const base = DRILL.think[ai.rank % DRILL.think.length];
+    ai.think = base + DRILL.thinkSpread * (0.5 + 0.5 * Math.sin(drill.elapsed * 0.9));
+  }
+
+  stepCombatant(bot, BOT_INTENT, dt, world);
 }
 
 /** Keeps bodies from occupying the same space. Deterministic pairwise pass. */
@@ -236,7 +309,7 @@ export function stepDrill(drill: Drill, intent: MoveIntent, dt: number, world: S
     if (combatant !== player) stepBot(drill, combatant, dt, world);
   }
 
-  const hits = resolveSwings(drill.combatants, DRILL.respawn);
+  const hits = resolveSwings(drill.combatants, DRILL.respawn, world);
   separate(drill.combatants);
   return hits;
 }

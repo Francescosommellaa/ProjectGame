@@ -112,17 +112,28 @@ export const ATTACK = {
   /** Half of the swing arc; the full cone is twice this. */
   halfAngle: Math.PI / 3,
   damage: 18,
-  /** Movement multiplier while winding up / striking / recovering. */
-  windupMobility: 0.45,
-  activeMobility: 0.2,
-  recoveryMobility: 0.55,
+  /**
+   * Movement multiplier while winding up / striking / recovering. The swing owns
+   * the arc, never the feet: attacking must not root the player, or a trade has
+   * no escape and the fight has no footwork. A small weight is kept so the body
+   * still reads as committed.
+   */
+  windupMobility: 0.85,
+  activeMobility: 0.78,
+  recoveryMobility: 0.95,
+  /**
+   * A strike is a body-length arc at the walk plane: only cover at least this
+   * tall stops it. Crates are low cover you can swing over; walls and pillars
+   * block the hit, so they are real cover.
+   */
+  coverHeight: 1.2,
 } as const;
 
 /** Training drill: bots and respawn rules. */
 export const DRILL = {
   respawn: 3,
   /** Distance at which a bot stops closing and starts swinging. */
-  engage: 1.45,
+  engage: 1.75,
   /** Distance below which a bot backs off. */
   retreat: 1.0,
   /**
@@ -130,13 +141,29 @@ export const DRILL = {
    * step to enter attack range. Stamina, cooldown and phase gates still decide
    * whether the step is accepted, exactly as for the player.
    */
-  stepEngage: 4.4,
+  stepEngage: 3.6,
   /** Lateral orbit amplitude, so constructs do not stack. */
   strafe: 0.62,
   orbitSpeed: 0.8,
   /** Base think cadence per bot, plus a deterministic spread. */
-  think: [0.85, 1.15, 1.4] as [number, number, number],
-  thinkSpread: 0.28,
+  think: [1.05, 1.3, 1.55] as [number, number, number],
+  thinkSpread: 0.3,
+  /**
+   * Perception. A bot targets only what it can see: inside this radius and not
+   * cut by cover. It is not omniscient, so a wall is information as well as
+   * protection.
+   */
+  sight: 9,
+  /** Cover at least this tall hides a body from a bot's sight. */
+  sightCover: 0.9,
+  /** How long a bot keeps walking to the last place it saw the target. */
+  memory: 1.3,
+  /** A human needs a beat to react: no swing and no chase before this expires. */
+  reaction: 0.45,
+  /** How often the aim point refreshes. Tracking is a cadence, not a servo. */
+  track: 0.18,
+  /** Bots walk a little slower than a player, so disengaging is always possible. */
+  botThrottle: 0.82,
   /** Minimum centre distance between two bodies. */
   separation: 0.8,
 } as const;

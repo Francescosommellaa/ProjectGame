@@ -71,6 +71,8 @@ export interface Aabb {
   z: number;
   hw: number;
   hh: number;
+  /** World height. Omitted means "blocks everything": the safe default. */
+  h?: number;
 }
 
 export interface SimWorld {
@@ -377,6 +379,56 @@ function resolveCollisions(actor: ActorState, world: SimWorld, requestX: number,
 
     if (!touched) break;
   }
+}
+
+/** Scratch for the segment clip. The sim is single-threaded and synchronous. */
+const RANGE = { t0: 0, t1: 1 };
+
+function clipEdge(p: number, q: number): boolean {
+  if (p === 0) return q >= 0;
+  const r = q / p;
+  if (p < 0) {
+    if (r > RANGE.t1) return false;
+    if (r > RANGE.t0) RANGE.t0 = r;
+  } else {
+    if (r < RANGE.t0) return false;
+    if (r < RANGE.t1) RANGE.t1 = r;
+  }
+  return true;
+}
+
+/** Liang–Barsky: does the segment enter the box at all? */
+function segmentHitsBox(ax: number, az: number, bx: number, bz: number, box: Aabb): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  RANGE.t0 = 0;
+  RANGE.t1 = 1;
+  return (
+    clipEdge(-dx, ax - (box.x - box.hw)) &&
+    clipEdge(dx, box.x + box.hw - ax) &&
+    clipEdge(-dz, az - (box.z - box.hh)) &&
+    clipEdge(dz, box.z + box.hh - az)
+  );
+}
+
+/**
+ * True when the straight segment between two points is not cut by cover at
+ * least `minHeight` tall. Pure geometry: sight, strikes and future projectile
+ * traces all read the same walls.
+ */
+export function hasLineOfSight(
+  world: SimWorld,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  minHeight = 0,
+): boolean {
+  for (const box of world.obstacles) {
+    if ((box.h ?? Infinity) < minHeight) continue;
+    if (segmentHitsBox(ax, az, bx, bz, box)) return false;
+  }
+  return true;
 }
 
 /** Fixed-step advance, used by tests and by the client loop. */

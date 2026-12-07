@@ -57,7 +57,13 @@ stageElement.append(hub.element);
 const simWorld: SimWorld = {
   halfWidth: ARENA.halfWidth,
   halfDepth: ARENA.halfDepth,
-  obstacles: ARENA_PROPS.map((prop) => ({ x: prop.x, z: prop.z, hw: prop.w / 2, hh: prop.d / 2 })),
+  obstacles: ARENA_PROPS.map((prop) => ({
+    x: prop.x,
+    z: prop.z,
+    hw: prop.w / 2,
+    hh: prop.d / 2,
+    h: prop.h,
+  })),
 };
 
 const drill = createDrill(simWorld);

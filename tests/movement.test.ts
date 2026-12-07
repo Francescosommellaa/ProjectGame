@@ -350,22 +350,69 @@ describe('drill bots use the step', () => {
     expect(gap(player, enemy)).toBeGreaterThan(before + 1);
   });
 
-  it('refuses the step in windup and active but spends it in recovery, like the player', () => {
+  it('shares the phase gate with the player: no step in windup or active, free in recovery', () => {
     const { drill, enemy } = lineup();
     enemy.actor.pos.x = 0;
     enemy.actor.pos.z = DRILL.stepEngage * 0.72;
     requestAttack(enemy, 0);
+    // The gate the bot reads before it ever requests a step.
+    expect(canStepNow(enemy)).toBe(false);
 
-    const committed = Math.round((ATTACK.windup + ATTACK.active + SIM_STEP * 0.5) / SIM_STEP);
+    const committed = Math.round((ATTACK.windup + ATTACK.active - SIM_STEP) / SIM_STEP);
     for (let i = 0; i < committed; i += 1) stepDrill(drill, idle, SIM_STEP, open);
-    expect(enemy.attack.phase).toBe('recovery');
+    expect(enemy.attack.phase).toBe('active');
+    expect(canStepNow(enemy)).toBe(false);
+    // The swing never roots the body: the refused verb is the step, not movement.
+    expect(speedOf(enemy.actor)).toBeGreaterThan(1);
     expect(enemy.actor.stepTime).toBe(0);
-    expect(enemy.actor.stamina).toBe(STAMINA.max);
 
-    // The punish window is a movement window for bots as well.
     stepDrill(drill, idle, SIM_STEP, open);
     expect(enemy.attack.phase).toBe('recovery');
-    expect(enemy.actor.stepTime).toBeGreaterThan(0);
-    expect(enemy.actor.stamina).toBeCloseTo(STAMINA.max - STEP.cost, 5);
+    expect(canStepNow(enemy)).toBe(true);
+  });
+
+  it('needs a reaction beat before it can swing at a target it just saw', () => {
+    const { drill, enemy } = lineup();
+    enemy.actor.pos.x = 0;
+    enemy.actor.pos.z = 1.6;
+    // The think cadence is already due: only the reaction beat can hold the swing.
+    enemy.ai.think = 0;
+
+    stepDrill(drill, idle, SIM_STEP, open);
+    expect(enemy.attack.phase).toBe('idle');
+    expect(enemy.ai.react).toBeGreaterThan(0);
+
+    const beats = Math.round((DRILL.reaction + SIM_STEP * 2) / SIM_STEP);
+    for (let i = 0; i < beats; i += 1) stepDrill(drill, idle, SIM_STEP, open);
+    expect(enemy.attack.phase).not.toBe('idle');
+  });
+
+  it('does not chase, step or swing at a body behind cover', () => {
+    const walled: SimWorld = {
+      halfWidth: 15,
+      halfDepth: 10,
+      obstacles: [{ x: 0, z: -1.3, hw: 2.4, hh: 0.25, h: 2.1 }],
+    };
+    const drill = createDrill(walled);
+    const player = playerOf(drill);
+    const enemy = drill.combatants.find((entry) => entry.id === 'enemy-a');
+    if (!enemy) throw new Error('enemy-a missing from the drill roster');
+    player.actor.pos.x = 0;
+    player.actor.pos.z = 0;
+    // Inside sight range, but the wall sits between the two bodies.
+    enemy.actor.pos.x = 0;
+    enemy.actor.pos.z = -2.8;
+    for (const other of drill.combatants) {
+      if (other === player || other === enemy) continue;
+      other.actor.pos.x = other.faction === 'enemy' ? 13.5 : -13.5;
+      other.actor.pos.z = -9;
+    }
+
+    for (let i = 0; i < Math.round(1.6 / SIM_STEP); i += 1) stepDrill(drill, idle, SIM_STEP, walled);
+
+    expect(player.actor.hp).toBe(player.actor.maxHp);
+    expect(enemy.attack.phase).toBe('idle');
+    // It never spends a step on something it cannot see.
+    expect(enemy.actor.stamina).toBe(STAMINA.max);
   });
 });

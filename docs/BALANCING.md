@@ -67,8 +67,37 @@ carica/colpo sono quelli del giocatore, non una variante per bot.
 
 Verificato da `tests/movement.test.ts` (risposta, inversione, stop, throttle analogico, flusso su
 muro e spigolo, nessun guadagno di velocità, passo, cooldown, gate di stamina, finestra di attacco,
-passo dei bot in ingaggio e ritirata, layout dei due stick, determinismo). Suite completa: 63 test
+passo dei bot in ingaggio e ritirata, layout dei due stick, determinismo). Suite completa: 67 test
 verdi su 6 file.
+
+## 3.1 Movimento in attacco, copertura e pressione dei bot (implementato, playtest 7 dic)
+
+Il fondatore ha giocato la build e ha riportato: attaccare quasi ferma il personaggio, i bot sono
+velocissimi e reagiscono all'istante, non c'è via di fuga, i muri non parano i colpi. Le cause erano
+numeriche, non di sensazione:
+
+| Problema | Causa misurata | Correzione |
+| --- | --- | --- |
+| Attacco che radica | mobilità 0,45 / 0,2 / 0,55 | 0,85 / 0,78 / 0,95: l'arco impegna il colpo, non i piedi |
+| Nessuna fuga | attacco lento + bot a 0,9 di throttle e inseguimento continuo | bot a 0,82 (~4,2 m/s contro 5,1) e memoria limitata |
+| Bot onniscienti | targeting su tutta la lista, senza linea di vista né raggio | `DRILL.sight` 9 m + `hasLineOfSight`, memoria 1,3 s |
+| Reazione istantanea | mira riscritta ogni frame e commit sulla posizione viva | `DRILL.reaction` 0,45 s, mira a cadenza `DRILL.track` 0,18 s, `think` 1,05–1,55 s |
+| Muri che non parano | il test dell'arco ignorava gli ostacoli | copertura ≥ `ATTACK.coverHeight` (1,2 m) ferma il colpo; le casse basse no |
+
+Copertura: la stessa linea di vista decide percezione dei bot e fendente, quindi un muro è
+protezione e informazione insieme. Il peek funziona: si esce, si colpisce, si rientra.
+
+Misure headless del 7 dic (simulazione, non playtest umano):
+
+- Duello 1v1 contro una sentinella, 12 s: 6 fendenti, 93% a segno su un bersaglio fermo, 83% su uno
+  che strafea. I bot colpiscono ancora; non sono passivi.
+- Drill completo, giocatore fermo: primo fendente a 1,28 s, primo colpo subito a 1,55 s, una morte
+  in 20 s (con l'attacco che radicava il tempo di vita era di pochi secondi).
+- Drill completo, giocatore dietro il muro ovest: zero colpi subiti in 20 s.
+
+Calibrazione aperta: se in pollice i bot risultano troppo passivi si alza `sight` o `botThrottle`,
+non la mira istantanea; se il fendente sembra troppo gratuito si abbassa `windupMobility`, non la
+velocità di corsa. La sensazione reale con due pollici resta da verificare su hardware.
 
 ## 4. Stamina (implementato)
 

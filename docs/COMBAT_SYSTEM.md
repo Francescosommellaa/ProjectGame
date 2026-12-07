@@ -21,17 +21,23 @@ Ogni attacco attraversa tre fasi dichiarate:
 
 | Fase | Significato | Comportamento |
 | --- | --- | --- |
-| `windup` | anticipazione | mobilità ridotta; l'avversario può leggere il colpo |
-| `active` | hitbox attiva | il colpo può colpire; nessuna nuova decisione |
-| `recovery` | recupero | mobilità ridotta; finestra di punizione |
+| `windup` | anticipazione | mobilità 0,85; l'avversario può leggere il colpo |
+| `active` | hitbox attiva | mobilità 0,78; il colpo può colpire; nessuna nuova decisione |
+| `recovery` | recupero | mobilità 0,95; finestra di punizione |
 
 - L'input durante le fasi viene bufferizzato per una finestra breve, non eseguito a sorpresa.
 - Il facing viene impegnato al momento del colpo: durante `windup` e `active` non si può ruotare
   l'area. È ciò che rende la telegrafia onesta.
 - Un fendente colpisce ogni bersaglio una sola volta.
-- Il movimento durante l'attacco è moltiplicato per la mobilità della fase/classe.
+- Il fendente impegna l'arco, non i piedi: la mobilità resta 0,85/0,78/0,95. Attaccare non
+  radica il personaggio, quindi uno scambio ha una via d'uscita e il footwork resta il verbo
+  principale. Il piccolo peso sulle fasi serve a leggere il corpo, non a togliere il controllo.
 - Annullare il recupero con il passo è consentito a costo di stamina: è una scelta, non un default.
   In carica e nel colpo il passo è rifiutato, altrimenti la telegrafia si sposterebbe con il corpo.
+- **La copertura para il colpo.** L'arco è fermato da qualunque ostacolo alto almeno
+  `ATTACK.coverHeight` (1,2 m): muri e pilastri proteggono davvero, le casse basse no. La stessa
+  linea di vista decide la percezione dei bot, quindi un muro è sia protezione sia informazione, e
+  il peek-and-hit funziona: si esce, si colpisce, si rientra.
 - Le hitbox sono forme dichiarative (arco, cerchio, linea, proiettile) valutate dal server.
 
 ## 3. Classi e compensazioni
@@ -79,11 +85,19 @@ solo ciò che una regola esplicita consente, con durata e area dichiarate.
 
 ## 7. Bot
 
-- Percezione dalla posizione del bot, non dal server intero; memoria dell'ultima posizione nota.
-- Latenza di reazione e di decisione parametrica; errori deliberati.
-- Nessuna schivata perfetta, nessuna conoscenza onnisciente, nessun aimbot.
+- Percezione dalla posizione del bot, non dal server intero: raggio `DRILL.sight` (9 m) e linea di
+  vista (`hasLineOfSight`). Un muro nasconde il corpo: il bot non lo insegue e non ci spara
+  attraverso.
+- Memoria dell'ultima posizione nota (`DRILL.memory`, 1,3 s): il bot cammina dove ti ha visto,
+  poi torna al suo posto. Non è onnisciente.
+- Latenza di reazione e di decisione parametrica: `DRILL.reaction` (0,45 s) prima del primo
+  fendente, cadenza di mira `DRILL.track` (0,18 s) invece di un servo per frame, `think` 1,05–1,55 s
+  fra due colpi. Il colpo parte con la mira di un istante prima: un sidestep è una schivata vera.
+- I bot camminano a `DRILL.botThrottle` (0,82, cioè ~4,2 m/s contro i 5,1 del giocatore):
+  disingaggiare è sempre possibile, restare a contatto è una scelta.
 - Il passo è lo stesso verbo del giocatore: le sentinelle lo spendono in ingaggio (fuori portata,
-  entro 4,4 m) e in ritirata, con gli stessi costi, cooldown e rifiuto in carica/colpo.
+  entro 3,6 m) e in ritirata, con gli stessi costi, cooldown e rifiuto in carica/colpo, e solo su un
+  bersaglio che vedono.
 - Difficoltà = qualità delle decisioni, non bonus di statistiche.
 
 ## 8. Duello 1v1 (banco di prova)
@@ -132,8 +146,11 @@ Il primo taglio serve a rendere leggibile il combattimento prima di aggiungere a
 - **Verifica** — `tests/combat.test.ts`: ordine e durata delle fasi, commit del facing, un colpo per
   bersaglio, bordo dell'arco, nessun fuoco amico, morte e respawn, ripristino di vita e stamina al
   respawn, mobilità ridotta, determinismo del drill, buffer che non ripete il colpo,
-  immobilizzazione durante il respawn, ripetizione in tenuta senza ri-mirare durante il commit.
-  `tests/controls.test.ts` copre mapping dei lati, inversione, clamp e normalizzazione del layout.
+  immobilizzazione durante il respawn, ripetizione in tenuta senza ri-mirare durante il commit,
+  mobilità mai azzerata in attacco, colpo fermato dalla copertura alta e non dalle casse basse.
+  `tests/movement.test.ts` copre il gate di fase dei bot, il battito di reazione e l'invisibilità
+  dietro copertura (niente inseguimento, passo o fendente). `tests/controls.test.ts` copre mapping
+  dei lati, inversione, clamp e normalizzazione del layout.
 
 **Non ancora implementato:** knockback e rendimenti decrescenti, resa della morte oltre al
 rovesciamento, classi d'arma, proiettili, abilità, condizioni di vittoria del duello 1v1, autorità

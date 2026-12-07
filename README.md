@@ -27,6 +27,8 @@ npm run build
 - Camera fissa: fov 42°, distanza costante, stage 16:9. Ogni dispositivo vede lo stesso campo.
 - Movimento con accelerazione, cambio direzione, flusso tangenziale su muri e spigoli, sprint a
   raffica con stamina e recupero, passo direzionale sterzabile su ogni attore.
+- Fendente che non radica: si attacca in corsa; i muri alti fermano i colpi, i bot vedono solo con
+  linea di vista e con un tempo di reazione, quindi cover e peek sono reali.
 - Input: due stick touch (sinistro movimento, destro mira + attacco), dinamici o fissi,
   invertibili e riposizionabili dal pannello Controlli; WASD, mouse, Shift. L'attacco si ripete in
   tenuta; sul controllo di traversata la pressione è il passo e la tenuta lo scatto. **Nessuna mira
@@ -66,9 +68,9 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ## Verifiche
 
 - `npm run typecheck` pulito.
-- `npm test`: 63 test (viewport su 10 formati, movimento/passo/stamina/collisioni/determinismo,
-  combattimento e ripetizione in tenuta, layout stick, passo dei bot, contratti materiali e
-  personaggio).
+- `npm test`: 67 test (viewport su 10 formati, movimento/passo/stamina/collisioni/determinismo,
+  combattimento e ripetizione in tenuta, mobilità in attacco, copertura e linea di vista, layout
+  stick, percezione e reazione dei bot, contratti materiali e personaggio).
 - `npm run build`: build di produzione riuscita (650 kB JS, 170 kB gzip).
 
 ## Limiti dichiarati

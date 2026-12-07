@@ -5,9 +5,17 @@
  * sees is exactly what can hit them.
  */
 
-import { ATTACK, STAMINA } from '../core/config';
+import { ATTACK, DRILL, STAMINA } from '../core/config';
 import { clamp } from '../core/math';
-import { canStep, createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
+import {
+  canStep,
+  createActor,
+  hasLineOfSight,
+  stepActor,
+  type ActorState,
+  type MoveIntent,
+  type SimWorld,
+} from './sim';
 
 export type Faction = 'player' | 'ally' | 'enemy';
 
@@ -32,8 +40,22 @@ export interface Combatant {
   anchor: { x: number; z: number };
   /** Seconds left before returning to the arena; 0 while standing. */
   downed: number;
-  /** Deterministic bot bookkeeping; inert for the player. */
-  ai: { think: number; rank: number };
+  /**
+   * Deterministic bot bookkeeping; inert for the player. `react` is the beat a
+   * human needs before acting, `track` refreshes the aim point on a cadence and
+   * `memory`/`seen` remember what the bot last saw and for how long.
+   */
+  ai: {
+    think: number;
+    rank: number;
+    react: number;
+    track: number;
+    memory: number;
+    seen: boolean;
+    aimAngle: number;
+    lastX: number;
+    lastZ: number;
+  };
 }
 
 export interface HitEvent {
@@ -65,7 +87,17 @@ export function createCombatant(
     attack: { phase: 'idle', time: 0, cooldown: 0, hitIds: [] },
     anchor: { x, z },
     downed: 0,
-    ai: { think: 0, rank: 0 },
+    ai: {
+      think: 0,
+      rank: 0,
+      react: 0,
+      track: 0,
+      memory: 0,
+      seen: false,
+      aimAngle: 0,
+      lastX: x,
+      lastZ: z,
+    },
   };
 }
 
@@ -172,6 +204,17 @@ function respawn(combatant: Combatant): void {
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
   combatant.attack.hitIds.length = 0;
+  // A respawned construct starts from a clean read of the world: no stale aim
+  // point and no memory of where the target was before it went down.
+  const ai = combatant.ai;
+  ai.think = DRILL.think[ai.rank % DRILL.think.length];
+  ai.react = 0;
+  ai.track = 0;
+  ai.memory = 0;
+  ai.seen = false;
+  ai.aimAngle = actor.facing;
+  ai.lastX = combatant.anchor.x;
+  ai.lastZ = combatant.anchor.z;
 }
 
 function down(combatant: Combatant, respawnAfter: number): void {
@@ -214,12 +257,26 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
   stepActor(combatant.actor, STEP_INTENT, dt, world);
 }
 
-function strikeReaches(attacker: Combatant, target: Combatant): boolean {
+function strikeReaches(attacker: Combatant, target: Combatant, world: SimWorld): boolean {
   const dx = target.actor.pos.x - attacker.actor.pos.x;
   const dz = target.actor.pos.z - attacker.actor.pos.z;
   const distance = Math.hypot(dx, dz);
   if (distance > ATTACK.reach) return false;
   if (distance < 1e-4) return true;
+  // Cover is real: a wall between the two bodies stops the arc. Peeking works
+  // because the same walls hide the body from a bot's sight.
+  if (
+    !hasLineOfSight(
+      world,
+      attacker.actor.pos.x,
+      attacker.actor.pos.z,
+      target.actor.pos.x,
+      target.actor.pos.z,
+      ATTACK.coverHeight,
+    )
+  ) {
+    return false;
+  }
   const forwardX = Math.sin(attacker.actor.facing);
   const forwardZ = Math.cos(attacker.actor.facing);
   const cos = (dx * forwardX + dz * forwardZ) / distance;
@@ -234,7 +291,11 @@ function hostile(a: Combatant, b: Combatant): boolean {
  * Resolves every active swing for one simulation step. One hit per target per
  * swing, no friendly fire, no target acquisition: the arc and the facing decide.
  */
-export function resolveSwings(combatants: readonly Combatant[], respawnAfter: number): HitEvent[] {
+export function resolveSwings(
+  combatants: readonly Combatant[],
+  respawnAfter: number,
+  world: SimWorld,
+): HitEvent[] {
   const hits: HitEvent[] = [];
 
   for (const attacker of combatants) {
@@ -242,7 +303,7 @@ export function resolveSwings(combatants: readonly Combatant[], respawnAfter: nu
     for (const target of combatants) {
       if (target === attacker || !isAlive(target) || !hostile(attacker, target)) continue;
       if (attacker.attack.hitIds.includes(target.id)) continue;
-      if (!strikeReaches(attacker, target)) continue;
+      if (!strikeReaches(attacker, target, world)) continue;
 
       attacker.attack.hitIds.push(target.id);
       target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);

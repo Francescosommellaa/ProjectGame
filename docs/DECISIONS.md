@@ -130,6 +130,37 @@ in mano ai bot: le sentinelle spendono il passo in ingaggio e in ritirata attrav
 sensazione con un pollice reale non è ancora misurata: resta un punto di playtest dichiarato in
 `BALANCING.md`.
 
+## D10 — Il fendente non radica, i bot vedono come un umano, i muri parano · 7 dic 2026 · implementata
+
+Il founder ha giocato la build e ha riportato quattro problemi concreti: attaccare quasi ferma il
+personaggio e non lascia vie di fuga, i bot sono velocissimi e reagiscono all'istante (sanno sempre
+dove sei), e i muri non fermano i colpi. Sono difetti di modello, non di pelle.
+
+Decisione:
+
+1. **L'arco impegna il colpo, non i piedi** — la mobilità in attacco passa da 0,45/0,2/0,55 a
+   0,85/0,78/0,95. Attaccare resta un piccolo peso leggibile, ma non toglie il controllo: chi si
+   trova in uno scambio può sempre disimpegnarsi. Il passo resta rifiutato in carica e nel colpo
+   perché sposterebbe la telegrafia, non perché il corpo sia fermo.
+2. **La copertura è reale** — il fendente controlla la linea di vista con gli stessi ostacoli della
+   simulazione: muri e pilastri alti almeno 1,2 m fermano il colpo, le casse basse no. La stessa
+   linea di vista governa la percezione dei bot, quindi il muro è protezione e informazione.
+3. **I bot non sono onniscienti** — percepiscono entro 9 m e solo con linea di vista; ricordano
+   l'ultima posizione nota per 1,3 s e poi tornano al loro posto. Niente inseguimento attraverso un
+   muro, niente fendente attraverso la pietra.
+4. **Il tempo di reazione è umano** — 0,45 s di battito alla prima acquisizione, mira aggiornata a
+   cadenza 0,18 s invece che ogni frame, 1,05–1,55 s fra due fendenti. Il colpo parte con la mira di
+   un istante prima: un sidestep è una schivata.
+5. **I bot camminano più piano del giocatore** (0,82 di throttle, ~4,2 m/s contro 5,1): restare a
+   contatto è una loro scelta e una tua decisione, non un destino. Il passo resta lo stesso verbo,
+   agli stessi costi, e ora richiede un bersaglio visibile.
+
+Conseguenze: `src/sim/sim.ts` espone `hasLineOfSight` (Liang–Barsky sugli stessi AABB della
+collisione) e gli ostacoli portano l'altezza; `combat.ts` lo usa in `strikeReaches`; `drill.ts`
+implementa percezione, memoria, reazione e mira a cadenza. I contratti nuovi sono in
+`tests/combat.test.ts` e `tests/movement.test.ts`. Le misure headless e la calibrazione aperta sono
+in `BALANCING.md` §3.1; la sensazione con due pollici resta da verificare su hardware.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (durata round, tempi artefatto, round per vittoria) — proposti in
