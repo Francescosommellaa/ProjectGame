@@ -789,6 +789,16 @@ function frame(now: number): void {
     const callout = map.calloutAt(actor.pos.x, actor.pos.z);
     hud.setZone(callout?.name ?? 'Territorio', concealedNow);
     if (playable) refreshMinimap();
+
+    const roundTimer = document.getElementById('roundTimer');
+    if (roundTimer) {
+      const remaining = match.bomb.status === 'planted' || match.bomb.status === 'defusing' || match.bomb.status === 'planting'
+        ? match.bomb.fuseRemaining
+        : Math.max(0, match.roundDuration - match.skirmish.elapsed);
+      const mm = Math.floor(remaining / 60);
+      const ss = Math.ceil(remaining % 60);
+      roundTimer.textContent = `${mm}:${String(ss).padStart(2, '0')} ${match.bomb.status}`;
+    }
   }
 
   hintClock += dt;

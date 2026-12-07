@@ -354,6 +354,51 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
   const skirmish = match.skirmish;
   const beforeElapsed = skirmish.elapsed;
 
+  // Auto-interactions: attackers plant when standing on a site; defenders defuse
+  // when standing next to the planted bomb. Keeps the round playable for bots.
+  if (!match.roundOver) {
+    if (match.bomb.status === 'idle' || match.bomb.status === 'planting') {
+      if (match.bomb.status === 'idle') {
+        for (const combatant of skirmish.combatants) {
+          if (!isAlive(combatant)) continue;
+          if (teamOfFaction(combatant.faction) !== 'attack') continue;
+          const site = skirmish.map.siteAt(combatant.actor.pos.x, combatant.actor.pos.z);
+          if (site) {
+            startPlant(match, combatant.id, site.id as 'A' | 'B');
+            break;
+          }
+        }
+      }
+    }
+    if (match.bomb.status === 'planted') {
+      for (const combatant of skirmish.combatants) {
+        if (!isAlive(combatant)) continue;
+        if (teamOfFaction(combatant.faction) !== 'defend') continue;
+        if (!match.bomb.pos) continue;
+        if (distance(combatant.actor.pos, match.bomb.pos) <= 2.5) {
+          startDefuse(match, combatant.id);
+          break;
+        }
+      }
+    }
+  }
+
+  // Cancel plant if planter leaves the site.
+  if (match.bomb.status === 'planting' && match.bomb.planterId) {
+    const planter = combatantById(match, match.bomb.planterId);
+    if (planter && isAlive(planter)) {
+      const site = match.bomb.site ? skirmish.map.siteAt(planter.actor.pos.x, planter.actor.pos.z) : null;
+      if (!site || site.id !== match.bomb.site) cancelPlant(match);
+    }
+  }
+  // Cancel defuse if defuser moves away from the bomb.
+  if (match.bomb.status === 'defusing' && match.bomb.defusingById && match.bomb.pos) {
+    const defuser = combatantById(match, match.bomb.defusingById);
+    if (defuser && isAlive(defuser)) {
+      if (distance(defuser.actor.pos, match.bomb.pos) > 2.5) cancelDefuse(match);
+    }
+  }
+
   // Buffer attack input for the player.
   match.buffer = Math.max(0, match.buffer - dt);
   // We delegate movement/combat to stepSkirmish, which also buffers player

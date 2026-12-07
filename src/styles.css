@@ -623,6 +623,23 @@ body {
 }
 .touch-hint.gone { opacity: 0; }
 
+.round-timer {
+  position: absolute;
+  left: 50%;
+  top: calc(14px * var(--ui));
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(16px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--parchment);
+  padding: calc(4px * var(--ui)) calc(12px * var(--ui));
+  background: rgba(8, 14, 11, 0.55);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  z-index: 2;
+}
+
 .debug {
   position: absolute;
   right: calc(18px * var(--ui));
