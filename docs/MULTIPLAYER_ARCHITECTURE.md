@@ -44,6 +44,10 @@ Client (Three.js) ── wss ──► Match server (Node 22 + ws) ──► ris
 
 Requisito critico del brief §14.
 
+**Stato attuale (I1b):** le regole di LoS e cespugli sono implementate in `src/sim/visibility.ts` e
+usate dai bot e dal client della prova. Non esiste ancora uno snapshot server: la garanzia
+architetturale descritta sotto arriva con I3. La build non dichiara multiplayer online.
+
 - Il server calcola la linea di vista per ogni giocatore dall'**attore**, non dalla camera.
 - Un nemico non visibile **non compare** nello snapshot: niente modello, barra, nome, ombra,
   particella o indicatore.

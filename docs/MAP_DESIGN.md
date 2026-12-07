@@ -1,8 +1,9 @@
 # Map design
 
-**Stato: nessuna mappa competitiva implementata.** L'arena di I1 è un banco di prova per movimento,
-collisioni, materiali e camera. Questo documento fissa la grammatica che la prima mappa (I3) dovrà
-rispettare.
+**Stato: Emberhold implementata e giocabile contro i bot.** La mappa competitiva esiste come dato in
+`src/sim/map.ts`; collisioni, occlusori e navigazione derivano dalla stessa griglia. Bomba/artefatto,
+round e cambio lato sono rimandati: questa fase valida spazio, corsie, visibilità e rotazioni con una
+prova 4v4 a respawn. L'arena 30 × 20 di I1 è stata rimossa.
 
 ## 1. Requisiti di una mappa principale
 
@@ -14,69 +15,119 @@ rispettare.
 - Rotazioni possibili in tempi confrontabili: nessun lato deve arrivare gratis.
 - Copertura per mischia, distanza e abilità: nessun corridoio che premia una sola classe.
 
-## 2. Schema logico
+## 2. Emberhold — schema reale
 
 ```
-                 DEFENDER SPAWN
-                /      |       \
-            A SITE    MID     B SITE
-              |        |         |
-            A MAIN   MID MAIN   B MAIN
-                \      |       /
-                 ATTACKER SPAWN
+                    DIFENSORI (nord)
+                 A link        B link
+                    |            |
+              A SITE — MID — B SITE
+                 |       |       |
+            A lunga   mid main   B tunnel
+                 \       |       /
+                 ATTACCANTI (sud)
 ```
 
-Lo schema è logica, non geometria: la mappa reale deve avere forma originale, percorsi alternativi e
-incroci tattici.
+- **Dimensioni**: 60 × 46 m, griglia autoriale 2 m (30 × 23 celle). Il piano di gioco è 56 × 42 m.
+- **A ovest**: piazza ampia e aperta, pavimento terracotta, quattro ingressi reali; A lunga scende a
+  sud-ovest, A short arriva da mid, A link dal retro difensore.
+- **B est**: cortile compatto e coperto; B tunnel scende a sud-est, B finestra arriva da mid, B link
+  dal retro difensore.
+- **Mid**: santuario che spezza la linea centrale; mid main collega i due siti ma non porta
+  direttamente a B tunnel. Il corridoio difensore dietro il santuario è l'accesso rapido al mid.
+- **Spawn**: attaccanti a sud (hub a `0, 19.5`), difensori a nord (`0, -19.5`). La linea di vista tra
+  ogni coppia di spawn è bloccata: 16/16 coppie verificate.
+- **Bordo**: anello perimetrale basso (0,9 m), sotto la soglia di occlusione e sotto la camera fissa.
+  Ferma il corpo, non lo sguardo; il muro alto resta all'interno.
 
-## 3. Regole spaziali
+## 3. Misure verificate
 
-1. **Tempi**: dalla spawn attaccante a ciascun sito, il percorso più veloce deve essere comparabile;
-   le rotazioni difensive devono costare più di un riposizionamento breve.
-2. **Visibilità**: ogni sito ha almeno due angoli ciechi reali e almeno un punto di osservazione
-   contestabile. Nessuna linea di tiro lunga e sicura che domini un sito.
-3. **Copertura**: ogni area di combattimento ha copertura bassa (movimento) e alta (riparo), con
-   altezze dichiarate; le hitbox coincidono con la geometria visibile.
-4. **Mid**: chi lo controlla ottiene rotazioni più rapide e informazione, non la vittoria.
-5. **Clutch**: devono esistere posti dove un giocatore può vincere un 1v2 usando spazio e timing.
-6. **Leggibilità**: materiali e palette distinguono sito, main, mid e spawn senza minimappa.
+Valori calcolati dalla griglia di navigazione (cella 1 m, raggio 0,45 m) e asseriti da
+`tests/map.test.ts`:
 
-## 4. Formato dati (previsto I3)
+| Voce | Valore |
+| --- | --- |
+| Celle percorribili (griglia 2 m) | 385 |
+| Celle di navigazione percorribili | 1.337 |
+| Celle orfane | 0 |
+| Ingressi sito A | 4 |
+| Ingressi sito B | 3 |
+| Spawn attaccanti → centro A | 30 m |
+| Spawn attaccanti → centro B | 35 m |
+| Spawn difensori → centro A | 26 m |
+| Spawn difensori → centro B | 22 m |
+| Rotazione difensore A ↔ B | 24 m |
+| Scarto corsie attaccanti | 14,3% (soglia test < 20%) |
+| Scarto rotazioni difensori | 15,4% (soglia test < 25%) |
 
-La mappa è dato, non codice:
+La corsia B è più lunga della A, ma la rotazione difensiva su B è più corta: B è leggermente
+difensiva, A leggermente offensiva. È un'asimmetria voluta, non un caso.
 
-```ts
-interface MapDefinition {
-  id: string;
-  bounds: { halfWidth: number; halfDepth: number };
-  spawns: { attackers: Vec2[]; defenders: Vec2[] };
-  sites: { id: 'A' | 'B'; plantZone: { x: number; z: number; r: number } }[];
-  props: { kind: PropKind; x: number; z: number; w: number; d: number; h: number }[];
-  occluders: { x: number; z: number; w: number; d: number; h: number }[];
-  lighting: { key: string; fill: string; exposure: number };
-}
-```
+## 4. Cespugli e line of sight
 
-Il compilatore produce geometria, collisioni e volumi di occlusione dagli stessi dati. Un validatore
-verifica: siti raggiungibili, spawn non visibili, nessun prop dentro uno spawn, nessun corridoio
-senza uscita.
+- 17 patch di cespugli, tutte fuori dagli spawn e non sovrapposte a geometria alta.
+- Un corpo **dentro** un cespuglio è occultato: non viene disegnato, non compare in minimappa e non
+  entra nella percezione dei bot.
+- Si rivela se un nemico è entro **2,1 m**, se attacca (**0,85 s**) o se subisce danno (**1,3 s**).
+- I cespugli coprono almeno cinque callout diversi (siti, mid, corsie, hall): non sono decorazione.
+- La LoS è calcolata dalla posa dell'attore, mai dalla camera. Bloccano solo volumi alti almeno
+  **1,7 m**. L'altare di A (1,15 m) ferma il corpo ma non lo sguardo; il santuario di mid (3,4 m)
+  blocca la linea centrale.
+- La minimappa mostra pavimento, muri, coperture, cespugli, siti, spawn e solo gli attori visibili.
 
-## 5. Occlusione e LoS
+## 5. Bot come validatori della mappa
 
-- Gli occludenti sono volumi, non texture.
-- Il server calcola la linea di vista dalla posizione dell'attore, mai dalla camera.
-- Il terreno è sempre visibile; gli avversari no.
-- La minimappa mostra solo informazione legittima: mappa, alleati, obiettivo, segnali di squadra.
+Prova 4v4: il giocatore + 3 alleati contro 4 difensori (`src/sim/skirmish.ts`).
 
-## 6. Criteri di revisione
+- **Attaccanti**: due entry su A, una su B. Il giocatore è il quarto attaccante e non riceve input
+  automatici: resta fermo se non gioca.
+- **Difensori**: un anchor e un lurker per sito; i lurker sono i rotatori designati.
+- **Percezione**: solo `visibleEnemies` con LoS e cespugli. Nessun bot conosce un nemico dietro un
+  muro o in un cespuglio non rivelato.
+- **Decisioni**: hold point, pattugliamento, ingaggio entro 13 m, strafe laterale, arretramento sotto
+  portata, memoria breve dell'ultimo bersaglio, reagibilità ritardata (0,32 s + spread).
+- **Rotazioni**: quando un sito ha più nemici visibili dell'altro, i lurker ruotano dopo un ritardo;
+  non attraversano il mid allo scoperto per magia.
+- **Respawn 3 s**: espediente della prova mappa, non la regola competitiva.
 
-- Due attacchi coordinati su siti diversi devono essere possibili.
-- Un difensore deve poter recuperare un sito senza attraversare l'intera mappa allo scoperto.
-- I tempi di rotazione devono essere misurati e documentati nella mappa.
-- La mappa deve essere memorizzabile: tre landmark riconoscibili per sito.
+Test dedicati: `tests/skirmish.test.ts` verifica roster, nessun nemico visibile dagli spawn,
+determinismo, assenza di clipping, raggiungimento di A e B, almeno un combattimento reale e
+spostamento dei bot.
 
-## 7. Arenas di test
+## 6. Formato dati (implementato)
 
-L'arena I1 usa la stessa tabella per collisioni e geometria (`ARENA_PROPS` in
-`src/core/config.ts`): pilastri, casse e muretti. Serve a verificare che ciò che si vede blocchi
-davvero, non a rappresentare una mappa competitiva.
+La mappa è dato, non geometria scritta a mano nel renderer:
+
+- `GRID`: 23 righe di 30 caratteri (`#`, `.`, `A`, `B`, `M`, `S`, `D`).
+- `compileWalls()` fonde le celle bloccate in `WallRect` con altezza: 3,2 m per i muri interni,
+  0,9 m per l'anello perimetrale.
+- `PROPS`: coperture solide con `kind`, `w`, `d`, `h`; l'altezza decide anche l'occlusione.
+- `SITES`, `SPAWNS`, `CALLOUTS`, `HOLD_POINTS`: dati di gioco e presentazione.
+- `NavGrid`: griglia 1 m con BFS e string-pulling; `findPath`, `distance`, `lineClear`.
+- `TacticalMap` espone `isFree`, `bushAt`, `siteAt`, `calloutAt`, `sightBlocked`, `spawnPoint`.
+
+Il renderer (`src/render/mapView.ts`) legge gli stessi `walls`/`props`/`bushes`/`sites`: ciò che si
+vede è ciò che collide. Nessuna geometria decorativa entra nella simulazione.
+
+## 7. Criteri di revisione
+
+Verificati ora:
+
+- Due attacchi coordinati su A e B sono possibili con tre attaccanti bot.
+- Un difensore può recuperare un sito senza attraversare tutta la mappa: la rotazione A ↔ B è 24 m.
+- I tempi di rotazione sono misurati e testati (tabella §3).
+- Ogni sito ha almeno tre landmark riconoscibili: A altare, torre, statua; B cristallo, pilastri,
+  low wall/tunnel.
+- Nessun prop dentro uno spawn, nessuno spawn in un cespuglio, nessuna cella di navigazione orfana.
+
+Non verificati (richiedono playtest umano o server):
+
+- Bilanciamento reale fra squadre diverse da quella di bot.
+- Tenuta del ritmo con bomba, timer e round.
+- Latenza e riconciliazione del multiplayer.
+
+## 8. Bomba e round: rinviati
+
+Non sono implementati artefatto, piazzamento, attivazione, detonazione, timer di round, cambio lato o
+condizioni di vittoria. Le regole restano proposte in `COMPETITIVE_RULEBOOK.md`; la mappa è pronta ad
+accoglierle con i siti A/B e le relative aree di piazzamento, ma non le simula e non le mostra.

@@ -1,7 +1,8 @@
 # Balancing
 
-**Stato: solo movimento, sprint e stamina.** Il combattimento non esiste ancora; i valori sotto sono
-gli unici in gioco e sono centralizzati in `src/core/config.ts`.
+**Stato: movimento, stamina, fendente, mappa Emberhold e prova bot 4v4.** Bomba/artefatto e round non
+esistono. I valori sono centralizzati in `src/core/config.ts`; la mappa è dato in `src/sim/map.ts`.
+Le misure di corsia vengono dalla griglia di navigazione, non da playtest umani.
 
 ## 1. Metodo
 
@@ -26,7 +27,7 @@ gli unici in gioco e sono centralizzati in `src/core/config.ts`.
 | Decelerazione | 44 m/s² | stop leggibile |
 | Contro-accelerazione | 52 m/s² | cambio direzione reattivo |
 | Raggio attore | 0,34 m | hitbox di movimento |
-| Arena di prova | 30 × 20 m | banco, non mappa competitiva |
+| Mappa di gioco | Emberhold 60 × 46 m | griglia 2 m, piano 56 × 42 m |
 
 ## 3. Stamina (implementato)
 
@@ -46,23 +47,51 @@ gli unici in gioco e sono centralizzati in `src/core/config.ts`.
 Verificato: nessun valore negativo, rigenerazione anche in movimento, impossibile partire senza
 stamina o da fermo, raffica limitata nel tempo.
 
-## 4. Combattimento (proposta, I2)
+## 4. Fendente (implementato)
 
-Non ci sono ancora numeri di danno, portata o recupero. Le classi sono descritte in
-`COMBAT_SYSTEM.md`; i valori entreranno in una tabella unica e saranno validati dall'harness.
+| Parametro | Valore |
+| --- | --- |
+| Carica | 0,28 s |
+| Finestra attiva | 0,10 s |
+| Recupero | 0,36 s |
+| Cooldown | 0,12 s |
+| Buffer input | 0,20 s |
+| Portata | 2,35 m |
+| Arco | 120° totali |
+| Danno | 18 |
+| Mobilità in carica/colpo/recupero | 45% / 20% / 55% |
 
-Target dichiarati:
+Il fendente è l'unico attacco; non ci sono classi, proiettili o knockback. Il target di un colpo
+pesante resta una proposta di `COMBAT_SYSTEM.md`, non un sistema implementato.
 
-- Un colpo pesante non deve essere semplicemente più forte: deve costare mobilità e recupero.
-- L'arco deve avere carica rapida, proiettile veloce e area contenuta, senza assistenza alla mira.
-- Il knockback deve avere rendimenti decrescenti e non togliere il controllo oltre la finestra
-  dichiarata.
+## 4b. Mappa e skirmish (implementati)
+
+| Voce | Valore |
+| --- | --- |
+| Corsia attaccanti → A / B | 30 m / 35 m |
+| Rotazione difensori A / B | 26 m / 22 m |
+| Rotazione A ↔ B | 24 m |
+| Ingressi A / B | 4 / 3 |
+| Celle di navigazione / orfane | 1.337 / 0 |
+| Prossimità cespuglio | 2,1 m |
+| Reveal attacco / danno | 0,85 s / 1,3 s |
+| Ingaggio bot | 13 m |
+| Portata di arresto bot | 92% della portata fendente |
+| Reazione bot | 0,32 s + spread |
+| Cadenza decisionale | 0,55 s + spread |
+| Rotazione bot | ritardo 7 s, trigger 2 nemici visibili |
+| Respawn prova mappa | 3 s |
+
+Corsia B più lunga e rotazione B più corta: B è leggermente difensiva, A leggermente offensiva.
+Lo scarto è asserito nei test (< 20% attaccanti, < 25% difensori), non solo dichiarato.
 
 ## 5. Cosa non è stato misurato
 
 - FPS su dispositivi fisici: nessun dato. Il debug HUD misura il frame locale, non un telefono.
 - Sensazione del joystick con pollici reali: richiede playtest.
-- Tempi di rotazione su mappa competitiva: la mappa non esiste.
-- Bilanciamento tra classi: il combattimento non esiste.
+- Tempi di rotazione percepiti da giocatori umani: la griglia dà 24 m, ma non c'è playtest.
+- Bilanciamento tra classi: non esistono classi; c'è un solo fendente.
+- Qualità delle decisioni dei bot fuori dalla prova 4v4: nessun dato oltre i test headless.
+- Round, artefatto e cambio lato: non implementati, quindi non misurabili.
 
 Questi punti restano aperti e non vanno presentati come risolti.

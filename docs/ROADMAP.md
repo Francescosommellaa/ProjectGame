@@ -52,8 +52,9 @@ Fatto e verificato:
   linguaggio carica/colpo/recupero e colori oro/menta/rosso brace. Per il giocatore l'arco resta
   visibile anche a riposo e mostra la mira manuale corrente.
 - Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici.
-- Verifica: `npm run typecheck` 0 errori, `npm test` 40 test verdi (aggiunti `tests/combat.test.ts`
-  e `tests/controls.test.ts`), `npm run build` riuscita (warning chunk >500 kB invariato).
+- Verifica: `npm run typecheck` 0 errori, `npm test` 61 test verdi (inclusi `tests/map.test.ts`,
+  `tests/skirmish.test.ts` e `tests/geometry.test.ts`), `npm run build` riuscita (warning chunk
+  >500 kB invariato).
 
 Pendente e dichiarato:
 
@@ -61,6 +62,34 @@ Pendente e dichiarato:
 - LOD di gameplay e compatibilità: non ancora implementato (nessun asset oltre il master).
 - Audio, particelle, feedback di impatto: appartengono a I2/I8.
 - Anteprima pubblica raggiungibile: build pronta; la pubblicazione richiede autorizzazione.
+
+## I1b — Emberhold, mappa competitiva e skirmish bot · fatto
+
+Consegna: prima mappa originale 4v4, dati di collisione/occlusione/navigazione da un'unica griglia,
+linea di vista e cespugli, presentazione Brawl-style, minimappa tattica e prova 4v4 contro bot.
+
+Fatto e verificato:
+
+- Emberhold 60 × 46 m su griglia 2 m: A/B/mid/spawn, A lunga, B tunnel, A short, B finestra, link
+  difensori e hold point. 385 celle percorribili, 1.337 celle di navigazione, 0 orfane.
+- Linea di vista bloccata solo da geometria ≥ 1,7 m; 16/16 coppie di spawn non si vedono.
+- Cespugli con occultamento, prossimità 2,1 m, reveal 0,85 s su attacco e 1,3 s su danno.
+- Quattro attaccanti (giocatore + 3 bot) contro quattro difensori; corsie, hold, lurk, rotazioni,
+  strafe, memoria breve e reazioni ritardate. I bot usano solo la visibilità legittima.
+- Presentazione: pavimenti tinti per zona, muri con cornice scura e lastra chiara, anello perimetrale
+  basso per la camera fissa, altare a A, santuario con braciere a mid, cristalli e stendardi ai siti,
+  cespugli a masse.
+- HUD: callout corrente, chip occultamento, minimappa con soli attori visibili.
+- Test: `npm test` 61 verdi; connettività, spawn, LoS, bush, corsie, determinismo e assenza di
+  clipping coperti; merge geometrico corretto per geometrie non indicizzate.
+- Verifica: typecheck 0, build riuscita, prova visiva in browser del rendering.
+
+Pendente:
+
+- Bomba/artefatto, timer, round, cambio lato e condizioni di vittoria (vedi
+  `COMPETITIVE_RULEBOOK.md`).
+- Playtest umano del ritmo e del bilanciamento delle corsie.
+- Visibilità autorevole lato server: oggi è applicata nel client della prova bot.
 
 ## I2 — Combat · pendente
 
@@ -76,11 +105,11 @@ Accettazione prevista:
 - Ogni attacco ha anticipazione leggibile e finestra di punizione.
 - Bot: nessuna informazione non disponibile a un umano; difficoltà basata sulle decisioni.
 
-## I3 — Competitive Vertical Slice · pendente
+## I3 — Competitive Vertical Slice · in corso (solo client/bot)
 
-Consegna: prima mappa originale con A/B/Mid/spawn/rotazioni, LoS e fog of war calcolate sul server,
+Consegna: mappa con A/B/Mid/spawn/rotazioni (fatta in I1b), LoS e fog of war calcolate sul server,
 server autoritativo con prediction/reconciliation/interpolazione, round, artefatto, cambio lati,
-HUD competitivo, riconnessione.
+HUD competitivo, riconnessione. Oggi esistono mappa, LoS, cespugli e bot; mancano server e round.
 
 Accettazione prevista:
 
@@ -133,10 +162,10 @@ rifinitura artistica.
 | `CHARACTER_SYSTEM.md` | anatomia, blend shape, rig, sculpt |
 | `GAME_DESIGN.md` | pilastri, modalità, economia |
 | `COMBAT_SYSTEM.md` | regole vincolanti, implementazione I2 |
-| `MAP_DESIGN.md` | grammatica delle mappe, implementazione I3 |
+| `MAP_DESIGN.md` | Emberhold implementata (prova bot); bomba/round rimandati |
 | `MULTIPLAYER_ARCHITECTURE.md` | autorità e visibilità, implementazione I3 |
-| `COMPETITIVE_RULEBOOK.md` | round e condizioni, implementazione I3 |
+| `COMPETITIVE_RULEBOOK.md` | round e condizioni, proposta; non implementato |
 | `BALANCING.md` | valori attuali e metodo |
 
-I cinque documenti di sistema descrivono regole già decise e dichiarano esplicitamente che
-l'implementazione non è iniziata: non contengono stato inventato.
+I documenti di sistema distinguono regole decise, parti implementate e parti ancora proposte. La
+mappa è implementata; round, artefatto e multiplayer restano dichiarati come non disponibili.

@@ -3,10 +3,12 @@
 Action RPG competitivo 3D, browser-first e mobile-first. Visuale dall'alto inclinata, ambientazione
 fantasy originale, Cerca e Distruggi 4v4 come nucleo competitivo.
 
-**Stato: I1 — Core Technology.** C'è un gioco 3D giocabile con movimento, sprint a stamina,
-collisioni, un fendente con telegraph in un drill PvE, camera competitiva e un personaggio
-parametrico con blend shape e animazioni mixate. **Non** esistono ancora multiplayer, account,
-PvE completo, shop o Battle Pass: non sono simulati e non vengono mostrati.
+**Stato: I1 + prima verticale di mappa.** C'è un gioco 3D giocabile con movimento, sprint a stamina,
+collisioni, un fendente con telegraph, camera competitiva, personaggio parametrico e **Emberhold**:
+una mappa 4v4 completa con due siti, mid, corsie, cespugli, linea di vista e sette bot (tre alleati
+e quattro avversari).
+La bomba/artefatto, il round e il multiplayer non esistono ancora: non sono simulati e non vengono
+mostrati.
 
 Il brief del founder è l'unica fonte di verità: [`docs/BRIEF.md`](docs/BRIEF.md).
 
@@ -20,10 +22,23 @@ npm test
 npm run build
 ```
 
+La presentazione predefinita è **PvP** (leggibilità competitiva). `?mode=pve` apre il profilo
+spettacolare PvE; `?mode=pvp` resta disponibile per i link diretti.
+
 ## Cosa c'è
 
 - Renderer Three.js con tone mapping ACES, ombre PCFSoft e materiali condivisi.
-- Arena 30×20 m con collisioni che coincidono con la geometria visibile.
+- **Emberhold**, mappa originale 60 × 46 m su griglia autoriale 2 m: spawn attaccanti a sud,
+  difensori a nord, sito A a ovest, sito B a est, mid conteso, A lunga, B tunnel, A short, B finestra,
+  link difensori e hold point. Collisioni, occlusori e griglia di navigazione derivano dagli stessi
+  dati.
+- **Cespugli**: un corpo dentro un cespuglio non viene disegnato né conosciuto dai bot; si rivela
+  stando entro 2,1 m, attaccando (0,85 s) o subendo danno (1,3 s).
+- **Visibilità**: la linea di vista è bloccata solo da geometria alta almeno 1,7 m; i muri bassi
+  fermano il corpo, non lo sguardo. La minimappa mostra solo attori visibili.
+- **Prova bot 4v4**: il giocatore + 3 alleati contro 4 difensori. I bot percorrono le corsie,
+  tengono gli angoli, si nascondono nei cespugli, ruotano quando un sito è sotto pressione e
+  reagiscono con ritardo; non vedono attraverso i muri.
 - Camera fissa: fov 42°, distanza costante, stage 16:9. Ogni dispositivo vede lo stesso campo.
 - Movimento con accelerazione, cambio direzione, sprint a raffica con stamina e recupero.
 - Input: due stick touch (sinistro movimento, destro mira + attacco), dinamici o fissi,
@@ -52,11 +67,11 @@ npm run build
 
 ```
 src/core/        matematica, configurazione, viewport competitivo
-src/sim/         simulazione pura (movimento, stamina, collisioni, combattimento, drill)
-src/render/      renderer, materiali, mondo, telegraph e camera
+src/sim/         simulazione pura (movimento, stamina, combattimento, mappa, visibilità, bot)
+src/render/      renderer, materiali, mondo, mappa, telegraph e camera
 src/character/   geometria scultorea, rig, animazione, blend shape
 src/input/       layout stick, tastiera, mouse, touch
-src/ui/          HUD, pannello controlli e banco personaggio
+src/ui/          HUD, minimappa, pannello controlli e banco personaggio
 tests/           contratti e simulazione
 docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ```
@@ -64,14 +79,18 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap
 ## Verifiche
 
 - `npm run typecheck` pulito.
-- `npm test`: 40 test (viewport su 10 formati, movimento/stamina/collisioni/determinismo, combattimento
-  e ripetizione in tenuta, layout stick, contratti materiali e personaggio).
-- `npm run build`: build di produzione riuscita (650 kB JS, 170 kB gzip).
+- `npm test`: 61 test (viewport su 10 formati, movimento/stamina/collisioni/determinismo,
+  combattimento e ripetizione in tenuta, layout stick, contratti materiali e personaggio,
+  connettività mappa, spawn, LoS, cespugli, corsie e skirmish bot).
+- `npm run build`: build di produzione riuscita (672 kB JS, 177 kB gzip; warning chunk >500 kB noto).
 
 ## Limiti dichiarati
 
-- Nessun benchmark su smartphone fisico: i 60 FPS mobile non sono verificati.
-- Nessun server, nessun account, nessuna partita online.
+- Nessun benchmark su smartphone fisico: i 60 FPS mobile non sono verificati. La prova visiva in
+  questo ambiente gira su rendering software e non è una misura di performance.
+- Nessun server, nessun account, nessuna partita online. La visibilità è applicata nel client di
+  prova; l'autorità server arriva con il multiplayer.
+- Bomba/artefatto, timer di round, cambio lato e condizioni di vittoria **non implementati**: la
+  prova bot usa respawn a 3 s per testare la mappa.
 - Il personaggio è parametrico: non è una scultura manuale e non viene presentato come tale.
-- L'arena è un banco di prova, non una mappa competitiva.
 - L'audio non è ancora implementato.

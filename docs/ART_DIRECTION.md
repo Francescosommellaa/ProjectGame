@@ -19,12 +19,16 @@ squadra e telegraph restano più importanti del dettaglio.
 - Costumi a **strati**: tunica con orlo dorato, cintura, colletto, pauldron, bracciali, stivali.
   L'oro segna i bordi; il colore principale resta saturo e pieno.
 - Ambienti con pieni e vuoti: pilastri, casse, muretti, cristalli magici, stendardi.
+- **Emberhold**: muri a blocchi con cornice scura e lastra superiore chiara, cespugli a masse,
+  pavimenti tinti per zona, cristalli sospesi ai siti, braciere a mid, anello perimetrale basso.
+  I volumi restano chunky e leggibili; nessun muro decorativo che non collida.
 
 ## 2. Palette
 
 | Ruolo | Colori | Uso |
 | --- | --- | --- |
 | Notte e pietra | `#3f4a6e`, `#364063`, `#4a5578` | Lastricato, mura, torri |
+| Zone Emberhold | A terracotta, B blu-verde, mid ardesia, spawn ciano/rosso | Pavimenti: informazione prima della minimappa |
 | Viola profondo | `#2a1b33`, `#5a35b8` | Capelli scuri, tessuti femminili |
 | Blu armatura | `#2f4bb5` | Tessuti maschili |
 | Oro | `#ffc247`, `#d8b25a` | Orli, fibbie, aste, insegne |
@@ -57,9 +61,12 @@ Famiglie e parametri esatti vivono in [`STYLE_CONTRACT.md`](STYLE_CONTRACT.md) e
 
 - Chiave calda da destra-alto (`0xffdcb5`), riempimento blu-violetto da sinistra, rim magenta da
   dietro. Hemisphere indaco per l'ambiente.
-- ACES tone mapping, esposizione dal profilo (PvE 1.1, PvP 0.98), ombre PCFSoft.
-- Camera prospettica fov 42°, distanza fissa, altezza sguardo 1,05 m. Nessuno zoom dinamico.
-- Nebbia 24–68 m in PvE, 30–76 m in PvP: chiude il fondale senza nascondere il campo.
+- ACES tone mapping, esposizione dal profilo (PvE 1.02, PvP 1.0), ombre PCFSoft. Una luce ambientale
+  minima solleva le facce in ombra, così i lati dei muri restano leggibili invece di diventare neri.
+- Camera prospettica fov 42°, distanza fissa, altezza sguardo 1,05 m. PvE: offset 10,8/8,2; PvP:
+  13,9/10,8. Nessuno zoom dinamico.
+- Nebbia 30–78 m in PvE, 32–82 m in PvP: chiude il fondale senza nascondere il campo.
+- A mid un punto luce caldo sotto la fiamma del santuario: landmark senza cambiare la camera.
 - L'unica camera che si muove è quella dell'hub (inquadratura d'ingresso con orbita lenta, fuori
   partita). In match la distanza resta identica per tutti i giocatori.
 - Il cielo non è visibile con la camera competitiva: la notte si racconta con palette, nebbia e
@@ -92,7 +99,8 @@ Le armi non sono ancora nel build: questa è la grammatica da rispettare quando 
 
 - Pannelli scuri indaco, linee sottili, oro per lo stato attivo, tipografia serif per i titoli.
 - HUD essenziale: pannello del giocatore in alto a sinistra (vita e stamina numeriche, fase
-d'attacco), minimappa in alto a destra, azioni touch a destra, centro libero.
+d'attacco), chip callout/occultamento sotto il pannello, minimappa in alto a destra, azioni touch a
+destra, centro libero.
 - Nessun colore acceso fuori da oro, pergamena, magia e tinte di squadra.
 - Transizioni brevi (120–220 ms).
 
@@ -100,14 +108,16 @@ d'attacco), minimappa in alto a destra, azioni touch a destra, centro libero.
 
 Stessa geometria e stessa simulazione, due profili (`PRESENTATION` in `src/core/config.ts`):
 
+- **PvP — leggibilità. Profilo predefinito.** Camera competitiva fissa, ambiente più controllato,
+  glow decorativo spento, rim ridotto. Restano luminosi solo gli elementi che danno informazione:
+  anello del giocatore, cristalli dei siti, braciere di mid, telegraph e indicatori di squadra.
 - **PvE — spettacolo.** Camera più vicina (il personaggio legge più grande), esposizione e
-  saturazione alte, cristalli magici accesi, pareti magenta e ghiaccio, rim colorato. È il profilo
-  predefinito finché non esiste una scelta modalità nel gioco.
-- **PvP — leggibilità.** Camera competitiva fissa, ambiente desaturato grigio-blu, glow decorativo
-  spento, rim ridotto. Nel playfield l'unico elemento luminoso è l'anello del giocatore; in partita
-  si aggiungono telegraph e indicatori di squadra.
-- In PvP l'ambiente non può usare oro, ciano o magenta come colore dominante vicino ai combattimenti:
-  quelle tinte restano riservate a squadre, pericolo e abilità.
+  saturazione alte, cristalli magici accesi, pareti magenta e ghiaccio, rim colorato. Si apre con
+  `?mode=pve`; non è il default competitivo.
+- In PvP l'ambiente non può usare oro, ciano o magenta come tinta **emissiva dominante** vicino ai
+  combattimenti: quelle tinte restano riservate a squadre, pericolo e abilità. Le tinte dei pavimenti
+  sono ocra/terracotta/blu desaturati, non gli stessi valori dei telegraph; il bordo dorato è un
+  accento sottile, non una superficie di gioco.
 - Il profilo non cambia hitbox, velocità, collisioni o campo visivo fra giocatori.
 
 ## 9. Vietato

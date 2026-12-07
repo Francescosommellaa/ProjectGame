@@ -52,6 +52,14 @@ Stato misurato del personaggio (I1, via banco personaggio e test di contratto):
 Il valore è sotto il tetto `gameplay` e molto sotto `master`: c'è margine per dettaglio, che va
 aggiunto con criterio artistico e non per gonfiare il conteggio.
 
+### Mappa
+
+Emberhold è geometria di scena, non un personaggio: 60 × 46 m, 27 rettangoli di muro compilati, 17
+cespugli, 25 coperture. Il debug HUD misura il costo reale (triangoli e draw call) e resta la fonte
+per la revisione; non esiste ancora un tetto di mappa approvato dal founder. Regola già vincolante:
+ogni muro o copertura visibile viene dagli stessi dati usati da collisione e LoS, e nessuna geometria
+decorativa blocca il movimento.
+
 ## 3. Fairness competitiva
 
 - Campo visivo identico per tutti: stage 16:9, fov 42°, distanza fissa. Test dedicato su 10 formati.
@@ -61,10 +69,14 @@ aggiunto con criterio artistico e non per gonfiare il conteggio.
 - Ogni attacco deve avere un'anticipazione visibile indipendente dalla skin.
 - Gli effetti non possono coprire l'anticipazione avversaria.
 - La qualità grafica bassa non può rimuovere ostacoli o elementi che limitano la visibilità.
-- In PvP vale il profilo desaturato: glow decorativi spenti, ambiente grigio-blu, un solo elemento
-  luminoso nel playfield (anello giocatore), più telegraph e indicatori di squadra.
-- Oro, ciano e magenta non possono dominare l'ambiente PvP: sono riservati a squadre, pericolo e
-  abilità.
+- In PvP vale il profilo controllato: glow decorativi spenti. Possono essere emissivi solo gli
+  elementi che danno informazione — anello del giocatore, cristalli dei siti, braciere di mid,
+  telegraph e indicatori di squadra; nessun glow ambientale gratuito.
+- Oro, ciano e magenta non possono dominare l'ambiente PvP come tinte emissive: sono riservati a
+  squadre, pericolo e abilità. I pavimenti usano ocra/terracotta/blu desaturati, distinti dai valori
+  dei telegraph; il bordo dorato dei muri è un accento sottile.
+- La camera fissa può stare dietro il bordo sud: l'anello perimetrale resta a 0,9 m, sotto la soglia
+  di occlusione (1,7 m), quindi non nasconde il giocatore né taglia la LoS.
 
 ## 4. Personaggio
 

@@ -323,8 +323,8 @@ body {
 
 .minimap-canvas {
   display: block;
-  width: calc(178px * var(--ui));
-  height: calc(122px * var(--ui));
+  width: calc(190px * var(--ui));
+  height: calc(148px * var(--ui));
   border-radius: calc(6px * var(--ui));
 }
 
@@ -340,6 +340,40 @@ body {
 
 .minimap-key { display: inline-flex; align-items: center; gap: calc(4px * var(--ui)); }
 .minimap-key i { width: calc(6px * var(--ui)); height: calc(6px * var(--ui)); border-radius: 2px; }
+.minimap-key i.bush { background: #5cbe60; border-radius: 50%; }
+
+/* current callout + bush state, the map's tactical readout */
+
+.zone-chip {
+  position: absolute;
+  left: calc(16px * var(--ui));
+  top: calc(192px * var(--ui));
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--ui));
+  padding: calc(5px * var(--ui)) calc(12px * var(--ui));
+  background: rgba(9, 13, 26, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: calc(9px * var(--ui));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: opacity 260ms ease;
+}
+
+.zone-label { color: var(--muted); font-weight: 700; font-size: calc(7.5px * var(--ui)); }
+.zone-name { color: var(--parchment); font-weight: 700; }
+.conceal-chip {
+  color: #10230f;
+  background: #6fe08a;
+  border-radius: 999px;
+  padding: calc(2px * var(--ui)) calc(7px * var(--ui));
+  font-size: calc(7.5px * var(--ui));
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.conceal-chip[hidden] { display: none; }
 
 /* world-space plates */
 
@@ -584,7 +618,7 @@ body {
 .debug {
   position: absolute;
   right: calc(18px * var(--ui));
-  top: calc(214px * var(--ui));
+  top: calc(252px * var(--ui));
   margin: 0;
   padding: calc(8px * var(--ui)) calc(10px * var(--ui));
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -846,6 +880,7 @@ input[type="range"] {
 
 #stage[data-scene="hub"] #topbar,
 #stage[data-scene="hub"] #playerPanel,
+#stage[data-scene="hub"] #zoneChip,
 #stage[data-scene="hub"] .minimap,
 #stage[data-scene="hub"] .plates,
 #stage[data-scene="hub"] .sprint-btn,
@@ -859,6 +894,7 @@ input[type="range"] {
 
 #topbar,
 #playerPanel,
+#zoneChip,
 .minimap,
 .plates,
 .sprint-btn,
@@ -1096,9 +1132,10 @@ input[type="range"] {
   #topbar { padding: 8px 10px; }
   #playerPanel { top: 44px; left: 10px; width: 216px; padding: 7px 9px; }
   .minimap { top: 44px; right: 10px; }
-  .minimap-canvas { width: calc(140px * var(--ui)); height: calc(96px * var(--ui)); }
+  .minimap-canvas { width: calc(150px * var(--ui)); height: calc(117px * var(--ui)); }
+  .zone-chip { top: 148px; padding: 4px 9px; }
   .attack-btn { bottom: 106px; width: 62px; height: 62px; }
   .sprint-btn { width: 64px; height: 64px; }
-  .debug { top: 190px; }
+  .debug { top: 214px; }
   .touch-hint { display: none; }
 }

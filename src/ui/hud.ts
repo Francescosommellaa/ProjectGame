@@ -17,6 +17,8 @@ export interface Hud {
   setSprintAvailable(available: boolean): void;
   /** Re-words the coarse-pointer hint when the player swaps stick sides. */
   setControls(inverted: boolean): void;
+  /** Current callout and whether a bush currently hides the local player. */
+  setZone(name: string, concealed: boolean): void;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -55,6 +57,8 @@ export function createHud(): Hud {
   const touchHint = byId<HTMLElement>('touchHint');
   const sprintButton = byId<HTMLButtonElement>('sprintBtn');
   const sprintHint = byId<HTMLElement>('sprintHint');
+  const zoneName = byId<HTMLElement>('zoneName');
+  const concealChip = byId<HTMLElement>('concealChip');
 
   const attackKey = attackChip.querySelector<HTMLElement>('.ac-key');
   const attackSmall = attackButton.querySelector<HTMLElement>('small');
@@ -96,6 +100,8 @@ export function createHud(): Hud {
   let shownDebug: string | null = null;
   let shownHint = true;
   let shownSprintAvailable: boolean | null = null;
+  let shownZone = '';
+  let shownConcealed: boolean | null = null;
 
   return {
     setVitals(hp: number, maxHp: number, stamina: number): void {
@@ -210,6 +216,16 @@ export function createHud(): Hud {
       touchHint.textContent = inverted
         ? 'Stick destro muove · punta il sinistro per mirare e attaccare · Scatto per la corsa'
         : 'Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa';
+    },
+    setZone(name: string, concealed: boolean): void {
+      if (name !== shownZone) {
+        shownZone = name;
+        zoneName.textContent = name;
+      }
+      if (concealed !== shownConcealed) {
+        shownConcealed = concealed;
+        concealChip.hidden = !concealed;
+      }
     },
   };
 }

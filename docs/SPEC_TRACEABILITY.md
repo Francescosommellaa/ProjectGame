@@ -17,27 +17,28 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | 9 | Camera inclinata fissa, nessuno zoom competitivo | I1 | `core/config.ts`, `render/world.ts` | fatto |
 | 10 | Struttura PvE/PvP, sblocchi 5/25 | I6 | `GAME_DESIGN.md` | pianificato |
 | 11 | Single Player, mondi, boss a fasi | I5 | `GAME_DESIGN.md` | pianificato |
-| 12 | Cerca e Distruggi 4v4, artefatto | I3 | `COMPETITIVE_RULEBOOK.md` (da I3) | pianificato |
-| 13 | Map design competitivo | I3 | `MAP_DESIGN.md` (da I3) | pianificato |
-| 14 | Visibilità, LoS, fog of war, controllo server | I3 | `MULTIPLAYER_ARCHITECTURE.md` (da I3) | pianificato |
+| 12 | Cerca e Distruggi 4v4, artefatto | I3 | `COMPETITIVE_RULEBOOK.md`, `sim/skirmish.ts` | in corso (4v4 bot; artefatto/round no) |
+| 13 | Map design competitivo | I1b/I3 | `MAP_DESIGN.md`, `sim/map.ts`, `render/mapView.ts` | fatto (Emberhold, test bot) |
+| 14 | Visibilità, LoS, fog of war, controllo server | I3 | `sim/visibility.ts`, `MULTIPLAYER_ARCHITECTURE.md` | in corso (LoS/bush client; server no) |
 | 15 | Profondità tattica, nessun esito casuale | I2/I3 | `COMBAT_SYSTEM.md`, test | pianificato |
 | 16 | Abilità singola, famiglie, counterplay | I2 | `COMBAT_SYSTEM.md` | pianificato |
 | 17 | Classic al 5 | I6 | `GAME_DESIGN.md` | pianificato |
 | 18 | Competitive, MMR, ranked, anti-cheat | I6 | `MULTIPLAYER_ARCHITECTURE.md` | pianificato |
 | 19 | Duello 1v1 sperimentale | I2 | `COMBAT_SYSTEM.md` | pianificato |
-| 20 | IA credibile, percezione, difficoltà per decisioni | I2 | `sim/ai` (da I2) | pianificato |
+| 20 | IA credibile, percezione, difficoltà per decisioni | I2 | `sim/skirmish.ts`, `tests/skirmish.test.ts` | in corso (bot 4v4 di prova) |
 | 21 | Progressione senza potere in PvP | I4/I6 | `GAME_DESIGN.md` | pianificato |
 | 22 | Drop e crafting | I5 | `GAME_DESIGN.md` | pianificato |
 | 23 | Free-to-play solo estetico | I7 | `GAME_DESIGN.md` | pianificato |
 | 24 | Battle Pass solo estetico | I7 | `GAME_DESIGN.md` | pianificato |
 | 25 | Hub AAA, personaggio centrale | I4 | `ui/` (da I4) | pianificato |
-| 26 | HUD essenziale | I1/I3 | `ui/hud.ts`, `styles.css` | in corso |
+| 26 | HUD essenziale | I1/I3 | `ui/hud.ts`, `ui/minimap.ts`, `styles.css` | in corso (callout, occultamento, minimappa) |
 | 27 | Audio tattico | I2/I8 | `src/audio` (da I2) | pianificato |
 | 28 | Architettura modulare, config centralizzate | I0/I1 | `TECHNICAL_ARCHITECTURE.md`, `config.ts` | fatto |
 | 29 | Multiplayer autoritativo | I3 | `MULTIPLAYER_ARCHITECTURE.md` | pianificato |
+| 29b | Verifica mappa con bot, nessuna informazione illegittima | I1b | `sim/skirmish.ts`, `tests/map.test.ts`, `tests/skirmish.test.ts` | fatto (client) |
 | 30 | Performance 60 FPS misurati | I1/I8 | `BALANCING.md`, debug HUD | pendente (device fisici) |
 | 31 | Documentazione viva | tutte | `docs/` | in corso |
-| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso |
+| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso (61 test verdi) |
 | 33 | Roadmap a fasi verificabili | tutte | `ROADMAP.md` | fatto |
 | 34 | Regole operative, niente simulazioni | tutte | `AGENTS.md`, `DECISIONS.md` | fatto |
 
@@ -52,3 +53,5 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | Materiali condivisi | `tests/contracts.test.ts` vieta materiali fuori da `materials.ts`. |
 | Personaggio non scalato | `tests/contracts.test.ts` confronta le superfici maschile e femminile. |
 | Acconciature geometriche | `tests/contracts.test.ts` confronta le firme dei vertici. |
+| Nessun nemico visto attraverso muri/cespugli nei bot | `tests/map.test.ts`, `tests/skirmish.test.ts`; spawn ciechi, bush e LoS verificati. |
+| Mappa percorribile e bilanciata | `tests/map.test.ts`: 0 celle orfane, corsie < 20% di scarto, siti con ≥ 2 ingressi. |

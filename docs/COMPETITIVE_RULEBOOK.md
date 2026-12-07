@@ -1,7 +1,8 @@
 # Competitive rulebook — Cerca e Distruggi 4v4
 
-**Stato: non implementato.** Regole vincolanti dal brief; i tempi sono **proposte** configurabili,
-da validare in playtest (vedi `DECISIONS.md`, decisioni aperte).
+**Stato: regole vincolanti, non implementate.** La build attuale offre solo la prova 4v4 su
+Emberhold con respawn 3 s: niente artefatto, timer, round o cambio lato. I tempi sotto sono
+**proposte** configurabili, da validare in playtest (vedi `DECISIONS.md`, decisioni aperte).
 
 ## 1. Formato
 

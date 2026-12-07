@@ -10,13 +10,13 @@
 <body>
   <main id="app">
     <div id="stage">
-      <canvas id="scene" role="img" aria-label="Arena 3D di ProjectGame"></canvas>
+      <canvas id="scene" role="img" aria-label="Mappa 3D di Emberhold"></canvas>
 
       <div id="hud">
         <header id="topbar">
           <div class="brand">
             <span class="brand-mark">ProjectGame</span>
-            <span class="brand-tag" id="buildTag">Addestramento · I1</span>
+            <span class="brand-tag" id="buildTag">Emberhold · Prova bot</span>
           </div>
           <div class="top-actions">
             <div class="perf" id="perf" aria-live="off">
@@ -30,6 +30,12 @@
             </button>
           </div>
         </header>
+
+        <div id="zoneChip" class="zone-chip" aria-live="polite">
+          <span class="zone-label">Posizione</span>
+          <span id="zoneName" class="zone-name">Spawn attaccanti</span>
+          <span id="concealChip" class="conceal-chip" hidden>Occultato</span>
+        </div>
 
         <section id="playerPanel" aria-label="Stato del personaggio">
           <div class="pp-top">
@@ -74,7 +80,7 @@
           <small id="sprintHint">Shift</small>
         </button>
 
-        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa</p>
+        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa · i cespugli nascondono</p>
 
         <div id="respawn" class="respawn" role="timer" hidden>
           <span class="respawn-label">Rientro in arena</span>

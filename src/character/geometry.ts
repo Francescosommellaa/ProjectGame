@@ -373,8 +373,11 @@ export function mergeStatic(geometries: readonly THREE.BufferGeometry[]): THREE.
   let vertexCount = 0;
   let indexCount = 0;
   for (const geometry of geometries) {
-    vertexCount += geometry.getAttribute('position').count;
-    indexCount += geometry.getIndex()?.count ?? 0;
+    const positionCount = geometry.getAttribute('position').count;
+    vertexCount += positionCount;
+    /* Non-indexed geometry still draws one vertex per corner: treat it as a
+       sequential index list instead of dropping its triangles. */
+    indexCount += geometry.getIndex()?.count ?? positionCount;
   }
 
   const positions = new Float32Array(vertexCount * 3);
@@ -393,6 +396,9 @@ export function mergeStatic(geometries: readonly THREE.BufferGeometry[]): THREE.
     if (index) {
       for (let i = 0; i < index.count; i += 1) indices[indexOffset + i] = index.getX(i) + vertexOffset;
       indexOffset += index.count;
+    } else {
+      for (let i = 0; i < position.count; i += 1) indices[indexOffset + i] = vertexOffset + i;
+      indexOffset += position.count;
     }
     vertexOffset += position.count;
   }

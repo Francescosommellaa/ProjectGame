@@ -5,7 +5,7 @@
  * sees is exactly what can hit them.
  */
 
-import { ATTACK, STAMINA } from '../core/config';
+import { ATTACK, BUSH, STAMINA } from '../core/config';
 import { clamp } from '../core/math';
 import { createActor, stepActor, type ActorState, type MoveIntent, type SimWorld } from './sim';
 
@@ -34,6 +34,12 @@ export interface Combatant {
   downed: number;
   /** Deterministic bot bookkeeping; inert for the player. */
   ai: { think: number; rank: number };
+  /** Seconds this body is forced visible after attacking (bush rule). */
+  reveal: number;
+  /** Last hostile that damaged this body, for a credible retaliation. */
+  lastHitBy: string | null;
+  /** Seconds the damage memory lasts. */
+  hitMemory: number;
 }
 
 export interface HitEvent {
@@ -66,6 +72,9 @@ export function createCombatant(
     anchor: { x, z },
     downed: 0,
     ai: { think: 0, rank: 0 },
+    reveal: 0,
+    lastHitBy: null,
+    hitMemory: 0,
   };
 }
 
@@ -108,6 +117,8 @@ export function requestAttack(combatant: Combatant, facing?: number): boolean {
   combatant.attack.phase = 'windup';
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
+  // A swing is readable, even from a bush: the attacker gives away position.
+  combatant.reveal = Math.max(combatant.reveal, BUSH.attackReveal);
   return true;
 }
 
@@ -158,6 +169,9 @@ function respawn(combatant: Combatant): void {
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
   combatant.attack.hitIds.length = 0;
+  combatant.reveal = 0;
+  combatant.lastHitBy = null;
+  combatant.hitMemory = 0;
 }
 
 function down(combatant: Combatant, respawnAfter: number): void {
@@ -168,6 +182,7 @@ function down(combatant: Combatant, respawnAfter: number): void {
   combatant.attack.phase = 'idle';
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
+  combatant.reveal = Math.max(combatant.reveal, BUSH.damageReveal);
 }
 
 /** Advances movement plus the attack clock. Movement is slowed by the attack phase. */
@@ -182,6 +197,10 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
     if (combatant.downed <= 0) respawn(combatant);
     return;
   }
+
+  combatant.reveal = Math.max(0, combatant.reveal - dt);
+  combatant.hitMemory = Math.max(0, combatant.hitMemory - dt);
+  if (combatant.hitMemory <= 0) combatant.lastHitBy = null;
 
   advanceAttack(combatant, dt);
 
@@ -225,6 +244,9 @@ export function resolveSwings(combatants: readonly Combatant[], respawnAfter: nu
 
       attacker.attack.hitIds.push(target.id);
       target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);
+      target.reveal = Math.max(target.reveal, BUSH.damageReveal);
+      target.lastHitBy = attacker.id;
+      target.hitMemory = 2.6;
       hits.push({
         attackerId: attacker.id,
         targetId: target.id,

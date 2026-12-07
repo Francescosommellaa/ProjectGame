@@ -94,6 +94,38 @@ Conseguenze:
 - `sim/drill.ts`: il facing non cambia più durante una fase impegnata, anche se l'input continua ad
   arrivare ogni frame.
 
+## D9 — Emberhold, mappa 4v4 e prova bot · 7 dic 2026 · implementata
+
+Il founder ha chiesto una mappa PvP strutturata come una mappa di CS2 e presentata con lo stile di
+Brawl Stars, con cespugli per l'invisibilità e altre funzioni tecniche, da testare con i bot. La
+bomba/artefatto è esplicitamente rimandata.
+
+Decisione:
+
+- La mappa è **dato di simulazione**, non scena decorativa: `src/sim/map.ts` compila griglia,
+  collisioni, occlusori, siti, spawn, callout e griglia di navigazione da un'unica fonte. Il renderer
+  legge gli stessi dati.
+- Emberhold 60 × 46 m su griglia 2 m: attaccanti a sud, difensori a nord, A a ovest con A lunga/A
+  short/A link, B a est con B tunnel/B finestra/B link, mid con santuario.
+- I cespugli sono **visibilità**, non decorazione: occultano il corpo, si rivelano per prossimità,
+  attacco o danno, e i bot non possono usare informazione che non hanno. La regola è applicata nel
+  client della prova; l'autorità server resta il lavoro di I3.
+- La presentazione predefinita diventa **PvP** (leggibilità competitiva); `?mode=pve` resta come
+  anteprima spettacolare. I due profili condividono geometria, hitbox e camera.
+- L'anello perimetrale è basso (0,9 m) perché la camera fissa sta dietro lo spawn sud: un muro alto
+  taglierebbe l'inquadratura. I muri interni restano alti 3,2 m e bloccano la LoS.
+- La prova è 4v4: il giocatore + 3 alleati contro 4 difensori, con respawn 3 s. Non è la regola
+  competitiva: serve a validare spazi, corsie, hold, rotazioni e cespugli.
+
+Conseguenze:
+
+- Nuovi moduli `sim/map.ts`, `sim/visibility.ts`, `sim/skirmish.ts`, `render/mapView.ts`; HUD, minimappa
+  e camera aggiornati; test `map`, `skirmish` e `geometry`.
+- Bomba/artefatto, timer, round, cambio lato e condizioni di vittoria **non sono implementati** e non
+  vengono mostrati. Restano proposte in `COMPETITIVE_RULEBOOK.md`.
+- Il bilanciamento delle corsie è misurato sulla griglia (30 m A, 35 m B; rotazioni 26/22 m), non su
+  playtest umani.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (durata round, tempi artefatto, round per vittoria) — proposti in

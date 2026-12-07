@@ -1,13 +1,15 @@
 import './styles.css';
 import * as THREE from 'three';
-import { ARENA, ARENA_PROPS, CAMERA, CHARACTER_DEFAULT, PLATES, SIM_STEP, type VisualMode } from './core/config';
+import { CAMERA, CHARACTER_DEFAULT, PLATES, SIM_STEP, type VisualMode } from './core/config';
 import { angleDelta, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
 import type { CharacterOptions } from './character/anatomy';
-import { canSprint, speedOf, stepFacing, type MoveIntent, type SimWorld } from './sim/sim';
+import { canSprint, speedOf, stepFacing, type MoveIntent } from './sim/sim';
 import { attackProgress, isAlive, isCommitted } from './sim/combat';
-import { createDrill, playerOf, queuePlayerAttack, resetDrill, stepDrill } from './sim/drill';
+import { EMBERHOLD } from './sim/map';
+import { createSkirmish, playerOf, queuePlayerAttack, resetSkirmish, stepSkirmish } from './sim/skirmish';
+import { canSee, isConcealed } from './sim/visibility';
 import { createWorld } from './render/world';
 import { materials } from './render/materials';
 import { createConstruct, type Construct } from './render/construct';
@@ -31,18 +33,20 @@ if (!canvas || !stageElement) throw new Error('Missing game surface');
 // reachable by a screen reader. `inert` covers the whole panel.
 hudElement.inert = true;
 
-/* PvE sells the world; PvP protects readability. Selected by URL, never at runtime. */
-const visualMode: VisualMode = new URLSearchParams(window.location.search).get('mode') === 'pvp' ? 'pvp' : 'pve';
+/* PvP is the competitive default; PvE stays available as a presentation preview. */
+const visualMode: VisualMode = new URLSearchParams(window.location.search).get('mode') === 'pve' ? 'pve' : 'pvp';
 const world = createWorld(canvas, visualMode);
 world.setFraming('hub');
 const hud = createHud();
 
-const minimap = createMinimap();
+/** Emberhold is the only map: data, collision, sight and navigation in one place. */
+const map = EMBERHOLD;
+const minimap = createMinimap(map);
 hudElement.append(minimap.element);
 const plates = createNameplates();
 hudElement.append(plates.element);
 
-/* The hub is a real state: the hero waits on the dais until the arena is chosen. */
+/* The hub is a real state: the hero waits at the attacker gate until play. */
 type SceneState = 'hub' | 'play';
 let sceneState: SceneState = 'hub';
 stageElement.dataset.scene = 'hub';
@@ -54,14 +58,8 @@ const hub = createHub(visualMode, {
 });
 stageElement.append(hub.element);
 
-const simWorld: SimWorld = {
-  halfWidth: ARENA.halfWidth,
-  halfDepth: ARENA.halfDepth,
-  obstacles: ARENA_PROPS.map((prop) => ({ x: prop.x, z: prop.z, hw: prop.w / 2, hh: prop.d / 2 })),
-};
-
-const drill = createDrill(simWorld);
-const player = playerOf(drill);
+const match = createSkirmish(map);
+const player = playerOf(match);
 const actor = player.actor;
 
 let options: CharacterOptions = {
@@ -80,7 +78,7 @@ interface EntityView {
 }
 
 const entities = new Map<string, EntityView>();
-for (const combatant of drill.combatants) {
+for (const combatant of match.combatants) {
   const telegraph = createTelegraph(combatant.faction);
   world.scene.add(telegraph.group);
 
@@ -100,7 +98,7 @@ interface VisualState {
 
 const previous = new Map<string, VisualState>();
 const visual = new Map<string, VisualState>();
-for (const combatant of drill.combatants) {
+for (const combatant of match.combatants) {
   previous.set(combatant.id, {
     x: combatant.actor.pos.x,
     z: combatant.actor.pos.z,
@@ -114,7 +112,7 @@ for (const combatant of drill.combatants) {
 }
 
 function syncVisual(): void {
-  for (const combatant of drill.combatants) {
+  for (const combatant of match.combatants) {
     const before = previous.get(combatant.id);
     const shown = visual.get(combatant.id);
     if (!before || !shown) continue;
@@ -144,6 +142,16 @@ const playerRing = new THREE.Mesh(
 playerRing.rotation.x = -Math.PI / 2;
 playerRing.position.y = 0.025;
 world.scene.add(playerRing);
+
+/* Brawl-language concealment cue: the local player knows a bush hides them. */
+const concealRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.62, 0.035, 5, 40),
+  materials.get('emissive', 0x63d96b, 0x63d96b),
+);
+concealRing.rotation.x = -Math.PI / 2;
+concealRing.position.y = 0.05;
+concealRing.visible = false;
+world.scene.add(concealRing);
 
 /* ------------------------------------------------------------------- input */
 
@@ -257,7 +265,7 @@ function startPlay(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(true);
-  resetDrill(drill);
+  resetSkirmish(match);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
   actor.facing = Math.PI;
@@ -268,6 +276,7 @@ function startPlay(): void {
   hud.setTouchHint(true);
   hud.setDowned(null);
   hudElement.inert = false;
+  refreshVisibility();
   refreshMinimap();
   hub.setOpen(false);
 }
@@ -278,18 +287,19 @@ function backToHub(): void {
   lab.setOpen(false);
   input.cancel();
   input.setEnabled(false);
-  resetDrill(drill);
+  resetSkirmish(match);
   sceneState = 'hub';
   stageElement.dataset.scene = 'hub';
-  actor.pos.x = 0;
-  actor.pos.z = 0;
+  actor.pos.x = map.hub.x;
+  actor.pos.z = map.hub.z;
   actor.vel.x = 0;
   actor.vel.z = 0;
   actor.facing = 0;
   syncVisual();
   world.setFraming('hub');
-  world.follow(new THREE.Vector3(0, 0, 0), 1, true);
+  world.follow(new THREE.Vector3(map.hub.x, 0, map.hub.z), 1, true);
   hud.setDowned(null);
+  hud.setZone(map.calloutAt(actor.pos.x, actor.pos.z)?.name ?? 'Territorio', false);
   hudElement.inert = true;
   hub.setOpen(true);
 }
@@ -368,9 +378,26 @@ const projected = new THREE.Vector3();
 const frameIntent: MoveIntent = { x: 0, z: 0, sprint: false, throttle: 1 };
 const plateEntries: PlateEntry[] = [];
 
+/* Enemy ids the local player can actually see this frame. */
+const visibleEnemyIds = new Set<string>();
+let concealedNow = false;
+
+function refreshVisibility(): void {
+  visibleEnemyIds.clear();
+  for (const combatant of match.combatants) {
+    if (combatant.faction !== 'enemy') continue;
+    if (canSee(player, combatant, map)) visibleEnemyIds.add(combatant.id);
+  }
+  concealedNow = isAlive(player) && isConcealed(player, map);
+}
+
+function isShown(combatantId: string, faction: string): boolean {
+  return faction !== 'enemy' || visibleEnemyIds.has(combatantId);
+}
+
 /* Presentation state is allocated once and rewritten in place. */
 const plateByCombatant = new Map<string, PlateEntry>();
-const minimapCombatants: MinimapCombatant[] = drill.combatants.map(() => ({
+const minimapCombatants: MinimapCombatant[] = match.combatants.map(() => ({
   faction: 'enemy',
   x: 0,
   z: 0,
@@ -380,6 +407,7 @@ const minimapCombatants: MinimapCombatant[] = drill.combatants.map(() => ({
   alive: false,
   phase: 'idle',
   progress: 0,
+  visible: false,
 }));
 const minimapState = { combatants: minimapCombatants };
 
@@ -407,7 +435,7 @@ function plateFor(id: string): PlateEntry {
 
 function refreshMinimap(): void {
   for (let index = 0; index < minimapCombatants.length; index += 1) {
-    const combatant = drill.combatants[index];
+    const combatant = match.combatants[index];
     const entry = minimapCombatants[index];
     entry.faction = combatant.faction;
     entry.x = combatant.actor.pos.x;
@@ -418,6 +446,7 @@ function refreshMinimap(): void {
     entry.alive = isAlive(combatant);
     entry.phase = combatant.attack.phase;
     entry.progress = attackProgress(combatant);
+    entry.visible = isShown(combatant.id, combatant.faction);
   }
   minimap.draw(minimapState);
 }
@@ -507,7 +536,7 @@ function frame(now: number): void {
   // Automatic here means the held input repeats the swing as soon as the actor
   // can swing. The angle is always the manual one; no target is ever chosen.
   if (playable && (snapshot.attackPressed || snapshot.attackHeld)) {
-    queuePlayerAttack(drill, aimAngleNow);
+    queuePlayerAttack(match, aimAngleNow);
   }
 
   const intent = frameIntent;
@@ -520,7 +549,7 @@ function frame(now: number): void {
     accumulator += dt;
     let steps = 0;
     while (accumulator >= SIM_STEP && steps < 5) {
-      for (const combatant of drill.combatants) {
+      for (const combatant of match.combatants) {
         const before = previous.get(combatant.id);
         if (!before) continue;
         before.x = combatant.actor.pos.x;
@@ -530,14 +559,14 @@ function frame(now: number): void {
       if (aimAngleNow !== null && !isCommitted(player.attack.phase) && isAlive(player)) {
         stepFacing(actor, aimAngleNow, SIM_STEP);
       }
-      stepDrill(drill, intent, SIM_STEP, simWorld);
+      stepSkirmish(match, intent, SIM_STEP);
       accumulator -= SIM_STEP;
       steps += 1;
     }
     if (steps === 5) accumulator = 0;
 
     const alpha = Math.max(0, Math.min(1, accumulator / SIM_STEP));
-    for (const combatant of drill.combatants) {
+    for (const combatant of match.combatants) {
       const before = previous.get(combatant.id);
       const shown = visual.get(combatant.id);
       if (!before || !shown) continue;
@@ -550,6 +579,8 @@ function frame(now: number): void {
     // last rendered position instead of snapping back by one step.
     accumulator = 0;
   }
+
+  refreshVisibility();
 
   const playerShown = visual.get('player') as VisualState;
   const playerAlive = isAlive(player);
@@ -572,6 +603,7 @@ function frame(now: number): void {
 
   facingMarker.visible = playable && playerAlive;
   playerRing.visible = playable && playerAlive;
+  concealRing.visible = playable && playerAlive && concealedNow;
 
   facingMarker.position.set(
     playerShown.x + Math.sin(playerShown.facing + inspectYaw) * 0.92,
@@ -580,6 +612,7 @@ function frame(now: number): void {
   );
   facingMarker.rotation.y = playerShown.facing + inspectYaw;
   playerRing.position.set(playerShown.x, 0.025, playerShown.z);
+  concealRing.position.set(playerShown.x, 0.05, playerShown.z);
 
   /* Telegraphs, constructs and plates in one pass: phase and progress are read
      once per combatant and shared by every presentation that depends on them. */
@@ -589,13 +622,14 @@ function frame(now: number): void {
   const showCombatant = !inHub;
   plateEntries.length = 0;
 
-  for (const combatant of drill.combatants) {
+  for (const combatant of match.combatants) {
     const entity = entities.get(combatant.id);
     const shown = visual.get(combatant.id);
     if (!entity || !shown) continue;
     const alive = isAlive(combatant);
     const phase = combatant.attack.phase;
     const progress = attackProgress(combatant);
+    const visibleToPlayer = isShown(combatant.id, combatant.faction);
 
     // The telegraph uses the committed simulation facing, never the interpolated one:
     // the area shown is the area the hit test will use on this frame's step.
@@ -606,20 +640,22 @@ function frame(now: number): void {
       combatant.actor.facing,
       phase,
       progress,
-      alive && showCombatant,
+      alive && showCombatant && visibleToPlayer,
       isPlayer ? (aimAngleNow ?? combatant.actor.facing) : undefined,
       isPlayer && playable && alive,
     );
 
     if (entity.construct) {
-      entity.construct.root.visible = showCombatant;
+      entity.construct.root.visible = showCombatant && visibleToPlayer;
       entity.construct.root.position.set(shown.x, 0, shown.z);
       entity.construct.root.rotation.y = shown.facing;
-      entity.construct.update(alive, phase, progress, speedOf(combatant.actor), dt);
+      if (showCombatant && visibleToPlayer) {
+        entity.construct.update(alive, phase, progress, speedOf(combatant.actor), dt);
+      }
     }
 
-    /* World-space plate for allies and enemies: the phase is always named. */
-    if (!showCombatant || combatant.faction === 'player') continue;
+    /* World-space plate for allies and visible enemies: the phase is always named. */
+    if (!showCombatant || !visibleToPlayer || combatant.faction === 'player') continue;
     projected.set(shown.x, PLATES.anchor, shown.z).project(world.camera);
     const entry = plateFor(combatant.id);
     entry.name = combatant.name;
@@ -630,13 +666,27 @@ function frame(now: number): void {
     entry.progress = progress;
     entry.alive = alive;
     entry.downed = combatant.downed;
-    entry.x = (projected.x * 0.5 + 0.5) * stage.w;
-    // Keep the plate inside the stage: never under the top bar or off the top edge.
-    entry.y = Math.max(
-      PLATES.topInset,
-      Math.min(stage.h - PLATES.bottomInset, (-projected.y * 0.5 + 0.5) * stage.h),
+    const ui = viewportRef.current.ui;
+    const plateHalf = (PLATES.width * ui) / 2;
+    entry.x = Math.max(
+      plateHalf + 4,
+      Math.min(stage.w - plateHalf - 4, (projected.x * 0.5 + 0.5) * stage.w),
     );
+    // Keep the plate out of the top HUD (panel, callouts, minimap) and touch deck.
+    const plateTop = PLATES.topInset * ui;
+    entry.y = Math.max(
+      plateTop,
+      Math.min(stage.h - PLATES.bottomInset * ui, (-projected.y * 0.5 + 0.5) * stage.h),
+    );
+    /* A plate is anchored above the head, so its box extends upward: test the
+       whole box against the HUD, not just the anchor point. */
+    const plateBox = (PLATES.height + 4) * ui;
+    const underHud =
+      entry.y - plateBox < 68 * ui ||
+      (entry.x < 280 * ui && entry.y - plateBox < 260 * ui) ||
+      (entry.x > stage.w - 240 * ui && entry.y - plateBox < 260 * ui);
     entry.visible =
+      !underHud &&
       projected.z < 1 &&
       projected.x > -PLATES.cullX &&
       projected.x < PLATES.cullX &&
@@ -657,7 +707,7 @@ function frame(now: number): void {
       if (!stack.visible) continue;
       if (Math.abs(stack.x - base.x) >= plateWidth) continue;
       if (Math.abs(stack.y - base.y) >= plateStep) continue;
-      stack.y = Math.max(PLATES.topInset, base.y - plateStep);
+      stack.y = Math.max(PLATES.topInset * viewportRef.current.ui, base.y - plateStep);
     }
   }
   plates.update(plateEntries);
@@ -673,6 +723,8 @@ function frame(now: number): void {
     hud.setVitals(actor.hp, actor.maxHp, actor.stamina);
     hud.setPerf(fpsAverage, frameMs);
     hud.setSprintAvailable(canSprint(actor));
+    const callout = map.calloutAt(actor.pos.x, actor.pos.z);
+    hud.setZone(callout?.name ?? 'Territorio', concealedNow);
     if (playable) refreshMinimap();
   }
 
@@ -688,13 +740,17 @@ function frame(now: number): void {
         `fps        ${fpsAverage.toFixed(0)} (${frameMs.toFixed(1)} ms)`,
         `draw calls ${info.drawCalls}`,
         `triangoli  ${info.triangles.toLocaleString('it-IT')}`,
+        `mappa      ${map.name} (${map.grid.cols}×${map.grid.rows})`,
         `pos        ${actor.pos.x.toFixed(2)}, ${actor.pos.z.toFixed(2)}`,
+        `zona       ${map.calloutAt(actor.pos.x, actor.pos.z)?.name ?? '—'}`,
+        `occultato  ${concealedNow ? 'si' : 'no'}`,
+        `visibili   ${visibleEnemyIds.size}`,
         `vel        ${speedOf(actor).toFixed(2)} m/s`,
         `stamina    ${actor.stamina.toFixed(0)}`,
         `attacco    ${player.attack.phase}`,
         `vita       ${actor.hp.toFixed(0)}/${actor.maxHp}`,
-        `alleati    ${drill.combatants.filter((c) => c.faction === 'ally' && isAlive(c)).length}`,
-        `nemici     ${drill.combatants.filter((c) => c.faction === 'enemy' && isAlive(c)).length}`,
+        `alleati    ${match.combatants.filter((c) => c.faction === 'ally' && isAlive(c)).length}`,
+        `nemici     ${match.combatants.filter((c) => c.faction === 'enemy' && isAlive(c)).length}`,
         `mesh       ${character.stats.triangles.toLocaleString('it-IT')} tri`,
         `camera     ${CAMERA.fov}° fissa`,
       ].join('\n'),
@@ -719,12 +775,13 @@ const debugApi = {
     lab.sync(next);
   },
   world,
-  simWorld,
-  ARENA_PROPS,
-  drill,
-  combatants: () => drill.combatants,
-  attack: (angle?: number) => queuePlayerAttack(drill, angle ?? actor.facing),
-  reset: () => resetDrill(drill),
+  map,
+  match,
+  combatants: () => match.combatants,
+  brains: () => match.brains,
+  visibleEnemies: () => Array.from(visibleEnemyIds),
+  attack: (angle?: number) => queuePlayerAttack(match, angle ?? actor.facing),
+  reset: () => resetSkirmish(match),
   state: () => sceneState,
   controls: () => controls,
   settings: () => settings.isOpen(),

@@ -31,7 +31,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
 
   const eyebrow = document.createElement('p');
   eyebrow.className = 'hub-eyebrow';
-  eyebrow.textContent = 'Hub · Fondamenta I1';
+  eyebrow.textContent = 'Mappa competitiva · Emberhold';
 
   const title = document.createElement('h1');
   title.className = 'hub-title';
@@ -39,7 +39,8 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
 
   const lede = document.createElement('p');
   lede.className = 'hub-lede';
-  lede.textContent = 'Arena di prova. Camera fissa, mira solo manuale, nessun auto-aim.';
+  lede.textContent =
+    '4v4 attaccanti contro difensori: A, B, mid, corsie, rotazioni e cespugli. Camera fissa, mira solo manuale, nessun auto-aim.';
 
   const menu = document.createElement('nav');
   menu.className = 'hub-menu';
@@ -68,7 +69,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
     return button;
   }
 
-  const play = action('01', "Entra nell'arena", true, () => callbacks.onPlay());
+  const play = action('01', 'Entra in Emberhold', true, () => callbacks.onPlay());
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
   const controls = action('03', 'Controlli', false, () => callbacks.onControls());
   menu.append(play, character, controls);
@@ -95,7 +96,7 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
-    'Due stick: movimento e mira/attacco · C per il personaggio · Controlli per invertirli o spostarli';
+    'Prova bot: quattro attaccanti contro quattro difensori, respawn attivo · C per il personaggio · Controlli per invertire o spostare gli stick';
 
   panel.append(eyebrow, title, lede, menu, modeRow, foot);
   element.append(panel);
