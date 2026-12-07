@@ -43,6 +43,8 @@ export interface BombState {
   status: BombStatus;
   /** Combatant that planted it, if any. */
   planterId: string | null;
+  /** Combatant currently carrying the bomb (idle state). */
+  carrierId: string | null;
   site: 'A' | 'B' | null;
   pos: { x: number; z: number } | null;
   plantedAt: number | null;
@@ -112,6 +114,7 @@ function createBomb(): BombState {
   return {
     status: 'idle',
     planterId: null,
+    carrierId: null,
     site: null,
     pos: null,
     plantedAt: null,
@@ -267,6 +270,7 @@ export function plantBomb(match: PvpMatch, planterId: string, site: 'A' | 'B' | 
   const pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
   match.bomb.status = 'planted';
   match.bomb.planterId = planterId;
+  match.bomb.carrierId = null;
   match.bomb.site = site;
   match.bomb.pos = pos;
   match.bomb.plantedAt = match.skirmish.elapsed;
@@ -305,6 +309,7 @@ export function cancelPlant(match: PvpMatch, planterId?: string): void {
   if (planterId && match.bomb.planterId !== planterId) return;
   match.bomb.status = 'idle';
   match.bomb.planterId = null;
+  match.bomb.carrierId = null;
   match.bomb.site = null;
   match.bomb.pos = null;
   match.bomb.plantProgress = 0;
@@ -413,6 +418,29 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
   const skirmish = match.skirmish;
   const beforeElapsed = skirmish.elapsed;
 
+  // Bomb pickup / drop while idle: an attacker can pick up a dropped bomb by
+  // walking over it; a dead carrier drops it where they fell.
+  if (match.bomb.status === 'idle') {
+    if (match.bomb.carrierId) {
+      const carrier = combatantById(match, match.bomb.carrierId);
+      if (!carrier || !isAlive(carrier)) {
+        if (carrier) match.bomb.pos = { x: carrier.actor.pos.x, z: carrier.actor.pos.z };
+        match.bomb.carrierId = null;
+      }
+    }
+    if (match.bomb.pos && !match.bomb.carrierId) {
+      for (const combatant of skirmish.combatants) {
+        if (!isAlive(combatant)) continue;
+        if (teamOf(match, combatant.faction) !== 'attack') continue;
+        if (distance(combatant.actor.pos, match.bomb.pos) <= 2.0) {
+          match.bomb.carrierId = combatant.id;
+          match.bomb.pos = null;
+          break;
+        }
+      }
+    }
+  }
+
   // Auto-interactions: attackers plant when standing on a site; defenders defuse
   // when standing next to the planted bomb. Keeps the round playable for bots.
   if (!match.roundOver) {
@@ -421,6 +449,8 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
         for (const combatant of skirmish.combatants) {
           if (!isAlive(combatant)) continue;
           if (teamOf(match, combatant.faction) !== 'attack') continue;
+          // Only the bomb carrier (or anyone, when no carrier tracking) may plant.
+          if (match.bomb.carrierId && match.bomb.carrierId !== combatant.id) continue;
           const site = skirmish.map.siteAt(combatant.actor.pos.x, combatant.actor.pos.z);
           if (site) {
             startPlant(match, combatant.id, site.id as 'A' | 'B');

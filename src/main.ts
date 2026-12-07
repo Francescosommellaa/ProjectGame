@@ -790,8 +790,8 @@ function frame(now: number): void {
     playable &&
     playerAlive &&
     match !== null &&
-    match.bomb.status === 'planting' &&
-    match.bomb.planterId === player.id;
+    ((match.bomb.status === 'planting' && match.bomb.planterId === player.id) ||
+      (match.bomb.status === 'idle' && match.bomb.carrierId === player.id));
   bombIcon.visible = isCarrier;
   if (isCarrier) {
     bombIcon.position.set(playerShown.x, 2.0, playerShown.z);
