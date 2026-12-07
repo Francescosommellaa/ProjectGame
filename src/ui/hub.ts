@@ -14,6 +14,7 @@ interface HubCallbacks {
   onPlay(): void;
   onCharacter(): void;
   onControls(): void;
+  onArmory(): void;
 }
 
 export function createHub(callbacks: HubCallbacks): Hub {
@@ -71,8 +72,9 @@ export function createHub(callbacks: HubCallbacks): Hub {
   play.setAttribute('aria-label', 'Avvia la partita 4v4 su Emberhold');
   play.title = 'Clicca per iniziare la simulazione 4v4';
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
-  const controls = action('03', 'Controlli', false, () => callbacks.onControls());
-  menu.append(play, character, controls);
+  const armory = action('03', 'Armeria', false, () => callbacks.onArmory());
+  const controls = action('04', 'Controlli', false, () => callbacks.onControls());
+  menu.append(play, character, armory, controls);
 
   const foot = document.createElement('p');
   foot.className = 'hub-foot';

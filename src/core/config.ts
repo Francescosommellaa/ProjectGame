@@ -97,34 +97,35 @@ export const STAMINA = {
  * from these same numbers, so the drawn area is the hit area.
  */
 export const ATTACK = {
-  /** Anticipation: the opponent reads the swing before it can hit. */
-  windup: 0.28,
-  /** Hitbox window. */
-  active: 0.1,
-  /** Punish window: mobility returns slowly. */
-  recovery: 0.36,
-  /** Minimum gap between swings after recovering. */
-  cooldown: 0.12,
+  /** Anticipation: aim before the shot fires. */
+  windup: 0.14,
+  /** Hitbox window (instant hitscan). */
+  active: 0.04,
+  /** Punish window: recoil. */
+  recovery: 0.18,
+  /** Minimum gap between shots. */
+  cooldown: 0.28,
   /** Knockback applied to the struck target, metres per second of impulse. */
-  knockbackForce: 1.5,
+  knockbackForce: 0.6,
   /** Seconds over which the knockback impulse decays. */
-  knockbackTime: 0.10,
+  knockbackTime: 0.08,
   /** Input buffer so a press just before readiness is not swallowed. */
   buffer: 0.2,
   /** Centre-to-target reach in metres. */
-  reach: 2.35,
-  /** Half of the swing arc; the full cone is twice this. */
-  halfAngle: Math.PI / 3,
-  damage: 18,
+  reach: 8.0,
+  /** Half of the aim cone; the full cone is twice this. */
+  halfAngle: 0.04,
+  damage: 20,
+  damageFalloff: 0.55,
   /**
    * Movement multiplier while winding up / striking / recovering. The swing owns
    * the arc, never the feet: attacking must not root the player, or a trade has
    * no escape and the fight has no footwork. A small weight is kept so the body
    * still reads as committed.
    */
-  windupMobility: 0.85,
-  activeMobility: 0.78,
-  recoveryMobility: 0.95,
+  windupMobility: 0.9,
+  activeMobility: 0.85,
+  recoveryMobility: 0.96,
   /**
    * A strike is a body-length arc at the walk plane: only cover at least this
    * tall stops it. Crates are low cover you can swing over; walls and pillars
@@ -212,7 +213,7 @@ export const SKIRMISH = {
   /** Map-test respawn; a real round will not respawn (rulebook §4). */
   respawn: 3,
   /** A visible hostile this close becomes the current engagement. */
-  engageRange: 13,
+  engageRange: 9,
   /** Stop closing at this distance and swing. */
   strikeRange: ATTACK.reach * 0.92,
   /** Back off if the target is closer than this and still swinging. */

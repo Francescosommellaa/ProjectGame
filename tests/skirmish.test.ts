@@ -75,7 +75,7 @@ describe('Emberhold bot skirmish', () => {
     let swings = 0;
     let illegal = 0;
 
-    const steps = Math.round(25 / SIM_STEP);
+    const steps = Math.round(40 / SIM_STEP);
     for (let step = 0; step < steps; step += 1) {
       stepSkirmish(match, idle, SIM_STEP);
 

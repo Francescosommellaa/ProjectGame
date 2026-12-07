@@ -49,6 +49,10 @@ export interface Combatant {
   abilities: string[];
   /** Match currency available to this combatant. */
   money: number;
+  /** Rounds left in the current magazine. */
+  ammo: number;
+  /** Seconds left on an active reload; 0 when not reloading. */
+  reloadTimer: number;
   attack: AttackState;
   /** Where the combatant respawns after being downed. */
   anchor: { x: number; z: number };
@@ -106,6 +110,8 @@ export function createCombatant(
     shieldId: 'none',
     abilities: [],
     money,
+    ammo: weaponById(weaponId).stats.ammo,
+    reloadTimer: 0,
     attack: { phase: 'idle', time: 0, cooldown: 0, hitIds: [] },
     anchor: { x, z },
     downed: 0,
@@ -136,7 +142,13 @@ export function isCommitted(phase: AttackPhase): boolean {
 }
 
 export function canSwing(combatant: Combatant): boolean {
-  return isAlive(combatant) && combatant.attack.phase === 'idle' && combatant.attack.cooldown <= 0;
+  return (
+    isAlive(combatant) &&
+    combatant.attack.phase === 'idle' &&
+    combatant.attack.cooldown <= 0 &&
+    combatant.reloadTimer <= 0 &&
+    combatant.ammo > 0
+  );
 }
 
 /**
@@ -192,6 +204,17 @@ function advanceAttack(combatant: Combatant, dt: number): void {
 
   for (let guard = 0; guard < 4 && remaining > 0; guard += 1) {
     if (attack.phase === 'idle') {
+      // Reload handling: when the magazine is empty, refill it over reloadTime.
+      if (combatant.ammo <= 0 && combatant.reloadTimer <= 0) {
+        combatant.reloadTimer = weapon.stats.reloadTime;
+      }
+      if (combatant.reloadTimer > 0) {
+        combatant.reloadTimer = Math.max(0, combatant.reloadTimer - remaining);
+        if (combatant.reloadTimer <= 0) {
+          combatant.ammo = weapon.stats.ammo;
+        }
+        return;
+      }
       attack.cooldown = Math.max(0, attack.cooldown - remaining);
       return;
     }
@@ -211,12 +234,17 @@ function advanceAttack(combatant: Combatant, dt: number): void {
       attack.phase = 'active';
       attack.time = 0;
     } else if (attack.phase === 'active') {
+      // The shot fires here: consume one round.
+      combatant.ammo = Math.max(0, combatant.ammo - 1);
+      if (combatant.ammo <= 0) {
+        combatant.reloadTimer = weapon.stats.reloadTime;
+      }
       attack.phase = 'recovery';
       attack.time = 0;
     } else {
       attack.phase = 'idle';
       attack.time = 0;
-      attack.cooldown = ATTACK.cooldown;
+      attack.cooldown = weapon.stats.cooldown;
     }
   }
 }
@@ -244,6 +272,8 @@ function respawn(combatant: Combatant): void {
   combatant.attack.time = 0;
   combatant.attack.cooldown = 0;
   combatant.attack.hitIds.length = 0;
+  combatant.ammo = weaponById(combatant.weaponId).stats.ammo;
+  combatant.reloadTimer = 0;
   combatant.reveal = 0;
   combatant.lastHitBy = null;
   combatant.hitMemory = 0;
@@ -359,7 +389,35 @@ export function resolveSwings(
 
       const weapon = weaponOf(attacker);
       attacker.attack.hitIds.push(target.id);
-      target.actor.hp = Math.max(0, target.actor.hp - weapon.stats.damage);
+      const dx = target.actor.pos.x - attacker.actor.pos.x;
+      const dz = target.actor.pos.z - attacker.actor.pos.z;
+      const dist = Math.hypot(dx, dz);
+      const reach = weapon.stats.reach;
+      const t = Math.min(1, dist / Math.max(1e-4, reach));
+      const factor = weapon.stats.damageFalloff + (1 - weapon.stats.damageFalloff) * Math.pow(1 - t, 2);
+
+      let dmg = 0;
+      if (weapon.stats.pellets <= 1) {
+        dmg = Math.max(1, Math.round(weapon.stats.damage * factor));
+      } else {
+        const perPellet = Math.max(1, Math.round((weapon.stats.damage / weapon.stats.pellets) * factor));
+        const targetAng = dist < 1e-4 ? 0 : Math.atan2(dx, dz);
+        const facing = attacker.actor.facing;
+        let angDelta = targetAng - facing;
+        while (angDelta > Math.PI) angDelta -= Math.PI * 2;
+        while (angDelta < -Math.PI) angDelta += Math.PI * 2;
+        const spread = Math.max(0.01, weapon.stats.spread);
+        const halfSpread = Math.min(spread, weapon.stats.halfAngle);
+        let hits = 0;
+        const n = weapon.stats.pellets;
+        for (let k = 0; k < n; k += 1) {
+          const pelletAng = n === 1 ? 0 : -halfSpread + (2 * halfSpread * k) / (n - 1);
+          if (Math.abs(angDelta - pelletAng) <= (halfSpread / n) + 0.02) hits += 1;
+        }
+        if (hits === 0 && Math.abs(angDelta) <= weapon.stats.halfAngle) hits = 1;
+        dmg = Math.max(1, hits * perPellet);
+      }
+      target.actor.hp = Math.max(0, target.actor.hp - dmg);
       target.reveal = Math.max(target.reveal, BUSH.damageReveal);
       // Controlled knockback: creates space for a counter-attack instead of
       // a static trade. Decays through the normal movement step.
@@ -374,7 +432,7 @@ export function resolveSwings(
       hits.push({
         attackerId: attacker.id,
         targetId: target.id,
-        damage: weapon.stats.damage,
+        damage: dmg,
         x: target.actor.pos.x,
         z: target.actor.pos.z,
       });

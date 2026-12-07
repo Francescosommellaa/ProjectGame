@@ -156,12 +156,33 @@ pesante resta una proposta di `COMBAT_SYSTEM.md`, non un sistema implementato.
 Corsia B più lunga e rotazione B più corta: B è leggermente difensiva, A leggermente offensiva.
 Lo scarto è asserito nei test (< 20% attaccanti, < 25% difensori), non solo dichiarato.
 
+## 5bis. Roster armi (firearms)
+
+| Arma | Classe | Danno | Portata | Cono | Cadenza | Munizioni | Falloff |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Guardiana | Pistola | 20 | 8.0 | 0.04° | 0.28 s | 10 | 0.55 |
+| Vipera | Pistola | 15 | 6.5 | 0.07° | 0.24 s | 12 | 0.40 |
+| Mangusta | Pistola | 24 | 7.5 | 0.045° | 0.40 s | 6 | 0.65 |
+| Fiamma | SMG | 12 | 5.5 | 0.10° | 0.11 s | 26 | 0.30 |
+| Tempesta | SMG | 14 | 6.2 | 0.075° | 0.13 s | 22 | 0.40 |
+| Pompa | Shotgun | 18 | 4.5 | 0.16° | 0.65 s | 8 | 0.20 |
+| Venti | Fucile | 22 | 9.5 | 0.04° | 0.42 s | 14 | 0.50 |
+| Lunare | Tiratore | 28 | 11.0 | 0.03° | 0.50 s | 10 | 0.65 |
+| Boia | Fucile | 36 | 9.0 | 0.045° | 0.60 s | 8 | 0.55 |
+| Gheppio | Cecchino | 42 | 17.0 | 0.012° | 0.95 s | 5 | 0.88 |
+| Falco | Cecchino | 50 | 18.5 | 0.014° | 0.85 s | 6 | 0.85 |
+| Ciclone | Cecchino | 70 | 22.0 | 0.009° | 1.25 s | 3 | 0.92 |
+
+Il danno scala con la distanza (falloff). Il cono d'aim (halfAngle) definisce la dispersione.
+Lo shotgun risolve per-pellet (5 proiettili, spread 0.22).
+
 ## 6. Cosa non è stato misurato
 
 - FPS su dispositivi fisici: nessun dato. Il debug HUD misura il frame locale, non un telefono.
 - Sensazione del joystick con pollici reali: richiede playtest.
 - Tempi di rotazione percepiti da giocatori umani: la griglia dà 24 m, ma non c'è playtest.
-- Bilanciamento tra classi: non esistono classi; c'è un solo fendente.
+- Bilanciamento tra classi: 12 armi da fuoco (hitscan) in 6 classi (pistola, SMG, shotgun, fucile,
+  tiratore, cecchino). Roster e statistiche in `src/sim/weapons.ts`.
 - Qualità delle decisioni dei bot fuori dalla prova 4v4: nessun dato oltre i test headless.
 - Round, artefatto e cambio lato: non implementati, quindi non misurabili.
 - Passo: durata, costo 18, cooldown 0,52 s e sterzata 9 rad/s sono tarati a ragionamento e verificati

@@ -86,7 +86,8 @@ Famiglie e parametri esatti vivono in [`STYLE_CONTRACT.md`](STYLE_CONTRACT.md) e
 
 Le armi non sono ancora nel build: questa è la grammatica da rispettare quando arriveranno.
 
-- Una sola classe di arma, **sovradimensionata e chunky**: lama lunga 1,3–1,6 m per un personaggio
+- Armi da fuoco sovradimensionate e chunky: silhouette per classe (pistola/SMG/shotgun/fucile/cecchino),
+  lunghezza 0,5–1,9 m, accent emissivo per identità.
   di 1,7 m, spessore visibile, bisello largo.
 - Guardia dorata con gemma colorata; nucleo magico emissivo sulla lama, coerente con la magia
   dell'arena.

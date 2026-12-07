@@ -225,7 +225,9 @@ function stepBot(drill: Drill, bot: Combatant, dt: number, world: SimWorld): voi
   // the downed state. They spend it to enter swing reach from outside it, and to
   // break an opponent that got inside their retreat band. A step needs a target
   // it can see: no dashing at a memory.
-  const closing = targetDistance > ATTACK.reach && targetDistance <= DRILL.stepEngage;
+  // With ranged weapons reach exceeds the engage band, so a step closes gaps
+  // whenever the target is inside the engage band but outside the retreat band.
+  const closing = targetDistance > DRILL.retreat && targetDistance <= DRILL.stepEngage;
   const retreating = targetDistance < DRILL.retreat;
   BOT_INTENT.step = visible && (closing || retreating) && canStepNow(bot);
   BOT_INTENT.x = ax;

@@ -46,15 +46,16 @@ Nessuna classe è "più forte": ognuna paga ciò che ottiene.
 
 | Classe | Ottiene | Paga |
 | --- | --- | --- |
-| Spada | equilibrio, portata media | nessun estremo |
-| Doppie lame | pressione ravvicinata, colpi rapidi | portata corta, punizione dura |
-| Arco | distanza, precisione | necessità di prevedere, mischia fragile |
-| Lancia | controllo dello spazio, portata | colpi lenti e lineari |
-| Martello | knockback e area | recupero lungo, mobilità bassa |
-| Bastone | controllo e utilità | danno diretto contenuto |
+| Pistola | equilibrio, mobilità alta | danno contenuto, portata media |
+| SMG | cadenza elevata, movimento | portata corta, spread, ricarica frequente |
+| Shotgun | danno devastante a bruciapelo, knockback | portata molto corta, cono largo, ricarica lenta |
+| Fucile | equilibrio medio-lungo raggio | mobilità ridotta, carica più lenta |
+| Tiratore | precisione e portata | cadenza bassa, mobilità bassa |
+| Cecchino | danno massimo, portata estrema | cadenza bassima, mobilità bassa, vulnerabile in mischia |
 
-L'arco, per contratto, ha carica rapida, proiettili veloci, precisione alta, area orizzontale
-contenuta e nessun aiuto alla mira. Deve restare competitivo contro la mischia.
+Tutte le armi sono da fuoco (hitscan). Il danno scala con la distanza (falloff per-arma);
+il cono d'aim (halfAngle) definisce la dispersione dei colpi. Le pistole/SMG hanno spread
+orizzontale ampio; i cecchini hanno cono sottilissimo. Nessun aim assist.
 
 ## 4. Stamina, sprint e passo
 

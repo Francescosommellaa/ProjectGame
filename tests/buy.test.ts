@@ -58,7 +58,7 @@ describe('buy phase', () => {
     const match = createPvpMatch();
     const player = playerOf(match);
     player.money = 10000;
-    expect(buyWeapon(match, player.id, 'sidearm-def')).toBe(false);
+    // No side-restricted weapons remain; side restriction is still enforced for abilities.
     expect(buyAbility(match, player.id, 'def-smoke')).toBe(false);
     expect(player.weaponId).toBe('sidearm-0');
     expect(player.abilities).toHaveLength(0);

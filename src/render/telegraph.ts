@@ -60,18 +60,18 @@ export interface Telegraph {
   dispose(): void;
 }
 
-export function createTelegraph(faction: Faction): Telegraph {
+export function createTelegraph(faction: Faction, reach: number = ATTACK.reach, halfAngle: number = ATTACK.halfAngle): Telegraph {
   const palette = PALETTE[faction];
   const group = new THREE.Group();
   group.name = `telegraph:${faction}`;
 
-  const zoneGeometry = sector(ATTACK.reach * 0.2, ATTACK.reach, ATTACK.halfAngle);
-  const fillGeometry = sector(ATTACK.reach * 0.05, ATTACK.reach * 0.93, ATTACK.halfAngle * 0.96);
-  const edgeGeometry = sector(ATTACK.reach * 0.94, ATTACK.reach, ATTACK.halfAngle);
-  const flashGeometry = sector(ATTACK.reach, ATTACK.reach * 1.07, ATTACK.halfAngle * 1.05);
+  const zoneGeometry = sector(reach * 0.2, reach, halfAngle);
+  const fillGeometry = sector(reach * 0.05, reach * 0.93, halfAngle * 0.96);
+  const edgeGeometry = sector(reach * 0.94, reach, halfAngle);
+  const flashGeometry = sector(reach, reach * 1.07, halfAngle * 1.05);
   // Slightly thicker than the phase rim: at rest this is the player's only
   // direction cue, and it must survive the bright stone floor.
-  const aimGeometry = sector(ATTACK.reach * 0.9, ATTACK.reach, ATTACK.halfAngle);
+  const aimGeometry = sector(reach * 0.9, reach, halfAngle);
 
   const zone = new THREE.Mesh(zoneGeometry, materials.get('leather', palette.zone));
   const fill = new THREE.Mesh(fillGeometry, materials.get('leather', palette.fill));

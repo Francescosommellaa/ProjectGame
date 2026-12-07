@@ -10,9 +10,9 @@ import {
 describe('weapon roster', () => {
   it('has the agreed category counts', () => {
     const count = (cat: string) => WEAPONS.filter((w) => w.category === cat).length;
-    expect(count('sidearm')).toBe(5);
+    expect(count('sidearm')).toBe(3);
     expect(count('shortBlade')).toBe(3);
-    expect(count('midBlade')).toBe(5);
+    expect(count('midBlade')).toBe(3);
     expect(count('sniper')).toBe(3);
   });
 
@@ -20,9 +20,10 @@ describe('weapon roster', () => {
     expect(weaponById('sidearm-0').price).toBe(0);
   });
 
-  it('offers side-restricted sidearms', () => {
-    expect(weaponById('sidearm-atk').side).toBe('attack');
-    expect(weaponById('sidearm-def').side).toBe('defense');
+  it('keeps every weapon available to both teams (no substitute weapons)', () => {
+    for (const w of WEAPONS) {
+      expect(w.side).toBe('both');
+    }
   });
 
   it('prices short blades by strength', () => {

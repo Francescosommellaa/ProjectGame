@@ -43,11 +43,12 @@ risolto. Dettaglio in [`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
 
 ## 5. Armi = stili
 
-Una sola arma equipaggiata (le due lame contano come una scelta). Sei classi proposte: spada, doppie
-lame, arco, lancia, martello, bastone magico. Ogni classe è un modo di giocare, non un livello di
-potenza: peso, velocità di movimento, velocità di attacco, portata, carica, recupero, mobilità e
-controllo dello spazio si compensano. Nessuna variante cosmetica è più forte di un'altra della stessa
-classe. Il bilanciamento si valida con duelli simulati (vedi `BALANCING.md`).
+Una sola arma equipaggiata. Roster attuale: 12 armi da fuoco (hitscan) in 6 classi — pistola
+(Guardiana, Vipera, Mangusta), SMG (Fiamma, Tempesta), shotgun (Pompa), fucile (Venti, Lunare,
+Boia), tiratore (Gheppio), cecchino (Falco, Ciclone). Ogni arma è un modo di giocare: danno,
+portata, cono d'aim, cadenza, mobilità, ricarica e falloff si compensano. Il danno scala con la
+distanza. Nessuna variante cosmetica è più forte di un'altra della stessa classe. Il bilanciamento
+si valida con duelli simulati (vedi `BALANCING.md`).
 
 ## 6. Abilità
 

@@ -201,7 +201,7 @@ describe('step', () => {
     stepCombatant(attacker, intent(1, 0, { step: true }), SIM_STEP, open);
     expect(attacker.actor.stepTime).toBe(0);
 
-    const steps = Math.round((0.28 + 0.1 + 0.01) / SIM_STEP);
+    const steps = Math.round((ATTACK.windup + ATTACK.active + 0.01) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepCombatant(attacker, idle, SIM_STEP, open);
     expect(attacker.attack.phase).toBe('recovery');
 
@@ -314,9 +314,9 @@ describe('drill bots use the step', () => {
   it('steps into engage range for the same cost and cooldown the player pays', () => {
     const { drill, player, enemy } = lineup();
     enemy.actor.pos.x = 0;
-    // Outside swing reach, inside the closing band.
+    // With ranged weapons reach exceeds the closing band, so the enemy is
+    // already inside reach; the step still fires to close the gap.
     enemy.actor.pos.z = DRILL.stepEngage * 0.72;
-    expect(gap(player, enemy)).toBeGreaterThan(ATTACK.reach);
     const before = gap(player, enemy);
 
     stepDrill(drill, idle, SIM_STEP, open);

@@ -1301,3 +1301,122 @@ input[type="range"] {
 .buy-calls { display: flex; flex-wrap: wrap; gap: 4px; }
 .buy-call { padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; font-size: 11px; }
 .buy-toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: rgba(10,16,28,0.95); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 8px 14px; color: #fff; font-size: 13px; z-index: 50; }
+
+/* ---------- armory ---------- */
+
+.armory[hidden] { display: none; }
+
+.armory {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(calc(460px * var(--ui)), 92vw);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(19, 27, 22, 0.98) 0%, rgba(11, 17, 14, 0.99) 100%);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -30px 0 80px rgba(0, 0, 0, 0.45);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  animation: lab-in 220ms cubic-bezier(0.22, 0.68, 0.16, 1);
+}
+
+.armory-body {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: calc(8px * var(--ui));
+  padding: calc(8px * var(--ui)) calc(12px * var(--ui));
+  overflow: hidden;
+  flex: 1;
+}
+
+.armory-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ui));
+  overflow-y: auto;
+  padding-right: calc(4px * var(--ui));
+}
+
+.armory-item {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: calc(12px * var(--ui)) 1fr auto;
+  align-items: center;
+  gap: calc(6px * var(--ui));
+  padding: calc(6px * var(--ui)) calc(8px * var(--ui));
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(28, 38, 31, 0.6);
+  color: var(--parchment);
+  font: inherit;
+  font-size: calc(10px * var(--ui));
+  cursor: pointer;
+  text-align: left;
+}
+
+.armory-item.selected {
+  border-color: var(--gold);
+  background: rgba(217, 179, 108, 0.16);
+}
+
+.armory-item-dot {
+  width: calc(8px * var(--ui));
+  height: calc(8px * var(--ui));
+  border-radius: 50%;
+}
+
+.armory-item-name { font-weight: 700; letter-spacing: 0.06em; }
+.armory-item-cat { font-size: calc(8px * var(--ui)); color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; }
+
+.armory-right { display: flex; flex-direction: column; gap: calc(6px * var(--ui)); overflow: hidden; }
+
+.armory-preview-wrap {
+  flex: 1;
+  min-height: calc(160px * var(--ui));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: radial-gradient(80% 70% at 50% 42%, rgba(38, 52, 44, 0.92), rgba(10, 15, 13, 0.97) 72%);
+}
+
+.armory-canvas { width: 100%; height: 100%; display: block; }
+
+.armory-stats-host { overflow-y: auto; }
+
+.armory-stats { padding: calc(4px * var(--ui)); }
+
+.armory-weapon-name {
+  margin: 0 0 calc(2px * var(--ui));
+  font-family: "Iowan Old Style", Georgia, serif;
+  font-size: calc(14px * var(--ui));
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.armory-weapon-cat { margin: 0 0 calc(8px * var(--ui)); font-size: calc(9px * var(--ui)); color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; }
+
+.armory-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2px * var(--ui)) calc(8px * var(--ui)); }
+
+.armory-stat { display: flex; justify-content: space-between; padding: calc(3px * var(--ui)) 0; border-bottom: 1px solid rgba(226,232,206,0.06); }
+.armory-stat-key { font-size: calc(9px * var(--ui)); color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; }
+.armory-stat-val { font-variant-numeric: tabular-nums; font-size: calc(10px * var(--ui)); color: var(--parchment); font-weight: 700; }
+
+.armory-equip {
+  pointer-events: auto;
+  margin-top: calc(8px * var(--ui));
+  width: 100%;
+  padding: calc(8px * var(--ui));
+  border: 1px solid var(--gold-dim);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #d9b36c, #b98f47);
+  color: #191d12;
+  font: inherit;
+  font-size: calc(10px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}

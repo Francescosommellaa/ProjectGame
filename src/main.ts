@@ -6,6 +6,7 @@ import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
 import type { CharacterOptions } from './character/anatomy';
 import { canSprint, speedOf, stepFacing, type MoveIntent } from './sim/sim';
+import { weaponById } from './sim/weapons';
 import { attackProgress, canStepNow, isAlive, isCommitted } from './sim/combat';
 import { EMBERHOLD } from './sim/map';
 import { queuePlayerAttack } from './sim/skirmish';
@@ -23,6 +24,7 @@ import { createHub } from './ui/hub';
 import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
+import { createArmory } from './ui/armory';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -57,6 +59,7 @@ stageElement.dataset.scene = 'hub';
 const hub = createHub({
   onPlay: () => startPlay(),
   onCharacter: () => toggleLab(),
+  onArmory: () => toggleArmory(),
   onControls: () => toggleSettings(),
 });
 stageElement.append(hub.element);
@@ -85,7 +88,8 @@ interface EntityView {
 
 const entities = new Map<string, EntityView>();
 for (const combatant of match.skirmish.combatants) {
-  const telegraph = createTelegraph(combatant.faction);
+  const w = weaponById(combatant.weaponId);
+  const telegraph = createTelegraph(combatant.faction, w.stats.reach, w.stats.halfAngle);
   world.scene.add(telegraph.group);
 
   let construct: Construct | null = null;
@@ -264,6 +268,11 @@ const settings = createSettings(
 );
 stageElement.append(settings.element);
 
+const armory = createArmory({
+  onClose: () => setArmoryOpen(false),
+});
+stageElement.append(armory.element);
+
 const lab = createLaboratory(options, {
   onChange(next) {
     const structural =
@@ -295,6 +304,7 @@ function setLabOpen(next: boolean): void {
   targetInspectYaw = 0;
   if (next) {
     if (settings.isOpen()) setSettingsOpen(false);
+    if (armory.isOpen()) setArmoryOpen(false);
   }
   const opener =
     document.activeElement instanceof HTMLElement && !settings.element.contains(document.activeElement)
@@ -311,6 +321,22 @@ function toggleLab(): void {
   setLabOpen(!lab.isOpen());
 }
 
+function setArmoryOpen(next: boolean): void {
+  if (next) {
+    if (settings.isOpen()) setSettingsOpen(false);
+    if (lab.isOpen()) setLabOpen(false);
+  }
+  armory.setOpen(next, next ? null : null);
+  input.cancel();
+  input.setEnabled(!next && !lab.isOpen() && !settings.isOpen() && !armory.isOpen() && sceneState === 'play');
+  if (next) hub.setOpen(false);
+  else if (sceneState === 'hub' && !lab.isOpen() && !settings.isOpen()) hub.setOpen(true);
+}
+
+function toggleArmory(): void {
+  setArmoryOpen(!armory.isOpen());
+}
+
 function setSettingsOpen(next: boolean): void {
   if (next === settings.isOpen()) return;
   const opener =
@@ -318,6 +344,7 @@ function setSettingsOpen(next: boolean): void {
       ? document.activeElement
       : controlsToggle;
   if (next && lab.isOpen()) setLabOpen(false);
+  if (next && armory.isOpen()) setArmoryOpen(false);
   settings.setOpen(next, next ? opener : null);
   input.cancel();
   input.setEnabled(!next && !lab.isOpen() && sceneState === 'play');
@@ -456,6 +483,7 @@ window.addEventListener('keydown', (event) => {
   if (!event.repeat && (event.code === 'Escape' || event.key === 'Escape')) {
     if (settings.isOpen()) setSettingsOpen(false);
     else if (lab.isOpen()) setLabOpen(false);
+    else if (armory.isOpen()) setArmoryOpen(false);
     else if (sceneState === 'play') backToHub();
   }
   if (event.code === 'F3' && !event.repeat) {

@@ -90,7 +90,8 @@ describe('attack area', () => {
 
     const hits = resolveSwings([attacker, front, behind, far, friend], DRILL.respawn, world);
     expect(hits.map((hit) => hit.targetId)).toEqual(['front']);
-    expect(front.actor.hp).toBe(100 - ATTACK.damage);
+    const dealt = Math.max(1, Math.round(ATTACK.damage * (ATTACK.damageFalloff + (1 - ATTACK.damageFalloff) * Math.pow(1 - 1.8 / ATTACK.reach, 2))));
+    expect(front.actor.hp).toBe(100 - dealt);
     expect(behind.actor.hp).toBe(100);
     expect(far.actor.hp).toBe(100);
     expect(friend.actor.hp).toBe(100);
@@ -101,8 +102,8 @@ describe('attack area', () => {
 
   it('respects the arc edge: a target just outside the cone survives', () => {
     const attacker = make('a', 'player', 0, 0);
-    const inside = make('inside', 'enemy', 1.2, 1.6);
-    const outside = make('outside', 'enemy', 2.2, 0.2);
+    const inside = make('inside', 'enemy', 0, 1.6);
+    const outside = make('outside', 'enemy', 0.5, 1.6);
     requestAttack(attacker, 0);
     run(attacker, ATTACK.windup + 0.01);
     const hits = resolveSwings([attacker, inside, outside], DRILL.respawn, world);
@@ -111,7 +112,7 @@ describe('attack area', () => {
 
   it('downs a target and returns it to its anchor after the drill timer', () => {
     const attacker = make('a', 'player', 0, 0);
-    const target = make('target', 'enemy', 0, 1.6, ATTACK.damage);
+    const target = make('target', 'enemy', 0, 1.6, 1);
 
     requestAttack(attacker, 0);
     run(attacker, ATTACK.windup + 0.01);

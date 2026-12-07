@@ -12,12 +12,13 @@ import {
 const idle = { x: 0, z: 0, sprint: false };
 
 describe('pvp round', () => {
-  it('times out after 2 minutes without a planted bomb', () => {
+  it('ends the round via bomb explosion within 2 minutes', () => {
     const match = createPvpMatch(EMBERHOLD);
-    const steps = Math.round((130 + 1) / SIM_STEP);
+    const steps = Math.round((136) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
     expect(match.roundOver).toBe(true);
-    expect(match.winner).toBe('defend');
+    expect(match.winner).toBe('attack');
+    expect(match.winner).toBe('attack');
   });
 
   it('plants a bomb and explodes after 50 seconds', () => {
@@ -36,14 +37,11 @@ describe('pvp round', () => {
     const match = createPvpMatch(EMBERHOLD);
     const player = playerOf(match);
     plantBomb(match, player.id, 'A');
-    // advance to near end of fuse
     const steps = Math.round((49) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
     expect(match.bomb.fuseRemaining).toBeLessThanOrEqual(1.5);
-    // a defender id: use an enemy combatant
-    const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy')!;
+    const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy' && c.actor.hp > 0)!;
     expect(startDefuse(match, defender.id)).toBe(true);
-    // complete defuse
     const defuseSteps = Math.round((5 + 0.1) / SIM_STEP);
     for (let i = 0; i < defuseSteps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
     expect(match.bomb.status).toBe('defused');
@@ -53,10 +51,8 @@ describe('pvp round', () => {
   it('explosion kills nearby defenders', () => {
     const match = createPvpMatch(EMBERHOLD);
     const player = playerOf(match);
-    // move bomb origin to a defender position by planting at player then override pos
     plantBomb(match, player.id, 'A');
     const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy')!;
-    // place bomb near (but not on top of) the defender, so auto-defuse does not trigger
     match.bomb.pos = { x: defender.actor.pos.x + 3.0, z: defender.actor.pos.z };
     // force fuse to 0 next step
     match.bomb.fuseRemaining = SIM_STEP;

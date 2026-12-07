@@ -5,8 +5,8 @@
  * consumed by the match server, so prices and stats are the single source of
  * truth for the buy phase.
  *
- * Side-restricted entries (side: 'attack' / 'defense') can only be bought by
- * the matching team; entries without a side restriction are available to both.
+ * All weapons are now firearms (ranged, hitscan): the combat model resolves a
+ * shot as an instant ray along the shooter's facing, with a declared aim cone.
  */
 
 export type WeaponSide = 'attack' | 'defense' | 'both';
@@ -16,6 +16,14 @@ export type WeaponCategory =
   | 'midBlade'
   | 'sniper';
 
+export type WeaponSilhouette = 'pistol' | 'smg' | 'rifle' | 'sniper';
+
+export interface WeaponVisual {
+  silhouette: WeaponSilhouette;
+  accent: number;
+  length: number;
+}
+
 export interface WeaponStats {
   windup: number;
   active: number;
@@ -24,6 +32,8 @@ export interface WeaponStats {
   reach: number;
   halfAngle: number;
   damage: number;
+  /** Damage multiplier at max reach (0..1): 1 = flat, <1 = falloff. */
+  damageFalloff: number;
   knockbackForce: number;
   knockbackTime: number;
   coverHeight: number;
@@ -31,6 +41,10 @@ export interface WeaponStats {
   activeMobility: number;
   recoveryMobility: number;
   moveSpeedMult: number;
+  ammo: number;
+  reloadTime: number;
+  pellets: number;
+  spread: number;
 }
 
 export interface WeaponDef {
@@ -40,6 +54,8 @@ export interface WeaponDef {
   side: WeaponSide;
   price: number;
   stats: WeaponStats;
+  visual: WeaponVisual;
+  ranged: true;
 }
 
 export interface ShieldDef {
@@ -61,46 +77,47 @@ export interface AbilityDef {
 export const DEFAULT_WEAPON_ID = 'sidearm-0';
 
 const S: WeaponStats = {
-  windup: 0.2,
-  active: 0.08,
-  recovery: 0.25,
-  cooldown: 0.1,
-  reach: 2.0,
-  halfAngle: 1.1,
-  damage: 12,
-  knockbackForce: 1.2,
-  knockbackTime: 0.09,
+  windup: 0.18,
+  active: 0.05,
+  recovery: 0.22,
+  cooldown: 0.32,
+  reach: 6.0,
+  halfAngle: 0.05,
+  damage: 16,
+  damageFalloff: 0.5,
+  knockbackForce: 0.8,
+  knockbackTime: 0.08,
   coverHeight: 1.2,
   windupMobility: 0.9,
   activeMobility: 0.85,
-  recoveryMobility: 0.98,
+  recoveryMobility: 0.96,
   moveSpeedMult: 1.0,
+  ammo: 8,
+  reloadTime: 1.3,
+  pellets: 1,
+  spread: 0,
 };
 
 export const WEAPONS: readonly WeaponDef[] = Object.freeze([
-  // Sidearms (pistols): 3 shared + 1 attack-only + 1 defense-only.
-  { id: 'sidearm-0', name: 'Pugnale Errante', category: 'sidearm', side: 'both', price: 0, stats: { windup: 0.28, active: 0.1, recovery: 0.36, cooldown: 0.12, reach: 2.35, halfAngle: Math.PI / 3, damage: 18, knockbackForce: 1.5, knockbackTime: 0.1, coverHeight: 1.2, windupMobility: 0.85, activeMobility: 0.78, recoveryMobility: 0.95, moveSpeedMult: 1.0 } },
-  { id: 'sidearm-1', name: 'Pungolo', category: 'sidearm', side: 'both', price: 300, stats: { ...S, damage: 14, reach: 2.2, moveSpeedMult: 1.02 } },
-  { id: 'sidearm-2', name: 'Lama Granitica', category: 'sidearm', side: 'both', price: 800, stats: { ...S, damage: 20, reach: 2.6, moveSpeedMult: 0.95, windup: 0.28, recovery: 0.35 } },
-  { id: 'sidearm-atk', name: 'Zanna Cremisi', category: 'sidearm', side: 'attack', price: 500, stats: { ...S, damage: 16, reach: 2.4, moveSpeedMult: 1.0 } },
-  { id: 'sidearm-def', name: 'Scheggia Ombratile', category: 'sidearm', side: 'defense', price: 500, stats: { ...S, damage: 16, reach: 2.4, moveSpeedMult: 1.0 } },
+  // Pistols (sidearm): compact, fast, short range.
+  { id: 'sidearm-0', name: 'Guardiana', category: 'sidearm', side: 'both', price: 0, ranged: true, stats: { ...S, damage: 20, damageFalloff: 0.55, reach: 8.0, halfAngle: 0.04, cooldown: 0.28, ammo: 10, reloadTime: 1.1, windup: 0.14, active: 0.04, recovery: 0.18, knockbackForce: 0.6, moveSpeedMult: 1.03 }, visual: { silhouette: 'pistol', accent: 0xffd24a, length: 0.55 } },
+  { id: 'sidearm-1', name: 'Vipera', category: 'sidearm', side: 'both', price: 300, ranged: true, stats: { ...S, damage: 15, damageFalloff: 0.4, reach: 6.5, halfAngle: 0.07, cooldown: 0.24, ammo: 12, reloadTime: 1.0, windup: 0.12, active: 0.04, recovery: 0.16, knockbackForce: 0.4, moveSpeedMult: 1.06 }, visual: { silhouette: 'pistol', accent: 0x6fe3b4, length: 0.48 } },
+  { id: 'sidearm-2', name: 'Mangusta', category: 'sidearm', side: 'both', price: 800, ranged: true, stats: { ...S, damage: 24, damageFalloff: 0.65, reach: 7.5, halfAngle: 0.045, cooldown: 0.40, ammo: 6, reloadTime: 1.6, windup: 0.22, active: 0.05, recovery: 0.28, knockbackForce: 0.9, moveSpeedMult: 0.95 }, visual: { silhouette: 'pistol', accent: 0xff6a58, length: 0.62 } },
 
-  // Short range: 3 tiers, no reserves.
-  { id: 'short-1', name: 'Rasoio di Brace', category: 'shortBlade', side: 'both', price: 500, stats: { windup: 0.22, active: 0.08, recovery: 0.28, cooldown: 0.1, reach: 1.9, halfAngle: 1.2, damage: 14, knockbackForce: 1.2, knockbackTime: 0.09, coverHeight: 1.2, windupMobility: 0.9, activeMobility: 0.85, recoveryMobility: 0.98, moveSpeedMult: 1.05 } },
-  { id: 'short-2', name: 'Falce del Vespro', category: 'shortBlade', side: 'both', price: 800, stats: { windup: 0.25, active: 0.1, recovery: 0.32, cooldown: 0.12, reach: 2.0, halfAngle: 1.1, damage: 18, knockbackForce: 1.4, knockbackTime: 0.1, coverHeight: 1.2, windupMobility: 0.88, activeMobility: 0.82, recoveryMobility: 0.96, moveSpeedMult: 1.0 } },
-  { id: 'short-3', name: 'Mannaia del Patibolo', category: 'shortBlade', side: 'both', price: 1100, stats: { windup: 0.3, active: 0.12, recovery: 0.4, cooldown: 0.15, reach: 2.1, halfAngle: 1.0, damage: 24, knockbackForce: 1.8, knockbackTime: 0.11, coverHeight: 1.2, windupMobility: 0.82, activeMobility: 0.75, recoveryMobility: 0.93, moveSpeedMult: 0.95 } },
+  // SMG (shortBlade): high fire rate, close range, spread.
+  { id: 'short-1', name: 'Fiamma', category: 'shortBlade', side: 'both', price: 500, ranged: true, stats: { ...S, damage: 12, damageFalloff: 0.3, reach: 5.5, halfAngle: 0.10, cooldown: 0.11, ammo: 26, reloadTime: 1.5, windup: 0.09, active: 0.04, recovery: 0.11, knockbackForce: 0.3, moveSpeedMult: 1.0, pellets: 1, spread: 0.05 }, visual: { silhouette: 'smg', accent: 0xffa040, length: 0.7 } },
+  { id: 'short-2', name: 'Tempesta', category: 'shortBlade', side: 'both', price: 800, ranged: true, stats: { ...S, damage: 14, damageFalloff: 0.4, reach: 6.2, halfAngle: 0.075, cooldown: 0.13, ammo: 22, reloadTime: 1.6, windup: 0.11, active: 0.04, recovery: 0.13, knockbackForce: 0.35, moveSpeedMult: 0.97, pellets: 1, spread: 0.03 }, visual: { silhouette: 'smg', accent: 0xc084fc, length: 0.75 } },
+  { id: 'short-3', name: 'Pompa', category: 'shortBlade', side: 'both', price: 1100, ranged: true, stats: { ...S, damage: 18, damageFalloff: 0.2, reach: 4.5, halfAngle: 0.16, cooldown: 0.65, ammo: 8, reloadTime: 2.2, windup: 0.18, active: 0.06, recovery: 0.35, knockbackForce: 1.2, moveSpeedMult: 0.92, pellets: 5, spread: 0.22 }, visual: { silhouette: 'smg', accent: 0xf472b6, length: 0.8 } },
 
-  // Medium range (rifles): 3 shared + 1 attack + 1 defense.
-  { id: 'mid-1', name: 'Scimitarra dei Venti', category: 'midBlade', side: 'both', price: 900, stats: { windup: 0.32, active: 0.12, recovery: 0.4, cooldown: 0.14, reach: 2.6, halfAngle: 1.05, damage: 22, knockbackForce: 1.6, knockbackTime: 0.11, coverHeight: 1.2, windupMobility: 0.82, activeMobility: 0.74, recoveryMobility: 0.92, moveSpeedMult: 0.95 } },
-  { id: 'mid-2', name: 'Falce Lunare', category: 'midBlade', side: 'both', price: 1400, stats: { windup: 0.36, active: 0.13, recovery: 0.45, cooldown: 0.16, reach: 2.8, halfAngle: 1.0, damage: 28, knockbackForce: 2.0, knockbackTime: 0.12, coverHeight: 1.2, windupMobility: 0.78, activeMobility: 0.7, recoveryMobility: 0.9, moveSpeedMult: 0.9 } },
-  { id: 'mid-3', name: 'Spadone del Boia', category: 'midBlade', side: 'both', price: 2000, stats: { windup: 0.42, active: 0.15, recovery: 0.52, cooldown: 0.18, reach: 3.0, halfAngle: 0.95, damage: 34, knockbackForce: 2.4, knockbackTime: 0.13, coverHeight: 1.2, windupMobility: 0.72, activeMobility: 0.65, recoveryMobility: 0.88, moveSpeedMult: 0.85 } },
-  { id: 'mid-atk', name: 'Lama Predatrice', category: 'midBlade', side: 'attack', price: 1500, stats: { windup: 0.34, active: 0.12, recovery: 0.42, cooldown: 0.15, reach: 2.7, halfAngle: 1.0, damage: 26, knockbackForce: 1.8, knockbackTime: 0.11, coverHeight: 1.2, windupMobility: 0.8, activeMobility: 0.72, recoveryMobility: 0.9, moveSpeedMult: 0.92 } },
-  { id: 'mid-def', name: 'Guardia Obsidiana', category: 'midBlade', side: 'defense', price: 1500, stats: { windup: 0.34, active: 0.12, recovery: 0.42, cooldown: 0.15, reach: 2.7, halfAngle: 1.0, damage: 26, knockbackForce: 1.8, knockbackTime: 0.11, coverHeight: 1.2, windupMobility: 0.8, activeMobility: 0.72, recoveryMobility: 0.9, moveSpeedMult: 0.92 } },
+  // Rifles (midBlade): balanced, medium range.
+  { id: 'mid-1', name: 'Venti', category: 'midBlade', side: 'both', price: 900, ranged: true, stats: { ...S, damage: 22, damageFalloff: 0.5, reach: 9.5, halfAngle: 0.04, cooldown: 0.42, ammo: 14, reloadTime: 1.7, windup: 0.20, active: 0.05, recovery: 0.28, knockbackForce: 0.5, moveSpeedMult: 0.94 }, visual: { silhouette: 'rifle', accent: 0x4ad9e8, length: 1.1 } },
+  { id: 'mid-2', name: 'Lunare', category: 'midBlade', side: 'both', price: 1400, ranged: true, stats: { ...S, damage: 28, damageFalloff: 0.65, reach: 11.0, halfAngle: 0.03, cooldown: 0.50, ammo: 10, reloadTime: 1.9, windup: 0.24, active: 0.05, recovery: 0.32, knockbackForce: 0.7, moveSpeedMult: 0.91 }, visual: { silhouette: 'rifle', accent: 0x60a5fa, length: 1.25 } },
+  { id: 'mid-3', name: 'Boia', category: 'midBlade', side: 'both', price: 2000, ranged: true, stats: { ...S, damage: 36, damageFalloff: 0.55, reach: 9.0, halfAngle: 0.045, cooldown: 0.60, ammo: 8, reloadTime: 2.0, windup: 0.28, active: 0.05, recovery: 0.40, knockbackForce: 1.0, moveSpeedMult: 0.86 }, visual: { silhouette: 'rifle', accent: 0xa78bfa, length: 1.35 } },
 
-  // Long range (snipers): 3 tiers, no reserves.
-  { id: 'sniper-1', name: 'Arco del Gheppio', category: 'sniper', side: 'both', price: 1000, stats: { windup: 0.4, active: 0.08, recovery: 0.45, cooldown: 0.2, reach: 4.5, halfAngle: 0.35, damage: 16, knockbackForce: 1.0, knockbackTime: 0.08, coverHeight: 1.2, windupMobility: 0.8, activeMobility: 0.75, recoveryMobility: 0.95, moveSpeedMult: 0.95 } },
-  { id: 'sniper-2', name: 'Arco del Falco', category: 'sniper', side: 'both', price: 1500, stats: { windup: 0.45, active: 0.08, recovery: 0.5, cooldown: 0.22, reach: 5.5, halfAngle: 0.32, damage: 20, knockbackForce: 1.2, knockbackTime: 0.09, coverHeight: 1.2, windupMobility: 0.75, activeMobility: 0.7, recoveryMobility: 0.93, moveSpeedMult: 0.9 } },
-  { id: 'sniper-3', name: 'Arco della Tempesta', category: 'sniper', side: 'both', price: 2500, stats: { windup: 0.5, active: 0.09, recovery: 0.55, cooldown: 0.25, reach: 6.5, halfAngle: 0.28, damage: 26, knockbackForce: 1.5, knockbackTime: 0.1, coverHeight: 1.2, windupMobility: 0.7, activeMobility: 0.65, recoveryMobility: 0.9, moveSpeedMult: 0.85 } },
+  // Snipers: long range, high damage, slow.
+  { id: 'sniper-1', name: 'Gheppio', category: 'sniper', side: 'both', price: 1000, ranged: true, stats: { ...S, damage: 42, damageFalloff: 0.88, reach: 17.0, halfAngle: 0.012, cooldown: 0.95, ammo: 5, reloadTime: 2.2, windup: 0.50, active: 0.08, recovery: 0.45, knockbackForce: 1.3, moveSpeedMult: 0.90 }, visual: { silhouette: 'sniper', accent: 0x34d399, length: 1.5 } },
+  { id: 'sniper-2', name: 'Falco', category: 'sniper', side: 'both', price: 1500, ranged: true, stats: { ...S, damage: 50, damageFalloff: 0.85, reach: 18.5, halfAngle: 0.014, cooldown: 0.85, ammo: 6, reloadTime: 2.4, windup: 0.45, active: 0.07, recovery: 0.40, knockbackForce: 1.1, moveSpeedMult: 0.89 }, visual: { silhouette: 'sniper', accent: 0x22d3ee, length: 1.7 } },
+  { id: 'sniper-3', name: 'Ciclone', category: 'sniper', side: 'both', price: 2500, ranged: true, stats: { ...S, damage: 70, damageFalloff: 0.92, reach: 22.0, halfAngle: 0.009, cooldown: 1.25, ammo: 3, reloadTime: 2.7, windup: 0.65, active: 0.09, recovery: 0.58, knockbackForce: 2.0, moveSpeedMult: 0.82 }, visual: { silhouette: 'sniper', accent: 0xfbbf24, length: 1.9 } },
 ]);
 
 export const SHIELDS: readonly ShieldDef[] = Object.freeze([
@@ -110,11 +127,9 @@ export const SHIELDS: readonly ShieldDef[] = Object.freeze([
 ]);
 
 export const ABILITIES: readonly AbilityDef[] = Object.freeze([
-  // Attack: damage / entry / chaos.
   { id: 'atk-damage', name: 'Sovraccarico', side: 'attack', family: 'danno', price: 300, description: 'Aumenta il danno del prossimo colpo.' },
   { id: 'atk-entry', name: 'Breccia', side: 'attack', family: 'ingresso', price: 300, description: 'Scatto offensivo di 4 metri.' },
   { id: 'atk-chaos', name: 'Caos', side: 'attack', family: 'casino', price: 300, description: 'Crea confusione e rumore per 3 secondi.' },
-  // Defense: vision block / rotation / heal.
   { id: 'def-smoke', name: 'Velo di fumo', side: 'defense', family: 'blocco visuale', price: 300, description: 'Crea una nube che blocca la linea di vista per 4 secondi.' },
   { id: 'def-rotate', name: 'Rotazione', side: 'defense', family: 'rotazione', price: 300, description: 'Sposta rapidamente la squadra su un sito.' },
   { id: 'def-heal', name: 'Cura', side: 'defense', family: 'supporto', price: 300, description: 'Recupera 40 punti vita in 2 secondi.' },
@@ -146,7 +161,10 @@ export function abilityById(id: string): AbilityDef | undefined {
   return ABILITIES.find((a) => a.id === id);
 }
 
-/** Side (attack/defense) allowed to use a weapon/ability. */
 export function sideOfWeapon(w: WeaponDef): WeaponSide {
   return w.side;
+}
+
+export function weaponsByCategory(cat: WeaponCategory): WeaponDef[] {
+  return WEAPONS.filter((w) => w.category === cat);
 }
