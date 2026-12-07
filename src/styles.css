@@ -15,16 +15,16 @@ html:-ms-fullscreen {
 
 :root {
   color-scheme: dark;
-  --ink: #0a1020;
-  --ink-soft: #121b30;
+  --ink: #0a1a3a;
+  --ink-soft: #12284a;
   --parchment: #ffffff;
-  --muted: #9aa8c8;
+  --muted: #b8c8e8;
   --gold: #ffd24a;
   --gold-dim: #c9a030;
-  --moss: #86a86f;
-  --blood: #d97352;
-  --line: rgba(226, 232, 206, 0.14);
-  --line-strong: rgba(226, 232, 206, 0.26);
+  --moss: #4ad9e8;
+  --blood: #ff6a58;
+  --line: rgba(255, 255, 255, 0.18);
+  --line-strong: rgba(255, 255, 255, 0.32);
   --ui: 1;
   --stage-w: 100vw;
   --stage-h: 56.25vw;
@@ -259,9 +259,9 @@ body {
   transition: transform 90ms linear;
 }
 
-.bar-hp { background: linear-gradient(90deg, #b8593f, #e08b62); }
-.bar-stamina { background: linear-gradient(90deg, #6f8f5c, #c3d98a); }
-.bar-stamina.low { background: linear-gradient(90deg, #7d5a35, #c99a52); }
+.bar-hp { background: linear-gradient(90deg, #ff5a5f, #ff8a6a); }
+.bar-stamina { background: linear-gradient(90deg, #3a86ff, #6fe3b4); }
+.bar-stamina.low { background: linear-gradient(90deg, #ffd24a, #ff8a3d); }
 
 /* attack state chip */
 
@@ -462,7 +462,7 @@ body {
   height: calc(76px * var(--ui));
   border-radius: 50%;
   border: 1px solid rgba(217, 179, 108, 0.62);
-  background: radial-gradient(circle at 40% 34%, rgba(64, 52, 30, 0.94), rgba(20, 22, 20, 0.94));
+  background: radial-gradient(circle at 40% 34%, rgba(40, 80, 160, 0.94), rgba(15, 30, 70, 0.94));
   color: var(--parchment);
   font: inherit;
   font-size: calc(10px * var(--ui));
@@ -482,7 +482,7 @@ body {
 
 .attack-btn small { font-size: calc(7px * var(--ui)); letter-spacing: 0.08em; color: var(--muted); }
 .attack-btn[data-phase="windup"] { border-color: #ffcf7a; box-shadow: 0 0 0 4px rgba(255, 207, 122, 0.14), 0 6px 20px rgba(0, 0, 0, 0.4); }
-.attack-btn[data-phase="active"] { border-color: #fff3cf; background: radial-gradient(circle at 40% 34%, rgba(96, 74, 38, 0.96), rgba(28, 26, 18, 0.96)); }
+.attack-btn[data-phase="active"] { border-color: #fff3cf;   background: radial-gradient(circle at 40% 34%, rgba(60, 100, 180, 0.96), rgba(20, 40, 90, 0.96)); }
 .attack-btn:active { transform: scale(0.96); }
 
 /* downed + damage feedback */
@@ -750,7 +750,7 @@ body {
   font-size: calc(10px * var(--ui));
   line-height: 1.55;
   color: #cfe3cb;
-  background: rgba(5, 10, 8, 0.78);
+  background: rgba(10, 20, 50, 0.82);
   border: 1px solid var(--line);
   border-radius: 8px;
   white-space: pre;
@@ -1272,7 +1272,7 @@ input[type="range"] {
   width: 360px;
   max-height: 70vh;
   overflow: auto;
-  background: rgba(10, 16, 28, 0.92);
+  background: rgba(15, 35, 80, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 10px;
