@@ -189,6 +189,30 @@ concealRing.position.y = 0.05;
 concealRing.visible = false;
 world.scene.add(concealRing);
 
+/* Bomb carrier icon + planting progress bar (world-space). */
+const bombIcon = new THREE.Mesh(
+  new THREE.SphereGeometry(0.16, 12, 12),
+  materials.get('emissive', 0xff3b3b, 0xff3b3b),
+);
+bombIcon.position.y = 2.0;
+bombIcon.visible = false;
+world.scene.add(bombIcon);
+
+const plantBarBg = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.9, 0.12),
+  materials.get('metal', 0x222222),
+);
+plantBarBg.position.y = 2.35;
+plantBarBg.visible = false;
+world.scene.add(plantBarBg);
+const plantBarFill = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.9, 0.12),
+  materials.get('emissive', 0xffc247, 0xffc247),
+);
+plantBarFill.position.y = 2.35;
+plantBarFill.visible = false;
+world.scene.add(plantBarFill);
+
 /* ------------------------------------------------------------------- input */
 
 let controls = loadControls();
@@ -749,6 +773,8 @@ function frame(now: number): void {
   facingMarker.visible = playable && playerAlive;
   playerRing.visible = playable && playerAlive;
   concealRing.visible = playable && playerAlive && concealedNow;
+  // Bushes hide the body: the player reads position from the ring, not the model.
+  character.root.visible = playable && playerAlive && !concealedNow;
 
   facingMarker.position.set(
     playerShown.x + Math.sin(playerShown.facing + inspectYaw) * 0.92,
@@ -758,6 +784,32 @@ function frame(now: number): void {
   facingMarker.rotation.y = playerShown.facing + inspectYaw;
   playerRing.position.set(playerShown.x, 0.025, playerShown.z);
   concealRing.position.set(playerShown.x, 0.05, playerShown.z);
+
+  // Bomb carrier icon + planting progress (PvP).
+  const isCarrier =
+    playable &&
+    playerAlive &&
+    match !== null &&
+    match.bomb.status === 'planting' &&
+    match.bomb.planterId === player.id;
+  bombIcon.visible = isCarrier;
+  if (isCarrier) {
+    bombIcon.position.set(playerShown.x, 2.0, playerShown.z);
+  }
+  const planting =
+    playable &&
+    playerAlive &&
+    match !== null &&
+    match.bomb.status === 'planting' &&
+    match.bomb.planterId === player.id;
+  plantBarBg.visible = planting;
+  plantBarFill.visible = planting;
+  if (planting) {
+    const p = Math.max(0, Math.min(1, match!.bomb.plantProgress));
+    plantBarBg.position.set(playerShown.x, 2.35, playerShown.z);
+    plantBarFill.position.set(playerShown.x - (1 - p) * 0.45, 2.35, playerShown.z);
+    plantBarFill.scale.x = p;
+  }
 
   /* Telegraphs, constructs and plates in one pass: phase and progress are read
      once per combatant and shared by every presentation that depends on them. */
