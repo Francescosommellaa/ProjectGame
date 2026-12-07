@@ -318,11 +318,10 @@ export const RENDER = {
 } as const;
 
 /**
- * Two presentation profiles over the same simulation and geometry.
- * PvE sells the world; PvP protects readability. Neither changes hitboxes,
- * camera fairness between players, or simulation timing.
+ * Single competitive presentation profile. The game is PvP-only; there is no
+ * PvE presentation profile anymore.
  */
-export type VisualMode = 'pve' | 'pvp';
+export type VisualMode = 'pvp';
 
 /** Emberhold surfaces. Zone tints are competitive information: the site reads
  *  from its floor before the minimap is consulted. Team tints stay reserved. */
@@ -356,46 +355,6 @@ interface MapPalette {
 }
 
 export const PRESENTATION = {
-  pve: {
-    exposure: 1.02,
-    fog: { color: 0x1b2333, near: 30, far: 78 },
-    hemi: { sky: 0x9a8cff, ground: 0x413050, intensity: 0.9 },
-    key: { color: 0xfff1d6, intensity: 2.45 },
-    fill: { color: 0x6fd8ff, intensity: 0.9 },
-    rim: { color: 0xff7ae0, intensity: 0.85 },
-    /** PvE is about spectacle: the camera sits closer, the hero reads bigger. */
-    camera: { x: 0, y: 10.8, z: 8.2 },
-    accentGlow: true,
-    playerRing: false,
-    map: {
-      floor: {
-        path: [0x3d8656, 0x357a4c, 0x47945f],
-        a: [0xa96840, 0xb47248, 0x9d5f3a],
-        b: [0x3f93a8, 0x37879c, 0x49a1b7],
-        mid: [0x4c819c, 0x447791, 0x558da8],
-        attack: [0x2f9aa2, 0x2a8d95, 0x36a8b0],
-        defend: [0xb04e5b, 0xa54652, 0xbc5a67],
-      },
-      wallSide: 0x4d3875,
-      wallTop: 0xa98cdb,
-      wallDark: 0x241a3a,
-      trim: 0xf0c264,
-      crate: 0xc98a45,
-      crateBand: 0xf0c264,
-      bush: [0x439f46, 0x53b451, 0x348c3c],
-      bushDark: 0x245f31,
-      siteA: 0xffcb4f,
-      siteB: 0x9b7bff,
-      shrine: 0xb88755,
-      shrineTop: 0xe0b273,
-      spawnAttack: 0x7fe9f0,
-      spawnDefend: 0xff7d64,
-      earth: 0x141b27,
-      ambient: 0.3,
-      brazier: 7,
-      accentGlow: true,
-    } satisfies MapPalette,
-  },
   pvp: {
     exposure: 1.0,
     fog: { color: 0x0d1626, near: 32, far: 82 },
@@ -440,7 +399,7 @@ export const PRESENTATION = {
 
 /** Character look defaults. Options are enumerated in src/character/types.ts. */
 export const CHARACTER_DEFAULT = {
-  sex: 'female',
+  side: 'defense',
   build: 'athletic',
   face: 'b',
   hair: 'fPonytail',

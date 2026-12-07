@@ -22,8 +22,7 @@ npm test
 npm run build
 ```
 
-La presentazione predefinita è **PvP** (leggibilità competitiva). `?mode=pve` apre il profilo
-spettacolare PvE; `?mode=pvp` resta disponibile per i link diretti.
+La presentazione è **PvP** (leggibilità competitiva); non esiste più un profilo PvE.
 
 ## Cosa c'è
 

@@ -4,8 +4,6 @@
  * either changes the scene or navigates to a working presentation profile.
  */
 
-import type { VisualMode } from '../core/config';
-
 export interface Hub {
   element: HTMLElement;
   setOpen(open: boolean): void;
@@ -18,7 +16,7 @@ interface HubCallbacks {
   onControls(): void;
 }
 
-export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
+export function createHub(callbacks: HubCallbacks): Hub {
   let open = true;
 
   const element = document.createElement('section');
@@ -76,31 +74,12 @@ export function createHub(mode: VisualMode, callbacks: HubCallbacks): Hub {
   const controls = action('03', 'Controlli', false, () => callbacks.onControls());
   menu.append(play, character, controls);
 
-  const modeRow = document.createElement('div');
-  modeRow.className = 'hub-mode';
-
-  const modeLabel = document.createElement('span');
-  modeLabel.className = 'hub-mode-label';
-  modeLabel.textContent = 'Presentazione';
-
-  const modeOptions = document.createElement('div');
-  modeOptions.className = 'hub-mode-options';
-  for (const id of ['pve', 'pvp'] as const) {
-    const link = document.createElement('a');
-    link.href = `?mode=${id}`;
-    link.textContent = id === 'pve' ? 'PvE' : 'PvP';
-    link.setAttribute('aria-label', id === 'pve' ? 'Presentazione PvE' : 'Presentazione PvP');
-    if (id === mode) link.setAttribute('aria-current', 'page');
-    modeOptions.append(link);
-  }
-  modeRow.append(modeLabel, modeOptions);
-
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
   foot.textContent =
     'Simulazione 4v4: tu + 3 bot alleati contro 4 difensori, respawn attivo. Clicca “Avvia partita 4v4” (o premi Invio) per iniziare · C per il personaggio · Controlli per invertire o spostare gli stick';
 
-  panel.append(eyebrow, title, lede, menu, modeRow, foot);
+  panel.append(eyebrow, title, lede, menu, foot);
   element.append(panel);
 
   function setOpen(next: boolean): void {

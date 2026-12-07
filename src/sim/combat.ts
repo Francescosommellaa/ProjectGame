@@ -6,6 +6,12 @@
  */
 
 import { ATTACK, BUSH, DRILL, STAMINA } from '../core/config';
+import {
+  DEFAULT_WEAPON_ID,
+  weaponById,
+  type WeaponDef,
+  type WeaponStats,
+} from './weapons';
 import { clamp } from '../core/math';
 import {
   canStep,
@@ -35,6 +41,14 @@ export interface Combatant {
   name: string;
   faction: Faction;
   actor: ActorState;
+  /** Equipped weapon id; stats come from src/sim/weapons.ts. */
+  weaponId: string;
+  /** Equipped shield id. */
+  shieldId: string;
+  /** Equipped ability ids (max ECONOMY.maxAbilities). */
+  abilities: string[];
+  /** Match currency available to this combatant. */
+  money: number;
   attack: AttackState;
   /** Where the combatant respawns after being downed. */
   anchor: { x: number; z: number };
@@ -77,6 +91,8 @@ export function createCombatant(
   z: number,
   hp: number,
   world: SimWorld,
+  weaponId: string = DEFAULT_WEAPON_ID,
+  money: number = 0,
 ): Combatant {
   const actor = createActor(world, x, z);
   actor.hp = hp;
@@ -86,6 +102,10 @@ export function createCombatant(
     name,
     faction,
     actor,
+    weaponId,
+    shieldId: 'none',
+    abilities: [],
+    money,
     attack: { phase: 'idle', time: 0, cooldown: 0, hitIds: [] },
     anchor: { x, z },
     downed: 0,
@@ -129,19 +149,24 @@ export function canStepNow(combatant: Combatant): boolean {
   return isAlive(combatant) && !isCommitted(combatant.attack.phase) && canStep(combatant.actor);
 }
 
-export function attackMobility(phase: AttackPhase): number {
-  if (phase === 'windup') return ATTACK.windupMobility;
-  if (phase === 'active') return ATTACK.activeMobility;
-  if (phase === 'recovery') return ATTACK.recoveryMobility;
+export function weaponOf(combatant: Combatant): WeaponDef {
+  return weaponById(combatant.weaponId);
+}
+
+export function attackMobility(phase: AttackPhase, weapon: WeaponDef = weaponById(DEFAULT_WEAPON_ID)): number {
+  if (phase === 'windup') return weapon.stats.windupMobility;
+  if (phase === 'active') return weapon.stats.activeMobility;
+  if (phase === 'recovery') return weapon.stats.recoveryMobility;
   return 1;
 }
 
 /** 0..1 across the current phase; the HUD and the telegraph both read this. */
 export function attackProgress(combatant: Combatant): number {
   const attack = combatant.attack;
-  if (attack.phase === 'windup') return clamp(attack.time / ATTACK.windup, 0, 1);
-  if (attack.phase === 'active') return clamp(attack.time / ATTACK.active, 0, 1);
-  if (attack.phase === 'recovery') return clamp(attack.time / ATTACK.recovery, 0, 1);
+  const weapon = weaponOf(combatant);
+  if (attack.phase === 'windup') return clamp(attack.time / weapon.stats.windup, 0, 1);
+  if (attack.phase === 'active') return clamp(attack.time / weapon.stats.active, 0, 1);
+  if (attack.phase === 'recovery') return clamp(attack.time / weapon.stats.recovery, 0, 1);
   return 0;
 }
 
@@ -162,6 +187,7 @@ export function requestAttack(combatant: Combatant, facing?: number): boolean {
 
 function advanceAttack(combatant: Combatant, dt: number): void {
   const attack = combatant.attack;
+  const weapon = weaponOf(combatant);
   let remaining = dt;
 
   for (let guard = 0; guard < 4 && remaining > 0; guard += 1) {
@@ -170,7 +196,11 @@ function advanceAttack(combatant: Combatant, dt: number): void {
       return;
     }
     const duration =
-      attack.phase === 'windup' ? ATTACK.windup : attack.phase === 'active' ? ATTACK.active : ATTACK.recovery;
+      attack.phase === 'windup'
+        ? weapon.stats.windup
+        : attack.phase === 'active'
+          ? weapon.stats.active
+          : weapon.stats.recovery;
     const left = duration - attack.time;
     if (remaining < left) {
       attack.time += remaining;
@@ -266,7 +296,7 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
 
   advanceAttack(combatant, dt);
 
-  const mobility = attackMobility(combatant.attack.phase);
+  const mobility = attackMobility(combatant.attack.phase, weaponOf(combatant));
   STEP_INTENT.x = intent.x;
   STEP_INTENT.z = intent.z;
   STEP_INTENT.sprint = intent.sprint && combatant.attack.phase === 'idle';
@@ -279,10 +309,11 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
 }
 
 function strikeReaches(attacker: Combatant, target: Combatant, world: SimWorld): boolean {
+  const weapon = weaponOf(attacker);
   const dx = target.actor.pos.x - attacker.actor.pos.x;
   const dz = target.actor.pos.z - attacker.actor.pos.z;
   const distance = Math.hypot(dx, dz);
-  if (distance > ATTACK.reach) return false;
+  if (distance > weapon.stats.reach) return false;
   if (distance < 1e-4) return true;
   // Cover is real: a wall between the two bodies stops the arc. Peeking works
   // because the same walls hide the body from a bot's sight.
@@ -293,7 +324,7 @@ function strikeReaches(attacker: Combatant, target: Combatant, world: SimWorld):
       attacker.actor.pos.z,
       target.actor.pos.x,
       target.actor.pos.z,
-      ATTACK.coverHeight,
+      weapon.stats.coverHeight,
     )
   ) {
     return false;
@@ -301,7 +332,7 @@ function strikeReaches(attacker: Combatant, target: Combatant, world: SimWorld):
   const forwardX = Math.sin(attacker.actor.facing);
   const forwardZ = Math.cos(attacker.actor.facing);
   const cos = (dx * forwardX + dz * forwardZ) / distance;
-  return cos >= Math.cos(ATTACK.halfAngle);
+  return cos >= Math.cos(weapon.stats.halfAngle);
 }
 
 function hostile(a: Combatant, b: Combatant): boolean {
@@ -326,23 +357,24 @@ export function resolveSwings(
       if (attacker.attack.hitIds.includes(target.id)) continue;
       if (!strikeReaches(attacker, target, world)) continue;
 
+      const weapon = weaponOf(attacker);
       attacker.attack.hitIds.push(target.id);
-      target.actor.hp = Math.max(0, target.actor.hp - ATTACK.damage);
+      target.actor.hp = Math.max(0, target.actor.hp - weapon.stats.damage);
       target.reveal = Math.max(target.reveal, BUSH.damageReveal);
       // Controlled knockback: creates space for a counter-attack instead of
       // a static trade. Decays through the normal movement step.
       const kdx = target.actor.pos.x - attacker.actor.pos.x;
       const kdz = target.actor.pos.z - attacker.actor.pos.z;
       const kd = Math.hypot(kdx, kdz) || 1;
-      target.actor.knockbackX = (kdx / kd) * ATTACK.knockbackForce;
-      target.actor.knockbackZ = (kdz / kd) * ATTACK.knockbackForce;
-      target.actor.knockbackTimer = ATTACK.knockbackTime;
+      target.actor.knockbackX = (kdx / kd) * weapon.stats.knockbackForce;
+      target.actor.knockbackZ = (kdz / kd) * weapon.stats.knockbackForce;
+      target.actor.knockbackTimer = weapon.stats.knockbackTime;
       target.lastHitBy = attacker.id;
       target.hitMemory = 2.6;
       hits.push({
         attackerId: attacker.id,
         targetId: target.id,
-        damage: ATTACK.damage,
+        damage: weapon.stats.damage,
         x: target.actor.pos.x,
         z: target.actor.pos.z,
       });

@@ -5,21 +5,10 @@
  */
 
 import {
-  BUILDS,
-  BUILD_LABELS,
-  EYE_COLORS,
-  FACES,
-  HAIR_BY_SEX,
-  HAIR_COLORS,
-  HAIR_LABELS,
-  SEXES,
-  SEX_LABELS,
-  SKIN_TONES,
-  type Build,
+  SIDES,
+  SIDE_LABELS,
   type CharacterOptions,
-  type FaceId,
-  type HairId,
-  type Sex,
+  type Side,
 } from '../character/anatomy';
 import { createFocusTrap, type FocusTrap } from './focusTrap';
 
@@ -165,90 +154,17 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
 
     body.append(
       group(
-        'Sesso',
-        [segmented<Sex>(
-          SEXES.map((sex) => ({ id: sex, label: SEX_LABELS[sex] })),
-          options.sex,
-          (sex) => {
-            options.sex = sex;
-            const allowed = HAIR_BY_SEX[sex];
-            if (!allowed.includes(options.hair)) options.hair = allowed[0];
+        'Lato',
+        [segmented<Side>(
+          SIDES.map((side) => ({ id: side, label: SIDE_LABELS[side] })),
+          options.side,
+          (side) => {
+            options.side = side;
             emit();
             render();
           },
         )],
       ),
-      group(
-        'Corporatura',
-        [segmented<Build>(
-          BUILDS.map((build) => ({ id: build, label: BUILD_LABELS[build] })),
-          options.build,
-          (build) => {
-            options.build = build;
-            emit();
-            render();
-          },
-        )],
-      ),
-      group(
-        'Volto',
-        [segmented<FaceId>(
-          FACES.map((face, index) => ({ id: face, label: `Volto ${index + 1}` })),
-          options.face,
-          (face) => {
-            options.face = face;
-            emit();
-            render();
-          },
-        )],
-      ),
-      group(
-        'Capelli',
-        [segmented<HairId>(
-          HAIR_BY_SEX[options.sex].map((hair) => ({ id: hair, label: HAIR_LABELS[hair] })),
-          options.hair,
-          (hair) => {
-            options.hair = hair;
-            emit();
-            render();
-          },
-        )],
-      ),
-      group('Carnagione', [
-        swatches(SKIN_TONES, options.skin, (skin) => {
-          options.skin = skin;
-          emit();
-          render();
-        }),
-      ]),
-      group('Colore capelli', [
-        swatches(HAIR_COLORS, options.hairColor, (hairColor) => {
-          options.hairColor = hairColor;
-          emit();
-          render();
-        }),
-      ]),
-      group('Colore occhi', [
-        swatches(EYE_COLORS, options.eyeColor, (eyeColor) => {
-          options.eyeColor = eyeColor;
-          emit();
-          render();
-        }),
-      ]),
-      group('Blend shape volto', [
-        slider('Mandibola', options.morphs.jaw, (value) => {
-          options.morphs.jaw = value;
-          emit();
-        }),
-        slider('Zigomi', options.morphs.cheek, (value) => {
-          options.morphs.cheek = value;
-          emit();
-        }),
-        slider('Sopracciglia', options.morphs.brow, (value) => {
-          options.morphs.brow = value;
-          emit();
-        }),
-      ]),
       group('Ispezione', [
         slider('Rotazione', 0, (value) => callbacks.onRotate(value * 360)),
       ]),
@@ -261,22 +177,11 @@ export function createLaboratory(initial: CharacterOptions, callbacks: LabCallba
     random.type = 'button';
     random.textContent = 'Casuale';
     random.addEventListener('click', () => {
-      const sexes = SEXES;
-      const sex = sexes[Math.floor(Math.random() * sexes.length)] as Sex;
-      const hairs = HAIR_BY_SEX[sex];
+      const sides = SIDES;
+      const side = sides[Math.floor(Math.random() * sides.length)] as Side;
       options = {
-        sex,
-        build: BUILDS[Math.floor(Math.random() * BUILDS.length)] as Build,
-        face: FACES[Math.floor(Math.random() * FACES.length)] as FaceId,
-        hair: hairs[Math.floor(Math.random() * hairs.length)] as HairId,
-        skin: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)] as string,
-        hairColor: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)] as string,
-        eyeColor: EYE_COLORS[Math.floor(Math.random() * EYE_COLORS.length)] as string,
-        morphs: {
-          jaw: Number(Math.random().toFixed(2)),
-          cheek: Number(Math.random().toFixed(2)),
-          brow: Number(Math.random().toFixed(2)),
-        },
+        ...options,
+        side,
       };
       callbacks.onRotate(360);
       emit();

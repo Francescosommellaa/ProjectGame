@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_DEFAULT } from '../src/core/config';
-import { HAIR_BY_SEX, type CharacterOptions, type HairId } from '../src/character/anatomy';
+import { HAIR_BY_SIDE, type CharacterOptions, type HairId } from '../src/character/anatomy';
 import { createCharacter, type Character } from '../src/character/character';
 import { MATERIAL_FAMILIES, materials } from '../src/render/materials';
 
@@ -105,31 +105,31 @@ describe('character geometry', () => {
     character.dispose();
   });
 
-  it('keeps male and female bases independent', () => {
-    const male = createCharacter(options({ sex: 'male', hair: 'mShort', build: 'athletic' }));
-    const female = createCharacter(options({ sex: 'female', hair: 'fBob', build: 'athletic' }));
+  it('keeps attack and defense bases independent', () => {
+    const attack = createCharacter(options({ side: 'attack', hair: 'mShort', build: 'athletic' }));
+    const defense = createCharacter(options({ side: 'defense', hair: 'fBob', build: 'athletic' }));
 
-    expect(male.anatomy.height).not.toBeCloseTo(female.anatomy.height, 2);
-    expect(male.anatomy.shoulderX).toBeGreaterThan(female.anatomy.shoulderX);
-    expect(male.anatomy.hipRx).toBeLessThan(female.anatomy.hipRx);
+    expect(attack.anatomy.height).not.toBeCloseTo(defense.anatomy.height, 2);
+    expect(attack.anatomy.shoulderX).toBeGreaterThan(defense.anatomy.shoulderX);
+    expect(attack.anatomy.hipRx).toBeLessThan(defense.anatomy.hipRx);
     // Different volumes, not the same mesh scaled: the surface hash must differ.
-    expect(vertexSignature(meshesOf(male, 'character:skin'))).not.toBe(vertexSignature(meshesOf(female, 'character:skin')));
+    expect(vertexSignature(meshesOf(attack, 'character:skin'))).not.toBe(vertexSignature(meshesOf(defense, 'character:skin')));
 
-    male.dispose();
-    female.dispose();
+    attack.dispose();
+    defense.dispose();
   });
 
   it('produces geometrically different hairstyles', () => {
-    for (const sex of ['male', 'female'] as const) {
+    for (const side of ['attack', 'defense'] as const) {
       const signatures = new Set<string>();
-      for (const hair of HAIR_BY_SEX[sex]) {
-        const character = createCharacter(options({ sex, hair: hair as HairId }));
+      for (const hair of HAIR_BY_SIDE[side]) {
+        const character = createCharacter(options({ side, hair: hair as HairId }));
         const names = character.root.children.map((child) => child.name);
-        expect(names, `${sex} ${hair} meshes`).toContain('character:hair');
+        expect(names, `${side} ${hair} meshes`).toContain('character:hair');
         signatures.add(vertexSignature(meshesOf(character, 'character:hair')));
         character.dispose();
       }
-      expect(signatures.size, `${sex} hairstyles must differ in geometry`).toBe(HAIR_BY_SEX[sex].length);
+      expect(signatures.size, `${side} hairstyles must differ in geometry`).toBe(HAIR_BY_SIDE[side].length);
     }
   });
 

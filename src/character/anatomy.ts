@@ -1,12 +1,12 @@
 /**
  * Character options and anatomical proportions.
  *
- * Male and female bases are independent skeletons and surfaces: different
- * shoulder/hip ratios, ribcage depth, waist, skull and jaw. The female base is
+ * Male and defense bases are independent skeletons and surfaces: different
+ * shoulder/hip ratios, ribcage depth, waist, skull and jaw. The defense base is
  * not a scaled male mesh (§5).
  */
 
-export type Sex = 'male' | 'female';
+export type Side = 'attack' | 'defense';
 export type Build = 'slim' | 'athletic' | 'muscular';
 export type FaceId = 'a' | 'b' | 'c';
 export type HairId = 'mShort' | 'mMiddle' | 'mBuzz' | 'fBob' | 'fPonytail' | 'fBraid';
@@ -18,7 +18,7 @@ export interface MorphValues {
 }
 
 export interface CharacterOptions {
-  sex: Sex;
+  side: Side;
   build: Build;
   face: FaceId;
   hair: HairId;
@@ -28,13 +28,13 @@ export interface CharacterOptions {
   morphs: MorphValues;
 }
 
-export const SEXES: readonly Sex[] = ['male', 'female'];
+export const SIDES: readonly Side[] = ['attack', 'defense'];
 export const BUILDS: readonly Build[] = ['slim', 'athletic', 'muscular'];
 export const FACES: readonly FaceId[] = ['a', 'b', 'c'];
 
-export const HAIR_BY_SEX: Readonly<Record<Sex, readonly HairId[]>> = {
-  male: ['mShort', 'mMiddle', 'mBuzz'],
-  female: ['fBob', 'fPonytail', 'fBraid'],
+export const HAIR_BY_SIDE: Readonly<Record<Side, readonly HairId[]>> = {
+  attack: ['mShort', 'mMiddle', 'mBuzz'],
+  defense: ['fBob', 'fPonytail', 'fBraid'],
 };
 
 export const HAIR_LABELS: Readonly<Record<HairId, string>> = {
@@ -56,9 +56,9 @@ export const BUILD_LABELS: Readonly<Record<Build, string>> = {
   muscular: 'Muscolosa',
 };
 
-export const SEX_LABELS: Readonly<Record<Sex, string>> = {
-  male: 'Maschile',
-  female: 'Femminile',
+export const SIDE_LABELS: Readonly<Record<Side, string>> = {
+  attack: 'Attacco',
+  defense: 'Difesa',
 };
 
 export interface HeadShape {
@@ -145,8 +145,8 @@ const FACE_SHAPES: Readonly<Record<FaceId, Omit<HeadShape, 'eyeSpacing'>>> = {
 };
 
 export function buildAnatomy(options: CharacterOptions): Anatomy {
-  const female = options.sex === 'female';
-  const base = female
+  const defense = options.side === 'defense';
+  const base = defense
     ? {
         height: 1.7,
         shoulderX: 0.196,
@@ -225,16 +225,16 @@ export function buildAnatomy(options: CharacterOptions): Anatomy {
     calfR: base.calfR * limb,
     ankleR: base.ankleR * limb,
     head: {
-      jawWidth: face.jawWidth * (female ? 0.9 : 1),
+      jawWidth: face.jawWidth * (defense ? 0.9 : 1),
       cheekWidth: face.cheekWidth,
       cheekHeight: face.cheekHeight,
-      skullWidth: face.skullWidth * (female ? 0.965 : 1),
+      skullWidth: face.skullWidth * (defense ? 0.965 : 1),
       skullDepth: face.skullDepth,
-      chinLength: face.chinLength * (female ? 0.95 : 1),
-      browRidge: face.browRidge * (female ? 0.78 : 1),
+      chinLength: face.chinLength * (defense ? 0.95 : 1),
+      browRidge: face.browRidge * (defense ? 0.78 : 1),
       noseLength: face.noseLength,
-      eyeSpacing: female ? 0.0465 : 0.049,
-      lipWidth: face.lipWidth * (female ? 0.94 : 1),
+      eyeSpacing: defense ? 0.0465 : 0.049,
+      lipWidth: face.lipWidth * (defense ? 0.94 : 1),
     },
   };
 }
@@ -258,12 +258,12 @@ function pick<T>(items: readonly T[], random: () => number): T {
 }
 
 export function randomOptions(random: () => number = Math.random): CharacterOptions {
-  const sex = pick(SEXES, random);
+  const side = pick(SIDES, random);
   return {
-    sex,
+    side,
     build: pick(BUILDS, random),
     face: pick(FACES, random),
-    hair: pick(HAIR_BY_SEX[sex], random),
+    hair: pick(HAIR_BY_SIDE[side], random),
     skin: pick(SKIN_TONES, random),
     hairColor: pick(HAIR_COLORS, random),
     eyeColor: pick(EYE_COLORS, random),

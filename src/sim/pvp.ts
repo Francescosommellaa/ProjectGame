@@ -17,6 +17,7 @@
 
 import { PVP, SIM_STEP } from '../core/config';
 import { clamp } from '../core/math';
+import { DEFAULT_WEAPON_ID, ECONOMY, SHIELDS, WEAPONS, weaponById, shieldById, abilityById } from './weapons';
 import {
   isAlive,
   isCommitted,
@@ -102,9 +103,16 @@ export interface PvpMatch {
   /** Seconds of buffered attack input. */
   buffer: number;
   bufferAim: number | null;
+  /** Seconds remaining of the preparation/buy phase. */
+  buyRemaining: number;
+  /** Target ids already rewarded for a kill this round. */
+  rewardedKills: Set<string>;
+  /** Consecutive round losses for economy bonus. */
+  lossStreakAttack: number;
+  lossStreakDefend: number;
 }
 
-function teamOf(match: PvpMatch, faction: Faction): PvpTeam {
+export function teamOf(match: PvpMatch, faction: Faction): PvpTeam {
   const base = faction === 'enemy' ? 'defend' : 'attack';
   if (!match.sideFlipped) return base;
   return base === 'attack' ? 'defend' : 'attack';
@@ -133,6 +141,10 @@ function createBomb(): BombState {
 
 export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   const skirmish = createSkirmish(map);
+  for (const combatant of skirmish.combatants) {
+    combatant.money = ECONOMY.startMoney;
+    combatant.weaponId = 'sidearm-0';
+  }
   const initialAnchors = skirmish.combatants.map((c) => ({ x: c.anchor.x, z: c.anchor.z }));
   return {
     skirmish,
@@ -152,6 +164,10 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
     winReason: null,
     buffer: 0,
     bufferAim: null,
+    buyRemaining: ECONOMY.buyPhaseSeconds,
+    rewardedKills: new Set<string>(),
+    lossStreakAttack: 0,
+    lossStreakDefend: 0,
   };
 }
 
@@ -181,6 +197,8 @@ export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void
     match.roundNumber = 1;
     match.scoreAttack = 0;
     match.scoreDefend = 0;
+    match.lossStreakAttack = 0;
+    match.lossStreakDefend = 0;
   } else {
     // Side swap: flip roles and spawns.
     const attackers = match.skirmish.combatants.filter((c) => c.faction === 'player' || c.faction === 'ally');
@@ -198,8 +216,20 @@ export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void
     match.sideFlipped = !match.sideFlipped;
   }
 
+  // Dead combatants lose their purchased loadout but keep their money.
+  for (const combatant of match.skirmish.combatants) {
+    if (match.dead.has(combatant.id)) {
+      combatant.weaponId = 'sidearm-0';
+      combatant.shieldId = 'none';
+      combatant.abilities = [];
+      combatant.actor.maxHp = 100;
+      combatant.actor.hp = 100;
+    }
+  }
   resetSkirmish(match.skirmish);
   match.roundDuration = PVP.roundDuration;
+  match.buyRemaining = ECONOMY.buyPhaseSeconds;
+  match.rewardedKills.clear();
   match.bomb = createBomb();
   match.dead.clear();
   match.burns.clear();
@@ -256,8 +286,28 @@ function endRound(match: PvpMatch, winner: PvpTeam, reason: string): void {
   match.roundOver = true;
   match.winner = winner;
   match.winReason = reason;
-  if (winner === 'attack') match.scoreAttack += 1;
-  else match.scoreDefend += 1;
+  if (winner === 'attack') {
+    match.scoreAttack += 1;
+    match.lossStreakAttack = 0;
+    match.lossStreakDefend += 1;
+  } else {
+    match.scoreDefend += 1;
+    match.lossStreakDefend = 0;
+    match.lossStreakAttack += 1;
+  }
+  const losingStreak = winner === 'attack' ? match.lossStreakDefend : match.lossStreakAttack;
+  const lossBonus = Math.min(
+    ECONOMY.lossMax,
+    ECONOMY.lossBase + Math.max(0, losingStreak - 1) * ECONOMY.lossStep,
+  );
+  for (const combatant of match.skirmish.combatants) {
+    const team = teamOf(match, combatant.faction);
+    if (team === winner) {
+      combatant.money = moneyCap(combatant.money + ECONOMY.winRound);
+    } else {
+      combatant.money = moneyCap(combatant.money + lossBonus);
+    }
+  }
 }
 
 /** Plant instantly. Returns true on success. */
@@ -279,6 +329,8 @@ export function plantBomb(match: PvpMatch, planterId: string, site: 'A' | 'B' | 
   match.bomb.plantProgress = 1;
   match.bomb.defuseProgress = 0;
   match.bomb.defusingById = null;
+  const planterCombatant = combatantById(match, planterId);
+  if (planterCombatant) planterCombatant.money = moneyCap(planterCombatant.money + ECONOMY.plant);
   return true;
 }
 
@@ -403,6 +455,100 @@ function applyExplosionWave(match: PvpMatch, dt: number): void {
   if (t >= 1) explosion.done = true;
 }
 
+function moneyCap(value: number): number {
+  return clamp(value, 0, ECONOMY.maxMoney);
+}
+
+/** Buy a weapon during the preparation phase. Returns true on success. */
+export function buyWeapon(match: PvpMatch, buyerId: string, weaponId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  const weapon = WEAPONS.find((w) => w.id === weaponId);
+  if (!weapon) return false;
+  const buyerSide = teamOf(match, buyer.faction);
+  if (weapon.side !== 'both' && weapon.side !== buyerSide) return false;
+  if (buyer.money < weapon.price) return false;
+  buyer.money = moneyCap(buyer.money - weapon.price);
+  buyer.weaponId = weapon.id;
+  return true;
+}
+
+/** Buy a shield during the preparation phase. Returns true on success. */
+export function buyShield(match: PvpMatch, buyerId: string, shieldId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  const shield = SHIELDS.find((s) => s.id === shieldId);
+  if (!shield) return false;
+  if (buyer.money < shield.price) return false;
+  const oldMax = buyer.actor.maxHp;
+  buyer.money = moneyCap(buyer.money - shield.price);
+  buyer.shieldId = shield.id;
+  const newMax = 100 + shield.hp;
+  const delta = newMax - oldMax;
+  buyer.actor.maxHp = newMax;
+  buyer.actor.hp = clamp(buyer.actor.hp + delta, 0, newMax);
+  return true;
+}
+
+/** Buy an ability during the preparation phase. Returns true on success. */
+export function buyAbility(match: PvpMatch, buyerId: string, abilityId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  const ability = abilityById(abilityId);
+  if (!ability) return false;
+  const buyerSide = teamOf(match, buyer.faction);
+  if (ability.side !== 'both' && ability.side !== buyerSide) return false;
+  if (buyer.abilities.includes(abilityId)) return false;
+  if (buyer.abilities.length >= ECONOMY.maxAbilities) return false;
+  if (buyer.money < ability.price) return false;
+  buyer.money = moneyCap(buyer.money - ability.price);
+  buyer.abilities.push(abilityId);
+  return true;
+}
+
+/** Sell the currently equipped weapon during the preparation phase. */
+export function sellWeapon(match: PvpMatch, buyerId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  if (buyer.weaponId === DEFAULT_WEAPON_ID) return false;
+  const weapon = weaponById(buyer.weaponId);
+  buyer.money = moneyCap(buyer.money + weapon.price);
+  buyer.weaponId = DEFAULT_WEAPON_ID;
+  return true;
+}
+
+/** Sell the currently equipped shield during the preparation phase. */
+export function sellShield(match: PvpMatch, buyerId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  if (buyer.shieldId === 'none') return false;
+  const shield = shieldById(buyer.shieldId);
+  buyer.money = moneyCap(buyer.money + shield.price);
+  buyer.shieldId = 'none';
+  buyer.actor.maxHp = 100;
+  buyer.actor.hp = Math.min(buyer.actor.hp, 100);
+  return true;
+}
+
+/** Sell one purchased ability during the preparation phase. */
+export function sellAbility(match: PvpMatch, buyerId: string, abilityId: string): boolean {
+  const buyer = combatantById(match, buyerId);
+  if (!buyer || !isAlive(buyer)) return false;
+  if (match.buyRemaining <= 0) return false;
+  const index = buyer.abilities.indexOf(abilityId);
+  if (index < 0) return false;
+  const ability = abilityById(abilityId);
+  if (!ability) return false;
+  buyer.abilities.splice(index, 1);
+  buyer.money = moneyCap(buyer.money + ability.price);
+  return true;
+}
+
 /** One simulation step. */
 export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): void {
   if (match.roundOver) {
@@ -417,6 +563,10 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
 
   const skirmish = match.skirmish;
   const beforeElapsed = skirmish.elapsed;
+
+  if (match.buyRemaining > 0) {
+    match.buyRemaining = Math.max(0, match.buyRemaining - dt);
+  }
 
   // Bomb pickup / drop while idle: an attacker can pick up a dropped bomb by
   // walking over it; a dead carrier drops it where they fell.
@@ -491,7 +641,17 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
   // We delegate movement/combat to stepSkirmish, which also buffers player
   // attacks internally. Mirror its buffer fields is not required; we keep our
   // own for API parity but rely on skirmish's.
-  stepSkirmish(skirmish, intent, dt);
+  const hits = stepSkirmish(skirmish, intent, dt);
+
+  // Economy: kill rewards.
+  for (const hit of hits) {
+    const target = combatantById(match, hit.targetId);
+    if (!target || !match.dead.has(target.id)) continue;
+    if (match.rewardedKills.has(target.id)) continue;
+    match.rewardedKills.add(target.id);
+    const killer = combatantById(match, hit.attackerId);
+    if (killer) killer.money = moneyCap(killer.money + ECONOMY.kill);
+  }
 
   // Re-apply no-respawn: stepSkirmish respawns after SKIRMISH.respawn seconds.
   for (const combatant of skirmish.combatants) {
@@ -543,7 +703,12 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
       cancelDefuse(match);
     } else if (match.bomb.defuseProgress >= 1) {
       match.bomb.status = 'defused';
+      const defuserId = match.bomb.defusingById;
       match.bomb.defusingById = null;
+      if (defuserId) {
+        const defuser = combatantById(match, defuserId);
+        if (defuser) defuser.money = moneyCap(defuser.money + ECONOMY.defuse);
+      }
       endRound(match, 'defend', 'bomb defused');
     }
   }
@@ -566,12 +731,12 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
 
   // Time out without planted bomb.
   if (!match.roundOver && match.bomb.status === 'idle') {
-    if (elapsed >= match.roundDuration) {
+    if (elapsed >= ECONOMY.buyPhaseSeconds + match.roundDuration) {
       endRound(match, 'defend', 'round time expired');
     }
   }
   if (!match.roundOver && match.bomb.status === 'planting') {
-    if (elapsed >= match.roundDuration) {
+    if (elapsed >= ECONOMY.buyPhaseSeconds + match.roundDuration) {
       endRound(match, 'defend', 'round time expired');
     }
   }

@@ -1,6 +1,6 @@
 import './styles.css';
 import * as THREE from 'three';
-import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, SIM_STEP, type VisualMode } from './core/config';
+import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, SIM_STEP } from './core/config';
 import { angleDelta, clamp, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
@@ -22,6 +22,7 @@ import { createNameplates, type PlateEntry } from './ui/nameplates';
 import { createHub } from './ui/hub';
 import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
+import { createBuyPanel } from './ui/buy';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -34,11 +35,12 @@ if (!canvas || !stageElement) throw new Error('Missing game surface');
 // reachable by a screen reader. `inert` covers the whole panel.
 hudElement.inert = true;
 
-/* PvP is the competitive default; PvE stays available as a presentation preview. */
-const visualMode: VisualMode = new URLSearchParams(window.location.search).get('mode') === 'pve' ? 'pve' : 'pvp';
-const world = createWorld(canvas, visualMode);
+const world = createWorld(canvas, 'pvp');
 world.setFraming('hub');
 const hud = createHud();
+const buyPanel = createBuyPanel();
+const stageEl = document.getElementById('stage');
+if (stageEl) stageEl.append(buyPanel.element);
 
 /** Emberhold is the only map: data, collision, sight and navigation in one place. */
 const map = EMBERHOLD;
@@ -52,7 +54,7 @@ type SceneState = 'hub' | 'play';
 let sceneState: SceneState = 'hub';
 stageElement.dataset.scene = 'hub';
 
-const hub = createHub(visualMode, {
+const hub = createHub({
   onPlay: () => startPlay(),
   onCharacter: () => toggleLab(),
   onControls: () => toggleSettings(),
@@ -265,7 +267,7 @@ stageElement.append(settings.element);
 const lab = createLaboratory(options, {
   onChange(next) {
     const structural =
-      next.sex !== options.sex ||
+      next.side !== options.side ||
       next.build !== options.build ||
       next.face !== options.face ||
       next.hair !== options.hair ||
@@ -924,6 +926,7 @@ function frame(now: number): void {
 
   hud.setAttack(player.attack.phase, attackProgress(player), player.attack.cooldown);
   hud.setDowned(playerAlive ? null : player.downed);
+  buyPanel.update(match, player);
   // Readiness is a per-frame contract: the recovery window is shorter than the
   // vitals cadence, and a throttled indicator would lag the input it describes.
   // The setter only touches the DOM when a flag changes.

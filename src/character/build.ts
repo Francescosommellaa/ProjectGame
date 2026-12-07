@@ -259,8 +259,8 @@ interface OutfitPalette {
   boot: number;
 }
 
-function outfitPalette(sex: CharacterOptions['sex']): OutfitPalette {
-  return sex === 'female'
+function outfitPalette(side: CharacterOptions['side']): OutfitPalette {
+  return side === 'defense'
     ? { cloth: 0x5a35b8, leather: 0x3a2050, trim: 0xffc247, metal: 0xd8b25a, boot: 0x2b1838 }
     : { cloth: 0x2f4bb5, leather: 0x2a2246, trim: 0xffc247, metal: 0xd8b25a, boot: 0x1f1830 };
 }
@@ -275,7 +275,7 @@ export function buildParts(
   const skin = hex(options.skin);
   const hairColor = hex(options.hairColor);
   const eyeColor = hex(options.eyeColor);
-  const outfit = outfitPalette(options.sex);
+  const outfit = outfitPalette(options.side);
   const parts: BuildPart[] = [];
 
   const push = (

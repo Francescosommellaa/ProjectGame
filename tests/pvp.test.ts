@@ -14,7 +14,7 @@ const idle = { x: 0, z: 0, sprint: false };
 describe('pvp round', () => {
   it('times out after 2 minutes without a planted bomb', () => {
     const match = createPvpMatch(EMBERHOLD);
-    const steps = Math.round((120 + 1) / SIM_STEP);
+    const steps = Math.round((130 + 1) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
     expect(match.roundOver).toBe(true);
     expect(match.winner).toBe('defend');
