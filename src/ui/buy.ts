@@ -3,6 +3,7 @@ import {
   ECONOMY,
   SHIELDS,
   WEAPONS,
+  fireCycleSeconds,
   type AbilityDef,
   type ShieldDef,
   type WeaponDef,
@@ -310,7 +311,7 @@ export function createBuyPanel(): BuyPanel {
 
     const meta = document.createElement('span');
     meta.className = 'buy-card-meta';
-    meta.textContent = `${w.stats.damage} dmg · ${w.stats.reach.toFixed(1)} m · ${w.stats.cooldown.toFixed(2)} s`;
+    meta.textContent = `${w.stats.damage} dmg · ${w.stats.reach.toFixed(1)} m · ${fireCycleSeconds(w.stats).toFixed(2)} s/colpo`;
 
     const cardFoot = document.createElement('span');
     cardFoot.className = 'buy-card-foot';
@@ -419,16 +420,20 @@ export function createBuyPanel(): BuyPanel {
     const owned = player.abilities.includes(ab.id);
     const full = player.abilities.length >= ECONOMY.maxAbilities;
     const affordable = player.money >= ab.price;
+    // An ability with no simulation effect is never sold: the shop shows it as
+    // planned content instead of taking money for nothing.
+    const available = ab.implemented;
 
     const root = document.createElement('div');
     root.className = 'buy-card';
     root.dataset.equipped = String(owned);
-    root.dataset.affordable = String(affordable);
+    root.dataset.affordable = String(affordable && available);
+    root.dataset.planned = String(!available);
 
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'buy-card-main';
-    main.disabled = owned || !affordable || full;
+    main.disabled = !available || owned || !affordable || full;
     main.setAttribute('aria-label', `${ab.name}, ${priceLabel(ab.price)}`);
 
     const icon = document.createElement('span');
@@ -454,13 +459,15 @@ export function createBuyPanel(): BuyPanel {
     price.textContent = priceLabel(ab.price);
     const state = document.createElement('span');
     state.className = 'buy-card-state';
-    state.textContent = owned
-      ? 'Posseduta'
-      : full
-        ? 'Max 3'
-        : !affordable
-          ? 'Fondi insuff.'
-          : '';
+    state.textContent = !available
+      ? 'In arrivo'
+      : owned
+        ? 'Posseduta'
+        : full
+          ? 'Max 3'
+          : !affordable
+            ? 'Fondi insuff.'
+            : '';
     cardFoot.append(price, state);
 
     main.append(icon, name, meta, description, cardFoot);
@@ -552,7 +559,7 @@ export function createBuyPanel(): BuyPanel {
     matchRef = match;
     playerRef = player;
 
-    const active = state.inPlay && match.buyRemaining > 0;
+    const active = state.inPlay && match.phase === 'preparation' && match.buyRemaining > 0;
     if (!active) {
       if (open) setOpen(false);
       buyActive = false;

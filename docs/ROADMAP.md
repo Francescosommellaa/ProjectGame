@@ -52,16 +52,17 @@ Fatto e verificato:
 - Passo direzionale sterzabile: 0,17 s, 12,4 m/s, sterzata 9 rad/s, costo 18, cooldown 0,52 s,
   buffer 0,18 s. Disponibile da fermo e in recupero, rifiutato in carica/colpo. Un solo controllo:
   pressione = passo, tenuta = scatto. HUD: anello sul pulsante quando il passo è pronto.
-- Fendente senza radice: mobilità 0,85 in carica, 0,78 nel colpo, 0,95 in recupero. Attaccare non
-  toglie il movimento, quindi uno scambio ha una via d'uscita.
+- Attacco senza radice: la mobilità in carica/colpo/recupero è dichiarata dall'arma (~0,82–1,0).
+  Attaccare non toglie il movimento, quindi uno scambio ha una via d'uscita.
 - Copertura reale: la linea di vista degli stessi ostacoli ferma il colpo; i muri alti parano, le
   casse basse no. Peek-and-hit possibile.
 - Bot del drill con percezione umana: 9 m + linea di vista, memoria 1,3 s, reazione 0,45 s, mira a
   cadenza 0,18 s, think 1,05–1,55 s, velocità 0,82 del giocatore. Niente onniscienza, niente
-  fendente attraverso i muri.
-- Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, arco di
-  colpo 120° × 2,35 m, facing impegnato al commit, un colpo per bersaglio, nessun fuoco amico.
-- Telegrafia delle tre fazioni: arco a terra costruito dagli stessi numeri della simulazione, con
+  colpi attraverso i muri.
+- Combattimento (anticipo I2): macchina `windup`/`active`/`recovery` in `src/sim/combat.ts`, colpo
+  hitscan con cono di mira per arma (portata 4,5–22 m), facing impegnato al commit, un colpo per
+  bersaglio, nessun fuoco amico.
+- Telegrafia delle tre fazioni: cono a terra costruito dagli stessi numeri della simulazione, con
   linguaggio carica/colpo/recupero e colori oro/menta/rosso brace. Per il giocatore l'arco resta
   visibile anche a riposo e mostra la mira manuale corrente.
 - Drill di addestramento: giocatore + alleato + due sentinelle, respawn 3 s, bot deterministici;
@@ -107,7 +108,51 @@ Pendente:
 - Playtest umano del ritmo e del bilanciamento delle corsie.
 - Visibilità autorevole lato server: oggi è applicata nel client della prova bot.
 
-## I2 — Combat · pendente
+## I3a — Competitive foundation stabilization · fatto (8 dic 2026)
+
+Consegna: consolidare l'identità da shooter tattico con regolamento competitivo reale, senza nuove
+funzionalità estranee e senza toccare grafica, hub, armeria o direzione artistica.
+
+Fatto e verificato:
+
+- **Macchina a stati del round** (`src/sim/pvp.ts`): preparazione, combattimento, post-plant, fine
+  round, cambio lato, fine partita, con overtime. Ogni transizione ha un solo punto di decisione.
+- **Vittoria dopo la piantagione corretta**: eliminare gli attaccanti non assegna più il round ai
+  difensori quando la bomba è piantata; solo disinnesco o detonazione chiudono il round.
+- **Cambio lato** eseguito esattamente a metà partita (dopo 4 round) e a ogni metà overtime, non più
+  dopo ogni round.
+- **Fine partita definitiva**: 8 round regolamentari, overtime a blocchi di 6, esito congelato e
+  ritorno all'hub senza penalità.
+- **Fase acquisti reale**: nessun colpo, nessun danno, nessuna interazione con la bomba, corpi
+  confinati nello spawn.
+- **Identità di squadra separata dal ruolo** (`src/sim/teams.ts`): `alpha`/`bravo` sono roster,
+  `attack`/`defend` sono ruoli scambiabili. I bot vengono riassegnati al nuovo ruolo al cambio lato.
+- **Bomba**: proprietà del portatore, caduta alla morte, raccolta volontaria del giocatore, piantagione
+  solo nei siti e solo dal portatore, interruzioni per movimento/morte/rilascio, disinnesco congelante
+  il fusibile, azione contestuale dedicata (pulsante touch + E).
+- **Economia**: credito di eliminazione assegnato una volta a chi mette KO, munizioni e ricarica
+  resettate al cambio d'arma, scudo non impilabile, acquisti chiusi fuori dalla preparazione, reset
+  completo di denaro/armi/scudi/abilità all'ingresso in partita.
+- **Armi coerenti con l'armeria**: la cadenza mostrata è il ciclo reale di fuoco, il falloff mostrato
+  è quello applicato, la mobilità è applicata alla locomozione.
+- **Abilità**: nessuna è simulata; il negozio non le vende e le mostra come «In arrivo».
+- **PWA**: rilevamento `fullscreen` allineato al manifest, icone 192/512/maskable, `display_override`,
+  service worker dell'app shell, apple-touch-icon, safe area CSS, viewport invariato.
+- **AFK**: il menu di pausa non azzera più il cronometro; l'avviso è sopra il menu e la penalità scatta
+  solo alla scadenza. Logica estratta in `src/core/afk.ts` e testata.
+- Test: **146 verdi** su 15 file, incluse regressioni dedicate a ogni difetto corretto.
+
+Pendente e dichiarato:
+
+- Autorità server su round e obiettivo: il multiplayer resta non implementato.
+- Formato numerico (8 round, overtime a 6) è la lettura corrente del regolamento, da confermare.
+- Abilità: contenuto pianificato, non simulato.
+- Verifica su dispositivi fisici: non eseguita.
+
+## I2 — Combat · in corso
+
+Armi da fuoco (12 in 6 classi), tre fasi, cono di mira, falloff, munizioni e ricarica, knockback e
+copertura sono implementati. Restano abilità con effetto, duello 1v1 e il banco di bilanciamento.
 
 Consegna: sei classi di armi come stili con parametri centralizzati, macchina
 carica/attivo/recupero, hitbox autoritative, proiettili, knockback con rendimenti decrescenti,
@@ -125,7 +170,8 @@ Accettazione prevista:
 
 Consegna: mappa con A/B/Mid/spawn/rotazioni (fatta in I1b), LoS e fog of war calcolate sul server,
 server autoritativo con prediction/reconciliation/interpolazione, round, artefatto, cambio lati,
-HUD competitivo, riconnessione. Oggi esistono mappa, LoS, cespugli e bot; mancano server e round.
+HUD competitivo, riconnessione. Oggi esistono mappa, LoS, cespugli, bot, round, artefatto, cambio
+lati, overtime ed economia in locale; mancano server, riconnessione e autorità.
 
 Accettazione prevista:
 
@@ -178,10 +224,11 @@ rifinitura artistica.
 | `CHARACTER_SYSTEM.md` | anatomia, blend shape, rig, sculpt |
 | `GAME_DESIGN.md` | pilastri, modalità, economia |
 | `COMBAT_SYSTEM.md` | regole vincolanti, implementazione I2 |
-| `MAP_DESIGN.md` | Emberhold implementata (prova bot); bomba/round rimandati |
+| `MAP_DESIGN.md` | Emberhold implementata; round e bomba in `pvp.ts` |
 | `MULTIPLAYER_ARCHITECTURE.md` | autorità e visibilità, implementazione I3 |
-| `COMPETITIVE_RULEBOOK.md` | round e condizioni, proposta; non implementato |
+| `COMPETITIVE_RULEBOOK.md` | round, bomba, lati e overtime implementati in locale |
 | `BALANCING.md` | valori attuali e metodo |
 
-I documenti di sistema distinguono regole decise, parti implementate e parti ancora proposte. La
-mappa è implementata; round, artefatto e multiplayer restano dichiarati come non disponibili.
+I documenti di sistema distinguono regole decise, parti implementate e parti ancora proposte. Mappa,
+round, artefatto ed economia sono implementati nel client di prova; il multiplayer online resta
+dichiarato come non disponibile.

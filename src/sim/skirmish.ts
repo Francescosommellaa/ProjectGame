@@ -28,6 +28,7 @@ import {
 import { HOLD_POINTS, type TacticalMap } from './map';
 import { stepFacing, type MoveIntent, type Vec2 } from './sim';
 import { canSee, teamOf, visibleEnemies, type Team } from './visibility';
+import type { SideRole } from './teams';
 
 export type BotRole = 'entry' | 'anchor' | 'lurk';
 
@@ -96,6 +97,12 @@ export interface Skirmish {
   /** Seconds of buffered player attack input. */
   buffer: number;
   bufferAim: number | null;
+  /**
+   * Combat gate. The competitive match disarms it during the buy phase, when
+   * nobody may swing, hit or be hit; the drill and the skirmish bench keep it
+   * armed at all times.
+   */
+  armed: boolean;
 }
 
 const IDLE: MoveIntent = Object.freeze({ x: 0, z: 0, sprint: false, throttle: 1 });
@@ -175,7 +182,7 @@ function resetBrain(brain: BotBrain, combatant: Combatant): void {
 export function createSkirmish(map: TacticalMap): Skirmish {
   const combatants = spawnRoster(map);
   const brains = BOT_SPECS.map((spec, index) => createBrain(spec, combatants[index + 1], index + 1));
-  return { map, combatants, brains, elapsed: 0, buffer: 0, bufferAim: null };
+  return { map, combatants, brains, elapsed: 0, buffer: 0, bufferAim: null, armed: true };
 }
 
 export function playerOf(match: Skirmish): Combatant {
@@ -191,10 +198,35 @@ export function resetSkirmish(match: Skirmish): void {
 }
 
 /**
+ * Re-assigns each bot its role for the current side assignment, without
+ * resetting the body. Called on a side swap: a roster keeps its identity while
+ * attack and defence trade places, so the bots must trade their plan too.
+ */
+export function assignRoles(match: Skirmish, roleOf: (combatant: Combatant) => SideRole): void {
+  for (const brain of match.brains) {
+    const combatant = match.combatants[brain.combatantIndex];
+    const role = roleOf(combatant);
+    if (brain.team === role) continue;
+    brain.team = role;
+    brain.site = brain.homeSite;
+    brain.hold = brain.initialHold;
+    brain.path = [];
+    brain.pathIndex = 0;
+    brain.repath = 0;
+    brain.targetId = null;
+    brain.targetTimer = 0;
+    brain.stuck = 0;
+    brain.detour = 0;
+    brain.rotation = SKIRMISH.rotateDelay;
+  }
+}
+
+/**
  * Buffers an attack press for a short window and commits the manual aim.
  * No assist: the angle is whatever the pointer or stick points at.
  */
 export function queuePlayerAttack(match: Skirmish, aim: number | null): void {
+  if (!match.armed) return;
   const player = playerOf(match);
   if (!isAlive(player)) return;
   match.buffer = ATTACK.buffer;
@@ -329,6 +361,19 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
     stepCombatant(self, IDLE, dt, match.map.world);
     return;
   }
+  // A channel (plant or defuse) owns the body: the bot stops, and does not
+  // swing, exactly like a player holding the action control.
+  if (self.holding) {
+    brain.path = [];
+    brain.repath = 0;
+    stepCombatant(self, IDLE, dt, match.map.world);
+    return;
+  }
+  if (!match.armed) {
+    // Buy phase: bots may reposition inside their camp, but never fight.
+    brain.targetId = null;
+    brain.targetTimer = 0;
+  }
 
   brain.think -= dt;
   brain.repath -= dt;
@@ -375,6 +420,7 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
     facing = targetAngle;
 
     if (
+      match.armed &&
       targetDistance <= SKIRMISH.strikeRange &&
       brain.reaction <= 0 &&
       Math.abs(angleDelta(self.actor.facing, targetAngle)) < 0.35
@@ -510,15 +556,18 @@ export function stepSkirmish(match: Skirmish, intent: MoveIntent, dt: number): H
   match.buffer = Math.max(0, match.buffer - dt);
 
   const player = playerOf(match);
-  if (match.buffer > 0 && canSwing(player)) {
+  if (match.armed && match.buffer > 0 && canSwing(player)) {
     requestAttack(player, match.bufferAim ?? player.actor.facing);
     match.buffer = 0;
   }
+  if (!match.armed) match.buffer = 0;
 
   stepCombatant(player, intent, dt, match.map.world);
   for (const brain of match.brains) stepBot(match, brain, dt);
 
-  const hits = resolveSwings(match.combatants, SKIRMISH.respawn, match.map.world);
+  // A disarmed round resolves no hits at all, so no stale swing can land when
+  // the buy phase ends.
+  const hits = match.armed ? resolveSwings(match.combatants, SKIRMISH.respawn, match.map.world) : [];
   separate(match);
   return hits;
 }

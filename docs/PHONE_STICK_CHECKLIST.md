@@ -22,10 +22,10 @@ Il cloud browser (~4 FPS) non è sufficiente per validare sensazione e timing.
 ## Mira e attacco (stick destro)
 
 - [ ] Toccare e trascinare a destra: il personaggio punta nella direzione scelta.
-- [ ] Tenere il stick fuori dal centro: il fendente si ripete automaticamente.
-- [ ] Riportare il stick al centro: l’attacco si ferma, nessun fendente con facing vecchio.
+- [ ] Tenere il stick fuori dal centro: il colpo si ripete automaticamente al ciclo dell’arma.
+- [ ] Riportare il stick al centro: l’attacco si ferma, nessun colpo con facing vecchio.
 - [ ] Toccare solo il centro dello stick: nessun attacco parte.
-- [ ] Il primo fendente usa la direzione del primo trascinamento, non la direzione precedente.
+- [ ] Il primo colpo usa la direzione del primo trascinamento, non la direzione precedente.
 - [ ] L’arco oro del giocatore è visibile a riposo; durante Carica/Colpo/Recupero usa il telegrafo condiviso.
 
 ## Due stick contemporaneamente
@@ -67,6 +67,25 @@ Il cloud browser (~4 FPS) non è sufficiente per validare sensazione e timing.
 - [ ] Con il pannello aperto, WASD e Spazio non muovono o attaccano il personaggio.
 - [ ] Con il gioco attivo e nessun pannello aperto, WASD e Spazio funzionano.
 - [ ] Ripetere per il Banco personaggio.
+
+## Installazione, orientamento e safe area
+
+- [ ] Da browser normale, la partita non parte e compare la richiesta di installazione.
+- [ ] Installare l’app dalla home del browser; l’icona è quella 192/512 o maskable, non un’icona vuota.
+- [ ] Aprire l’app installata: entra in partita senza chiedere di nuovo l’installazione (fullscreen e standalone sono accettati).
+- [ ] Su iPhone, con notch: HUD, stick e pulsanti non finiscono sotto la tacca né sotto l’indicatore home, in entrambi gli orientamenti.
+- [ ] Il campo visivo è lo stesso di prima dell’installazione: nessun ritaglio o zoom diverso.
+- [ ] Ruotare il telefono durante una partita: nessun layout rotto; l’orientamento consigliato resta orizzontale.
+- [ ] Ricaricare l’app installata con la rete assente dopo la prima apertura: l’app shell si apre e la partita mostra un errore onesto, non una schermata bianca.
+
+## Bomba, round e acquisti
+
+- [ ] In fase acquisti: nessun colpo parte, il pulsante bomba non fa nulla, non si esce dallo spawn.
+- [ ] Il pulsante contestuale compare solo vicino alla bomba o al sito, e richiede la tenuta (non parte con un tocco singolo).
+- [ ] Muoversi durante la piantagione la interrompe; restare fermi la completa.
+- [ ] Il progresso di piantagione e disinnesco è leggibile e non copre gli stick.
+- [ ] Aprire il menu di pausa e restare fermi: l’avviso AFK compare sopra il menu e il conto alla rovescia continua.
+- [ ] A fine partita si torna all’hub senza attesa di penalità.
 
 ## Prestazioni
 

@@ -1,6 +1,6 @@
 import './styles.css';
 import * as THREE from 'three';
-import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PENALTY, PLATES, SIM_STEP } from './core/config';
+import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, SIM_STEP } from './core/config';
 import { angleDelta, clamp, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
@@ -10,7 +10,18 @@ import { weaponById } from './sim/weapons';
 import { attackProgress, canStepNow, isAlive, isCommitted } from './sim/combat';
 import { EMBERHOLD } from './sim/map';
 import { queuePlayerAttack } from './sim/skirmish';
-import { createPvpMatch, playerOf, resetPvpMatch, stepPvpMatch } from './sim/pvp';
+import {
+  bombActionFor,
+  createPvpMatch,
+  playerOf,
+  resetPvpMatch,
+  roleOfFaction,
+  scoreForRole,
+  stepPvpMatch,
+  type PvpMatch,
+  type RoundPhase,
+} from './sim/pvp';
+import { clearAfkExpiry, createAfkState, resetAfk, stepAfk } from './core/afk';
 import { canSee, isConcealed } from './sim/visibility';
 import { createWorld } from './render/world';
 import { materials } from './render/materials';
@@ -92,11 +103,68 @@ actor.facing = 0;
 /* One record per browser profile: abandons never reset, waits do. */
 let penaltyRecord = loadPenaltyRecord();
 let settingsFromPause = false;
-let lastActivityAt = performance.now();
-let afkWarned = false;
-let afkExpired = false;
+const afkState = createAfkState();
 
 const menuToggle = document.getElementById('menuToggle');
+const interactButton = document.getElementById('interactBtn') as HTMLButtonElement | null;
+const interactLabel = document.getElementById('interactLabel');
+const interactHint = document.getElementById('interactHint');
+
+const BOMB_ACTION_LABEL = Object.freeze({
+  grab: 'Raccogli',
+  plant: 'Pianta',
+  defuse: 'Disinnesca',
+});
+
+const PHASE_LABEL: Readonly<Record<RoundPhase, string>> = Object.freeze({
+  preparation: 'Acquisti',
+  combat: 'Combattimento',
+  postPlant: 'Bomba piantata',
+  roundEnd: 'Fine round',
+  sideSwap: 'Cambio lato',
+  matchEnd: 'Fine partita',
+});
+
+const WIN_REASON_LABEL: Readonly<Record<string, string>> = Object.freeze({
+  'attackers eliminated': 'attaccanti eliminati',
+  'defenders eliminated': 'difensori eliminati',
+  'round time expired': 'tempo scaduto',
+  'bomb defused': 'bomba disinnescata',
+  'bomb exploded': 'bomba esplosa',
+});
+
+/** Clock the top bar shows for the current phase. */
+function roundClockText(current: PvpMatch): string {
+  const seconds =
+    current.phase === 'preparation'
+      ? current.buyRemaining
+      : current.phase === 'combat'
+        ? current.roundRemaining
+        : current.phase === 'postPlant'
+          ? current.bomb.fuseRemaining
+          : current.phaseTimer;
+  const total = Math.max(0, Math.ceil(seconds));
+  if (current.phase === 'preparation') return `${total}s`;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Result banner shown by the round overlay, or null when nothing ended. */
+function roundOverlayText(current: PvpMatch): string | null {
+  if (current.phase === 'matchEnd') {
+    const winner = current.winnerTeam;
+    if (!winner) return 'Partita conclusa';
+    const won = winner === 'alpha';
+    return `${won ? 'Vittoria' : 'Sconfitta'} · ${current.scores.alpha}-${current.scores.bravo}`;
+  }
+  if (current.phase === 'roundEnd' && current.roundWinner) {
+    const side = current.sides[current.roundWinner];
+    const label = side === 'attack' ? 'Attaccanti vincono' : 'Difensori vincono';
+    const reason = current.winReason ? WIN_REASON_LABEL[current.winReason] ?? current.winReason : '';
+    return `${label}${reason ? ` · ${reason}` : ''}`;
+  }
+  if (current.phase === 'sideSwap') return 'Cambio lato';
+  return null;
+}
 
 const pause = createPauseMenu({
   onResume: () => setPauseOpen(false),
@@ -114,8 +182,7 @@ const pause = createPauseMenu({
 stageElement.append(pause.element);
 
 const afk = createAfkWarning(() => {
-  lastActivityAt = performance.now();
-  afkWarned = false;
+  resetAfk(afkState);
   afk.setRemaining(null);
 });
 stageElement.append(afk.element);
@@ -287,6 +354,7 @@ const input = new InputController(
   },
   document.getElementById('sprintBtn') as HTMLElement,
   document.getElementById('attackBtn') as HTMLElement,
+  document.getElementById('interactBtn') as HTMLElement,
   controls,
 );
 input.setEnabled(false);
@@ -478,7 +546,6 @@ function setPauseOpen(next: boolean): void {
     if (lab.isOpen()) setLabOpen(false);
     if (armory.isOpen()) setArmoryOpen(false);
     if (buyPanel.isOpen()) buyPanel.close();
-    lastActivityAt = performance.now();
   }
   pause.setOpen(next);
   menuToggle?.setAttribute('aria-expanded', String(next));
@@ -561,8 +628,7 @@ function startPlay(): void {
   world.setFraming('play');
   world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
   hintClock = 0;
-  lastActivityAt = performance.now();
-  afkWarned = false;
+  resetAfk(afkState);
   afk.setRemaining(null);
   hud.setTouchHint(true);
   hud.setDowned(null);
@@ -604,7 +670,7 @@ function backToHub(): void {
   pause.setOpen(false);
   menuToggle?.setAttribute('aria-expanded', 'false');
   settingsFromPause = false;
-  afkWarned = false;
+  resetAfk(afkState);
   afk.setRemaining(null);
   input.cancel();
   input.setEnabled(false);
@@ -870,44 +936,19 @@ function frame(now: number): void {
   let aimHeld = false;
 
   /* AFK is the same discipline as abandoning: a real clock, a visible warning,
-     and the strike is only applied when the countdown actually expires. */
+     and the strike only when the countdown expires. Only input counts as
+     activity: the pause menu stops the simulation but must not stop this clock,
+     so `inMatch` stays true while it is open. */
   const activeInput =
     snapshot.throttle > 0.15 ||
     snapshot.attackHeld ||
     snapshot.attackPressed ||
     snapshot.step ||
     snapshot.sprint ||
-    snapshot.aim !== null;
-  if (playable) {
-    if (activeInput) {
-      lastActivityAt = now;
-      if (afkWarned) {
-        afkWarned = false;
-        afk.setRemaining(null);
-      }
-    }
-    const idleSeconds = (now - lastActivityAt) / 1000;
-    if (idleSeconds > PENALTY.afkWarnSeconds) {
-      const left = PENALTY.afkWarnSeconds + PENALTY.afkKickSeconds - idleSeconds;
-      if (left <= 0) {
-        afkWarned = false;
-        afkExpired = true;
-      } else {
-        afkWarned = true;
-        afk.setRemaining(Math.ceil(left));
-      }
-    } else if (afkWarned) {
-      afkWarned = false;
-      afk.setRemaining(null);
-    }
-  } else {
-    // Menus and the hub are not idling in a match: the clock pauses with them.
-    lastActivityAt = now;
-    if (afkWarned) {
-      afkWarned = false;
-      afk.setRemaining(null);
-    }
-  }
+    snapshot.aim !== null ||
+    snapshot.interact;
+  stepAfk(afkState, dt, activeInput, sceneState === 'play');
+  afk.setRemaining(afkState.warned ? afkState.secondsLeft : null);
 
   if (playable) {
     if (snapshot.aim) {
@@ -939,6 +980,7 @@ function frame(now: number): void {
   intent.sprint = playable ? snapshot.sprint : false;
   intent.step = playable ? snapshot.step : false;
   intent.throttle = snapshot.throttle;
+  intent.interact = playable ? snapshot.interact : false;
 
   if (playable) {
     accumulator += dt;
@@ -1157,12 +1199,9 @@ function frame(now: number): void {
   const roundEndEl = document.getElementById('roundEnd');
   const roundEndText = document.getElementById('roundEndText');
   if (roundEndEl) {
-    if (match.roundOver) {
-      roundEndEl.hidden = false;
-      if (roundEndText) roundEndText.textContent = match.winner === 'attack' ? 'Attaccanti vincono' : 'Difensori vincono';
-    } else {
-      roundEndEl.hidden = true;
-    }
+    const overlay = roundOverlayText(match);
+    roundEndEl.hidden = overlay === null;
+    if (overlay && roundEndText) roundEndText.textContent = overlay;
   }
 
   world.render();
@@ -1173,6 +1212,20 @@ function frame(now: number): void {
     inPlay: sceneState === 'play' && !labOpen && !settingsOpen && !armoryOpen && !pauseOpen,
     walking: Math.hypot(snapshot.moveX, snapshot.moveZ) > 0.2,
   });
+
+  // Contextual bomb action. The button exists only when the simulation says the
+  // action is legal; the action itself is a hold, so it can always be cancelled.
+  const bombAction = playable ? bombActionFor(match, player.id) : null;
+  if (interactButton) {
+    interactButton.hidden = bombAction === null;
+    if (bombAction) {
+      interactButton.dataset.action = bombAction;
+      const label = BOMB_ACTION_LABEL[bombAction];
+      if (interactLabel && interactLabel.textContent !== label) interactLabel.textContent = label;
+      interactButton.setAttribute('aria-label', `${label} la bomba`);
+    }
+  }
+  if (interactHint) interactHint.textContent = 'Tieni · E';
   // Readiness is a per-frame contract: the recovery window is shorter than the
   // vitals cadence, and a throttled indicator would lag the input it describes.
   // The setter only touches the DOM when a flag changes.
@@ -1188,43 +1241,51 @@ function frame(now: number): void {
     if (playable) refreshMinimap();
 
     const roundTimer = document.getElementById('roundTimer');
-    let clockText = '';
-    if (roundTimer) {
-      const remaining = match.bomb.status === 'planted' || match.bomb.status === 'defusing' || match.bomb.status === 'planting'
-        ? match.bomb.fuseRemaining
-        : Math.max(0, match.roundDuration - match.skirmish.elapsed);
-      const mm = Math.floor(remaining / 60);
-      const ss = Math.ceil(remaining % 60);
-      clockText = `${mm}:${String(ss).padStart(2, '0')}`;
-      roundTimer.textContent = clockText;
+    const clockText = roundClockText(match);
+    if (roundTimer) roundTimer.textContent = clockText;
+    const phaseChip = document.getElementById('phaseChip');
+    if (phaseChip) {
+      const overtime = match.period === 'overtime' ? `OT${match.overtimeBlock} · ` : '';
+      phaseChip.textContent = `${overtime}${PHASE_LABEL[match.phase]}`;
     }
     if (inHub) refreshHubPenalty();
-    if (pauseOpen && clockText) {
-      pause.setInfo(
-        `Round ${match.roundNumber} · ${clockText} · ${match.sideFlipped ? 'Difensori' : 'Attaccanti'}`,
-      );
+    if (pauseOpen) {
+      const sideLabel = roleOfFaction(match, 'player') === 'attack' ? 'Attaccanti' : 'Difensori';
+      pause.setInfo(`Round ${match.roundNumber} · ${clockText} · ${sideLabel}`);
     }
 
     const sdRound = document.getElementById('sdRound');
     if (sdRound) sdRound.textContent = String(match.roundNumber);
     const sdScoreAtk = document.getElementById('sdScoreAtk');
-    if (sdScoreAtk) sdScoreAtk.textContent = String(match.scoreAttack);
+    if (sdScoreAtk) sdScoreAtk.textContent = String(scoreForRole(match, 'attack'));
     const sdScoreDef = document.getElementById('sdScoreDef');
-    if (sdScoreDef) sdScoreDef.textContent = String(match.scoreDefend);
-    const sideFlipped = match.sideFlipped;
-    const teamOf = (faction: string) => {
-      const base = faction === 'enemy' ? 'defend' : 'attack';
-      if (!sideFlipped) return base;
-      return base === 'attack' ? 'defend' : 'attack';
-    };
-    const atkAlive = match.skirmish.combatants.filter((c) => teamOf(c.faction) === 'attack' && isAlive(c)).length;
-    const defAlive = match.skirmish.combatants.filter((c) => teamOf(c.faction) === 'defend' && isAlive(c)).length;
+    if (sdScoreDef) sdScoreDef.textContent = String(scoreForRole(match, 'defend'));
+    const atkAlive = match.skirmish.combatants.filter(
+      (c) => roleOfFaction(match, c.faction) === 'attack' && isAlive(c),
+    ).length;
+    const defAlive = match.skirmish.combatants.filter(
+      (c) => roleOfFaction(match, c.faction) === 'defend' && isAlive(c),
+    ).length;
     const sdAtkAlive = document.getElementById('sdAtkAlive');
     if (sdAtkAlive) sdAtkAlive.textContent = String(atkAlive);
     const sdDefAlive = document.getElementById('sdDefAlive');
     if (sdDefAlive) sdDefAlive.textContent = String(defAlive);
     const sdBomb = document.getElementById('sdBomb');
-    if (sdBomb) sdBomb.textContent = `Bomba: ${match.bomb.status}${match.bomb.site ? ' ' + match.bomb.site : ''}`;
+    if (sdBomb) {
+      const statusLabel =
+        match.bomb.status === 'idle'
+          ? 'in gioco'
+          : match.bomb.status === 'planting'
+            ? 'piazzamento'
+            : match.bomb.status === 'planted'
+              ? 'piantata'
+              : match.bomb.status === 'defusing'
+                ? 'disinnesco'
+                : match.bomb.status === 'defused'
+                  ? 'disinnescata'
+                  : 'esplosa';
+      sdBomb.textContent = `Bomba: ${statusLabel}${match.bomb.site ? ' ' + match.bomb.site : ''}`;
+    }
 
     const sdCarrier = document.getElementById('sdCarrier');
     if (sdCarrier) {
@@ -1290,8 +1351,14 @@ function frame(now: number): void {
     );
   }
 
-  if (afkExpired) {
-    afkExpired = false;
+  if (sceneState === 'play' && match.phase === 'matchEnd' && match.phaseTimer <= 0) {
+    // A decided match returns to the hub on its own: there is nothing left to
+    // play, and leaving now is a completed match, not an abandonment.
+    backToHub();
+  }
+
+  if (afkState.expired) {
+    clearAfkExpiry(afkState);
     abandonMatch('afk');
   }
 
@@ -1321,6 +1388,10 @@ const debugApi = {
   attack: (angle?: number) => queuePlayerAttack(match.skirmish, angle ?? actor.facing),
   reset: () => resetPvpMatch(match),
   state: () => sceneState,
+  phase: () => match.phase,
+  sides: () => ({ ...match.sides }),
+  scores: () => ({ ...match.scores }),
+  bombAction: () => bombActionFor(match, player.id),
   controls: () => controls,
   settings: () => settings.isOpen(),
   enterArena: () => startPlay(),
@@ -1333,3 +1404,18 @@ const debugApi = {
   requestInstall: () => requestInstallMode(),
 };
 (window as unknown as { __projectgame: typeof debugApi }).__projectgame = debugApi;
+
+/* ---------------------------------------------------------- installability */
+
+/*
+ * The shell service worker only exists in the production build: in dev it would
+ * cache Vite's module graph and serve stale code. It is what makes an installed
+ * app boot without a network round trip; gameplay never depends on it.
+ */
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('Service worker non registrato:', error);
+    });
+  });
+}

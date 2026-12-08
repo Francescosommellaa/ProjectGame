@@ -8,6 +8,13 @@ colorata), **non** asset, personaggi, icone o UI copiati. Il gioco resta origina
 Vincolo competitivo: lo stile non può ridurre la lettura del combattimento. Sagoma, tinta di
 squadra e telegraph restano più importanti del dettaglio.
 
+> **Nota di stato — 8 dicembre 2026.** La presentazione in build è quella **chiara e satura** di
+> `PRESENTATION` (cielo, prato, volumi pieni): è la direzione artistica attuale e questa
+> stabilizzazione non la tocca. La palette notturna descritta sotto è il riferimento storico della
+> prima identità; l'allineamento tra testo e build è una decisione da prendere con il founder, non una
+> modifica da fare in questa task. Materiali, bordi dorati, proporzioni chibi e telegraph restano
+> validi in entrambi i casi.
+
 ## 1. Linguaggio delle forme
 
 - **Proporzioni chibi**: testa grande (~1/4,5 dell'altezza), occhi grandi con iride ampia, mani e

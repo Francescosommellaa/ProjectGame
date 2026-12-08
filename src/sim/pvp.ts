@@ -1,36 +1,67 @@
 /**
- * PvP round logic: Cerca e Distruggi 4v4 with an arcano artefact (bomb).
+ * PvP round logic: Cerca e Distruggi 4v4 with a planted artefact (bomb).
  *
  * Pure simulation: deterministic, no DOM, no timers, no randomness. The same
  * module will run on the match server, so every transition is driven by the
  * `dt` passed to `stepPvpMatch`.
  *
- * Mechanics (founder targets):
- *  - Round lasts 2 minutes. If no bomb is planted in time, defenders win.
- *  - Planting the bomb replaces the round timer with a 50 second fuse.
- *  - Defusing takes 5 seconds and may start at the last second: if the defuse
- *    animation begins within the 50 second window the round can still be won by
- *    the defenders, even if it completes after the fuse would have expired.
- *  - The explosion kills enemies in the inner radius and damages enemies at
- *    medium distance progressively, as the shockwave expands.
+ * Structure (docs/COMPETITIVE_RULEBOOK.md):
+ *  - preparation: buy window. Nobody fights, nobody touches the bomb, every
+ *    body is confined to its own spawn. Ends on the buy clock.
+ *  - combat: live round. A plant, the elimination of a whole roster or the end
+ *    of the round clock closes it.
+ *  - postPlant: the fuse is running. Eliminating the attackers no longer wins
+ *    the round for the defenders: only a defuse or the detonation decides it.
+ *  - roundEnd / sideSwap / matchEnd: freeze frames with their own clock.
+ *
+ * Team identity (`alpha` / `bravo`) is separate from the role a team plays
+ * (`attack` / `defend`): the roles swap at halftime and in overtime, the
+ * rosters never do.
  */
 
-import { PVP, SIM_STEP } from '../core/config';
+import { PVP } from '../core/config';
 import { clamp } from '../core/math';
-import { DEFAULT_WEAPON_ID, ECONOMY, SHIELDS, WEAPONS, weaponById, shieldById, abilityById } from './weapons';
 import {
-  isAlive,
-  isCommitted,
-  requestAttack,
-  type Combatant,
-  type Faction,
-} from './combat';
-import { createSkirmish, playerOf as skirmishPlayerOf, resetSkirmish, stepSkirmish, type Skirmish } from './skirmish';
+  DEFAULT_WEAPON_ID,
+  ECONOMY,
+  SHIELDS,
+  WEAPONS,
+  abilityById,
+  shieldById,
+  weaponById,
+} from './weapons';
+import { isAlive, type Combatant, type Faction } from './combat';
+import {
+  assignRoles,
+  createSkirmish,
+  playerOf as skirmishPlayerOf,
+  resetSkirmish,
+  stepSkirmish,
+  type Skirmish,
+} from './skirmish';
 import { type MoveIntent } from './sim';
-import { type TacticalMap } from './map';
-import { EMBERHOLD } from './map';
+import { EMBERHOLD, type TacticalMap } from './map';
+import {
+  otherTeam,
+  roleOf,
+  teamOfFaction,
+  teamPlaying,
+  type SideRole,
+  type TeamId,
+} from './teams';
 
-export type PvpTeam = 'attack' | 'defend';
+export type { SideRole, TeamId } from './teams';
+
+/** Explicit round/match state. Every transition is listed here. */
+export type RoundPhase =
+  | 'preparation'
+  | 'combat'
+  | 'postPlant'
+  | 'roundEnd'
+  | 'sideSwap'
+  | 'matchEnd';
+
+export type MatchPeriod = 'regulation' | 'overtime';
 
 export type BombStatus =
   | 'idle'
@@ -40,13 +71,18 @@ export type BombStatus =
   | 'defused'
   | 'exploded';
 
+/** What the local player may do with the bomb right now, if anything. */
+export type BombAction = 'grab' | 'plant' | 'defuse';
+
 export interface BombState {
   status: BombStatus;
+  /** Combatant carrying the bomb while idle, if any. */
+  carrierId: string | null;
   /** Combatant that planted it, if any. */
   planterId: string | null;
-  /** Combatant currently carrying the bomb (idle state). */
-  carrierId: string | null;
+  /** Site the plant started on. */
   site: 'A' | 'B' | null;
+  /** Dropped position, while the bomb lies on the ground. */
   pos: { x: number; z: number } | null;
   plantedAt: number | null;
   /** Seconds left on the fuse while planted (frozen while defusing). */
@@ -58,8 +94,6 @@ export interface BombState {
   defuseProgress: number;
   defuseDuration: number;
   defusingById: string | null;
-  /** Site radius used for planting. */
-  siteRadius: number;
   explosionKillRadius: number;
   explosionDamageRadius: number;
   explosionMaxDamage: number;
@@ -79,26 +113,32 @@ export interface ExplosionState {
 
 export interface PvpMatch {
   skirmish: Skirmish;
-  roundDuration: number;
   /** Initial spawn anchors, restored on a full match reset. */
   initialAnchors: { x: number; z: number }[];
-  /** 1-based round number. */
+  /** 1-based number of the round being played (or about to be). */
   roundNumber: number;
-  /** Score for the attacking side this match. */
-  scoreAttack: number;
-  /** Score for the defending side this match. */
-  scoreDefend: number;
-  /** Whether the player/ally side is currently defending (sides swapped). */
-  sideFlipped: boolean;
-  /** Seconds remaining before an ended round resets and swaps sides. */
-  roundEndTimer: number | null;
+  /** Rounds already decided in this match. */
+  roundsPlayed: number;
+  phase: RoundPhase;
+  /** Seconds left in a freeze phase (roundEnd, sideSwap, matchEnd). */
+  phaseTimer: number;
+  period: MatchPeriod;
+  /** 1-based overtime block; 0 during regulation. */
+  overtimeBlock: number;
+  /** Which role each roster plays this round. */
+  sides: Record<TeamId, SideRole>;
+  scores: Record<TeamId, number>;
+  /** Seconds left in the round clock; frozen once the bomb is planted. */
+  roundRemaining: number;
   bomb: BombState;
   /** Combatants that have been downed this round (no respawn in PvP). */
   dead: Set<string>;
   burns: Map<string, number>;
   explosion: ExplosionState | null;
-  roundOver: boolean;
-  winner: PvpTeam | null;
+  /** Team that won the round that just ended. */
+  roundWinner: TeamId | null;
+  /** Final winner once the match is over. */
+  winnerTeam: TeamId | null;
   winReason: string | null;
   /** Seconds of buffered attack input. */
   buffer: number;
@@ -107,22 +147,61 @@ export interface PvpMatch {
   buyRemaining: number;
   /** Target ids already rewarded for a kill this round. */
   rewardedKills: Set<string>;
-  /** Consecutive round losses for economy bonus. */
-  lossStreakAttack: number;
-  lossStreakDefend: number;
+  /** Consecutive rounds lost, per roster. */
+  lossStreak: Record<TeamId, number>;
 }
 
-export function teamOf(match: PvpMatch, faction: Faction): PvpTeam {
-  const base = faction === 'enemy' ? 'defend' : 'attack';
-  if (!match.sideFlipped) return base;
-  return base === 'attack' ? 'defend' : 'attack';
+/* ------------------------------------------------------------------ helpers */
+
+function combatantById(match: PvpMatch, id: string): Combatant | null {
+  return match.skirmish.combatants.find((c) => c.id === id) ?? null;
+}
+
+function distance(a: { x: number; z: number }, b: { x: number; z: number }): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function moneyCap(value: number): number {
+  return clamp(value, 0, ECONOMY.maxMoney);
+}
+
+export function roleOfTeam(match: PvpMatch, team: TeamId): SideRole {
+  return roleOf(match.sides, team);
+}
+
+export function roleOfFaction(match: PvpMatch, faction: Faction): SideRole {
+  return roleOf(match.sides, teamOfFaction(faction));
+}
+
+/** Kept for the existing call sites: the role the faction plays this round. */
+export function teamOf(match: PvpMatch, faction: Faction): SideRole {
+  return roleOfFaction(match, faction);
+}
+
+export function teamOfRole(match: PvpMatch, side: SideRole): TeamId {
+  return teamPlaying(match.sides, side);
+}
+
+export function scoreForRole(match: PvpMatch, side: SideRole): number {
+  return match.scores[teamPlaying(match.sides, side)];
+}
+
+export function matchWinner(match: PvpMatch): TeamId | null {
+  if (match.scores.alpha === match.scores.bravo) return null;
+  return match.scores.alpha > match.scores.bravo ? 'alpha' : 'bravo';
+}
+
+function aliveByRole(match: PvpMatch, side: SideRole): Combatant[] {
+  return match.skirmish.combatants.filter(
+    (c) => roleOfTeam(match, c.team) === side && isAlive(c),
+  );
 }
 
 function createBomb(): BombState {
   return {
     status: 'idle',
-    planterId: null,
     carrierId: null,
+    planterId: null,
     site: null,
     pos: null,
     plantedAt: null,
@@ -132,43 +211,68 @@ function createBomb(): BombState {
     defuseProgress: 0,
     defuseDuration: PVP.defuseTime,
     defusingById: null,
-    siteRadius: PVP.siteRadius,
     explosionKillRadius: PVP.explosionKillRadius,
     explosionDamageRadius: PVP.explosionDamageRadius,
     explosionMaxDamage: PVP.explosionMaxDamage,
   };
 }
 
+function markDead(match: PvpMatch, combatant: Combatant): void {
+  if (match.dead.has(combatant.id)) return;
+  match.dead.add(combatant.id);
+  combatant.actor.hp = 0;
+  combatant.downed = Number.POSITIVE_INFINITY;
+  combatant.holding = false;
+}
+
+function clearChannels(match: PvpMatch): void {
+  for (const combatant of match.skirmish.combatants) combatant.holding = false;
+}
+
+/* ------------------------------------------------------------- construction */
+
 export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   const skirmish = createSkirmish(map);
+  const initialAnchors = skirmish.combatants.map((c) => ({ x: c.anchor.x, z: c.anchor.z }));
   for (const combatant of skirmish.combatants) {
     combatant.money = ECONOMY.startMoney;
-    combatant.weaponId = 'sidearm-0';
+    combatant.weaponId = DEFAULT_WEAPON_ID;
+    combatant.shieldId = 'none';
+    combatant.abilities = [];
+    combatant.actor.maxHp = 100;
+    combatant.actor.hp = 100;
+    combatant.ammo = weaponById(DEFAULT_WEAPON_ID).stats.ammo;
+    combatant.reloadTimer = 0;
   }
-  const initialAnchors = skirmish.combatants.map((c) => ({ x: c.anchor.x, z: c.anchor.z }));
-  return {
+  const match: PvpMatch = {
     skirmish,
-    roundDuration: PVP.roundDuration,
     initialAnchors,
     roundNumber: 1,
-    scoreAttack: 0,
-    scoreDefend: 0,
-    sideFlipped: false,
-    roundEndTimer: null,
+    roundsPlayed: 0,
+    phase: 'preparation',
+    phaseTimer: 0,
+    period: 'regulation',
+    overtimeBlock: 0,
+    sides: { alpha: 'attack', bravo: 'defend' },
+    scores: { alpha: 0, bravo: 0 },
+    roundRemaining: PVP.roundDuration,
     bomb: createBomb(),
     dead: new Set<string>(),
     burns: new Map<string, number>(),
     explosion: null,
-    roundOver: false,
-    winner: null,
+    roundWinner: null,
+    winnerTeam: null,
     winReason: null,
     buffer: 0,
     bufferAim: null,
     buyRemaining: ECONOMY.buyPhaseSeconds,
     rewardedKills: new Set<string>(),
-    lossStreakAttack: 0,
-    lossStreakDefend: 0,
+    lossStreak: { alpha: 0, bravo: 0 },
   };
+  skirmish.armed = false;
+  applyRoles(match);
+  assignBombCarrier(match);
+  return match;
 }
 
 export function createPvpRound(map: TacticalMap = EMBERHOLD): PvpMatch {
@@ -183,63 +287,97 @@ export function createMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   return createPvpMatch(map);
 }
 
-export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
-  if (fullReset) {
-    // Restore original spawns and scores.
-    match.skirmish.combatants.forEach((c, i) => {
-      const a = match.initialAnchors[i];
-      if (a) {
-        c.anchor.x = a.x;
-        c.anchor.z = a.z;
-      }
-    });
-    match.sideFlipped = false;
-    match.roundNumber = 1;
-    match.scoreAttack = 0;
-    match.scoreDefend = 0;
-    match.lossStreakAttack = 0;
-    match.lossStreakDefend = 0;
-  } else {
-    // Side swap: flip roles and spawns.
-    const attackers = match.skirmish.combatants.filter((c) => c.faction === 'player' || c.faction === 'ally');
-    const defenders = match.skirmish.combatants.filter((c) => c.faction === 'enemy');
-    for (let i = 0; i < Math.min(attackers.length, defenders.length); i += 1) {
-      const a = attackers[i].anchor;
-      const d = defenders[i].anchor;
-      const tmpX = a.x;
-      const tmpZ = a.z;
-      a.x = d.x;
-      a.z = d.z;
-      d.x = tmpX;
-      d.z = tmpZ;
-    }
-    match.sideFlipped = !match.sideFlipped;
-  }
+export function playerOf(match: PvpMatch): Combatant {
+  return skirmishPlayerOf(match.skirmish);
+}
 
-  // Dead combatants lose their purchased loadout but keep their money.
-  for (const combatant of match.skirmish.combatants) {
-    if (match.dead.has(combatant.id)) {
-      combatant.weaponId = 'sidearm-0';
-      combatant.shieldId = 'none';
-      combatant.abilities = [];
-      combatant.actor.maxHp = 100;
-      combatant.actor.hp = 100;
-    }
+/* ------------------------------------------------------- match / round flow */
+
+function applyRoles(match: PvpMatch): void {
+  assignRoles(match.skirmish, (combatant) => roleOfTeam(match, combatant.team));
+}
+
+/** The bomb starts in the hands of an attacker; the player if they attack. */
+function assignBombCarrier(match: PvpMatch): void {
+  const attackers = match.skirmish.combatants.filter(
+    (c) => roleOfTeam(match, c.team) === 'attack',
+  );
+  const player = playerOf(match);
+  const carrier = attackers.find((c) => c === player) ?? attackers[0] ?? null;
+  match.bomb.carrierId = carrier ? carrier.id : null;
+  match.bomb.pos = null;
+}
+
+function resetLoadout(combatant: Combatant): void {
+  combatant.weaponId = DEFAULT_WEAPON_ID;
+  combatant.shieldId = 'none';
+  combatant.abilities = [];
+  combatant.actor.maxHp = 100;
+  combatant.actor.hp = 100;
+  combatant.ammo = weaponById(DEFAULT_WEAPON_ID).stats.ammo;
+  combatant.reloadTimer = 0;
+  combatant.holding = false;
+}
+
+/**
+ * Starts a fresh round in the current side assignment: preparation phase, fresh
+ * bomb, surviving loadouts kept, dead loadouts lost (money is never lost).
+ */
+function beginRound(match: PvpMatch): void {
+  match.roundNumber = match.roundsPlayed + 1;
+  if (match.period === 'overtime') {
+    match.overtimeBlock =
+      Math.floor((match.roundsPlayed - PVP.regulationRounds) / PVP.overtimeRounds) + 1;
+  } else {
+    match.overtimeBlock = 0;
   }
-  resetSkirmish(match.skirmish);
-  match.roundDuration = PVP.roundDuration;
+  match.phase = 'preparation';
+  match.phaseTimer = 0;
   match.buyRemaining = ECONOMY.buyPhaseSeconds;
-  match.rewardedKills.clear();
-  match.bomb = createBomb();
-  match.dead.clear();
-  match.burns.clear();
-  match.explosion = null;
-  match.roundOver = false;
-  match.winner = null;
+  match.roundRemaining = PVP.roundDuration;
+  match.roundWinner = null;
   match.winReason = null;
-  match.roundEndTimer = null;
+  match.explosion = null;
+  match.burns.clear();
+  match.rewardedKills.clear();
   match.buffer = 0;
   match.bufferAim = null;
+  match.bomb = createBomb();
+
+  for (const combatant of match.skirmish.combatants) {
+    if (match.dead.has(combatant.id)) resetLoadout(combatant);
+  }
+  match.dead.clear();
+
+  resetSkirmish(match.skirmish);
+  match.skirmish.armed = false;
+  applyRoles(match);
+  assignBombCarrier(match);
+}
+
+export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
+  if (fullReset) {
+    match.skirmish.combatants.forEach((combatant, index) => {
+      const anchor = match.initialAnchors[index];
+      if (anchor) {
+        combatant.anchor.x = anchor.x;
+        combatant.anchor.z = anchor.z;
+      }
+      resetLoadout(combatant);
+      combatant.money = ECONOMY.startMoney;
+    });
+    match.sides = { alpha: 'attack', bravo: 'defend' };
+    match.scores = { alpha: 0, bravo: 0 };
+    match.roundsPlayed = 0;
+    match.roundNumber = 1;
+    match.period = 'regulation';
+    match.overtimeBlock = 0;
+    match.winnerTeam = null;
+    match.lossStreak = { alpha: 0, bravo: 0 };
+    match.phase = 'preparation';
+    match.phaseTimer = 0;
+  }
+  beginRound(match);
 }
 
 export function resetPvpRound(match: PvpMatch): void {
@@ -250,87 +388,160 @@ export function resetRound(match: PvpMatch): void {
   resetPvpMatch(match);
 }
 
-export function playerOf(match: PvpMatch): Combatant {
-  return skirmishPlayerOf(match.skirmish);
-}
-
-function combatantById(match: PvpMatch, id: string): Combatant | null {
-  return match.skirmish.combatants.find((c) => c.id === id) ?? null;
-}
-
-function distance(a: { x: number; z: number }, b: { x: number; z: number }): number {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
-function markDead(match: PvpMatch, combatant: Combatant): void {
-  if (match.dead.has(combatant.id)) return;
-  match.dead.add(combatant.id);
-  combatant.actor.hp = 0;
-  combatant.downed = Number.POSITIVE_INFINITY;
-}
-
-function aliveAttackers(match: PvpMatch): Combatant[] {
-  return match.skirmish.combatants.filter(
-    (c) => teamOf(match, c.faction) === 'attack' && isAlive(c),
-  );
-}
-
-function aliveDefenders(match: PvpMatch): Combatant[] {
-  return match.skirmish.combatants.filter(
-    (c) => teamOf(match, c.faction) === 'defend' && isAlive(c),
-  );
-}
-
-function endRound(match: PvpMatch, winner: PvpTeam, reason: string): void {
-  if (match.roundOver) return;
-  match.roundOver = true;
-  match.winner = winner;
-  match.winReason = reason;
-  if (winner === 'attack') {
-    match.scoreAttack += 1;
-    match.lossStreakAttack = 0;
-    match.lossStreakDefend += 1;
-  } else {
-    match.scoreDefend += 1;
-    match.lossStreakDefend = 0;
-    match.lossStreakAttack += 1;
+function swapSides(match: PvpMatch): void {
+  const alpha = match.skirmish.combatants.filter((c) => c.team === 'alpha');
+  const bravo = match.skirmish.combatants.filter((c) => c.team === 'bravo');
+  for (let i = 0; i < Math.min(alpha.length, bravo.length); i += 1) {
+    const a = alpha[i].anchor;
+    const b = bravo[i].anchor;
+    const x = a.x;
+    const z = a.z;
+    a.x = b.x;
+    a.z = b.z;
+    b.x = x;
+    b.z = z;
   }
-  const losingStreak = winner === 'attack' ? match.lossStreakDefend : match.lossStreakAttack;
+  const previous = match.sides;
+  match.sides = { alpha: previous.bravo, bravo: previous.alpha };
+  applyRoles(match);
+}
+
+/** True when the round that just ended closes the match. */
+function matchIsComplete(match: PvpMatch): boolean {
+  if (match.scores.alpha === match.scores.bravo) return false;
+  if (match.period === 'regulation') {
+    return match.roundsPlayed >= PVP.regulationRounds;
+  }
+  const overtimeRounds = match.roundsPlayed - PVP.regulationRounds;
+  return overtimeRounds > 0 && overtimeRounds % PVP.overtimeRounds === 0;
+}
+
+/** True when the next round must be played on the other side. */
+function swapIsDue(match: PvpMatch): boolean {
+  if (match.roundsPlayed <= 0) return false;
+  if (match.period === 'regulation') {
+    // Halftime, and the swap into overtime when regulation ended level.
+    return (
+      match.roundsPlayed === PVP.halftimeAfterRound ||
+      match.roundsPlayed === PVP.regulationRounds
+    );
+  }
+  const overtimeRounds = match.roundsPlayed - PVP.regulationRounds;
+  return overtimeRounds > 0 && overtimeRounds % PVP.overtimeHalfRounds === 0;
+}
+
+/**
+ * Moves the match out of a freeze phase. This is the only place where rounds,
+ * side swaps, overtime and the end of the match are decided.
+ */
+function advanceMatch(match: PvpMatch): void {
+  if (match.phase === 'roundEnd') {
+    if (matchIsComplete(match)) {
+      match.winnerTeam = matchWinner(match);
+      match.phase = 'matchEnd';
+      match.phaseTimer = PVP.matchEndSeconds;
+      match.skirmish.armed = false;
+      return;
+    }
+    if (match.period === 'regulation' && match.roundsPlayed >= PVP.regulationRounds) {
+      // Regulation ended level: overtime keeps the same rotas, but it starts on
+      // the other side, exactly like a new half.
+      match.period = 'overtime';
+      match.overtimeBlock = 1;
+      swapSides(match);
+      match.phase = 'sideSwap';
+      match.phaseTimer = PVP.sideSwapSeconds;
+      return;
+    }
+    if (swapIsDue(match)) {
+      swapSides(match);
+      match.phase = 'sideSwap';
+      match.phaseTimer = PVP.sideSwapSeconds;
+      return;
+    }
+    beginRound(match);
+    return;
+  }
+  if (match.phase === 'sideSwap') {
+    beginRound(match);
+  }
+}
+
+function endRound(match: PvpMatch, winner: TeamId, reason: string): void {
+  if (
+    match.phase === 'roundEnd' ||
+    match.phase === 'sideSwap' ||
+    match.phase === 'matchEnd'
+  ) {
+    return;
+  }
+  match.roundWinner = winner;
+  match.winReason = reason;
+  match.roundsPlayed += 1;
+  match.scores[winner] += 1;
+  match.phase = 'roundEnd';
+  match.phaseTimer = PVP.roundEndSeconds;
+  match.skirmish.armed = false;
+  match.buyRemaining = 0;
+  clearChannels(match);
+
+  const loser = otherTeam(winner);
+  match.lossStreak[winner] = 0;
+  match.lossStreak[loser] += 1;
   const lossBonus = Math.min(
     ECONOMY.lossMax,
-    ECONOMY.lossBase + Math.max(0, losingStreak - 1) * ECONOMY.lossStep,
+    ECONOMY.lossBase + Math.max(0, match.lossStreak[loser] - 1) * ECONOMY.lossStep,
   );
   for (const combatant of match.skirmish.combatants) {
-    const team = teamOf(match, combatant.faction);
-    if (team === winner) {
-      combatant.money = moneyCap(combatant.money + ECONOMY.winRound);
-    } else {
-      combatant.money = moneyCap(combatant.money + lossBonus);
-    }
+    const payout = combatant.team === winner ? ECONOMY.winRound : lossBonus;
+    combatant.money = moneyCap(combatant.money + payout);
   }
 }
 
-/** Plant instantly. Returns true on success. */
-export function plantBomb(match: PvpMatch, planterId: string, site: 'A' | 'B' | null = null): boolean {
+function beginCombat(match: PvpMatch): void {
+  match.buyRemaining = 0;
+  match.phase = 'combat';
+  match.skirmish.armed = true;
+}
+
+/* -------------------------------------------------------------------- bomb */
+
+function siteOf(match: PvpMatch, combatant: Combatant): 'A' | 'B' | null {
+  const site = match.skirmish.map.siteAt(combatant.actor.pos.x, combatant.actor.pos.z);
+  return site ? (site.id as 'A' | 'B') : null;
+}
+
+/** Plant instantly at the planter's feet. Returns true on success. */
+export function plantBomb(
+  match: PvpMatch,
+  planterId: string,
+  _site: 'A' | 'B' | null = null,
+): boolean {
+  if (match.phase !== 'combat') return false;
   const planter = combatantById(match, planterId);
   if (!planter || !isAlive(planter)) return false;
-  if (match.bomb.status !== 'idle' && match.bomb.status !== 'planting') return false;
-  if (teamOf(match, planter.faction) !== 'attack') return false;
+  if (roleOfTeam(match, planter.team) !== 'attack') return false;
+  const bomb = match.bomb;
+  if (bomb.status !== 'idle' && bomb.status !== 'planting') return false;
+  // Ownership is real: only the carrier may plant, and only inside a site.
+  if (bomb.carrierId !== planterId) return false;
+  const site = siteOf(match, planter);
+  if (!site) return false;
 
-  const pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
-  match.bomb.status = 'planted';
-  match.bomb.planterId = planterId;
-  match.bomb.carrierId = null;
-  match.bomb.site = site;
-  match.bomb.pos = pos;
-  match.bomb.plantedAt = match.skirmish.elapsed;
-  match.bomb.fuseRemaining = match.bomb.fuseRemaining > 0 ? match.bomb.fuseRemaining : PVP.bombFuse;
-  if (match.bomb.fuseRemaining <= 0) match.bomb.fuseRemaining = PVP.bombFuse;
-  match.bomb.plantProgress = 1;
-  match.bomb.defuseProgress = 0;
-  match.bomb.defusingById = null;
-  const planterCombatant = combatantById(match, planterId);
-  if (planterCombatant) planterCombatant.money = moneyCap(planterCombatant.money + ECONOMY.plant);
+  const position = { x: planter.actor.pos.x, z: planter.actor.pos.z };
+  bomb.status = 'planted';
+  bomb.planterId = planterId;
+  bomb.carrierId = null;
+  bomb.site = _site ?? site;
+  bomb.pos = position;
+  bomb.plantedAt = match.skirmish.elapsed;
+  bomb.fuseRemaining = PVP.bombFuse;
+  bomb.plantProgress = 1;
+  bomb.defuseProgress = 0;
+  bomb.defusingById = null;
+  planter.holding = false;
+  planter.money = moneyCap(planter.money + ECONOMY.plant);
+  match.phase = 'postPlant';
   return true;
 }
 
@@ -338,46 +549,56 @@ export function plant(match: PvpMatch, planterId: string, site: 'A' | 'B' | null
   return plantBomb(match, planterId, site);
 }
 
-/** Begin a timed plant (hold). */
-export function startPlant(match: PvpMatch, planterId: string, site: 'A' | 'B' | null = null): boolean {
+/** Begin the timed plant (hold). */
+export function startPlant(match: PvpMatch, planterId: string): boolean {
+  if (match.phase !== 'combat') return false;
+  if (match.bomb.status !== 'idle') return false;
+  if (match.bomb.carrierId !== planterId) return false;
   const planter = combatantById(match, planterId);
   if (!planter || !isAlive(planter)) return false;
-  if (match.bomb.status !== 'idle') return false;
-  if (teamOf(match, planter.faction) !== 'attack') return false;
+  if (roleOfTeam(match, planter.team) !== 'attack') return false;
+  const site = siteOf(match, planter);
+  if (!site) return false;
+
   match.bomb.status = 'planting';
   match.bomb.planterId = planterId;
   match.bomb.site = site;
   match.bomb.pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
   match.bomb.plantProgress = 0;
+  planter.holding = true;
   return true;
 }
 
-export function beginPlant(match: PvpMatch, planterId: string, site: 'A' | 'B' | null = null): boolean {
-  return startPlant(match, planterId, site);
+export function beginPlant(match: PvpMatch, planterId: string, _site: 'A' | 'B' | null = null): boolean {
+  return startPlant(match, planterId);
 }
 
 export function cancelPlant(match: PvpMatch, planterId?: string): void {
   if (match.bomb.status !== 'planting') return;
   if (planterId && match.bomb.planterId !== planterId) return;
+  const planter = match.bomb.planterId ? combatantById(match, match.bomb.planterId) : null;
+  if (planter) planter.holding = false;
   match.bomb.status = 'idle';
   match.bomb.planterId = null;
-  match.bomb.carrierId = null;
   match.bomb.site = null;
-  match.bomb.pos = null;
+  // The carrier keeps the bomb: cancelling a plant is not losing it.
+  if (planter && isAlive(planter)) match.bomb.pos = null;
   match.bomb.plantProgress = 0;
 }
 
 /** Begin defusing (hold). Returns true if started. */
 export function startDefuse(match: PvpMatch, defuserId: string): boolean {
+  if (match.phase !== 'postPlant') return false;
   if (match.bomb.status !== 'planted') return false;
   const defuser = combatantById(match, defuserId);
   if (!defuser || !isAlive(defuser)) return false;
-  if (teamOf(match, defuser.faction) !== 'defend') return false;
-  // Must be within fuse window: defuse may start at the last second.
-  if (match.bomb.fuseRemaining <= 0 && match.explosion) return false;
+  if (roleOfTeam(match, defuser.team) !== 'defend') return false;
+  if (!match.bomb.pos) return false;
+  if (distance(defuser.actor.pos, match.bomb.pos) > PVP.defuseRadius) return false;
   match.bomb.status = 'defusing';
   match.bomb.defusingById = defuserId;
   match.bomb.defuseProgress = 0;
+  defuser.holding = true;
   return true;
 }
 
@@ -392,6 +613,8 @@ export function defuseBomb(match: PvpMatch, defuserId: string): boolean {
 export function cancelDefuse(match: PvpMatch, defuserId?: string): void {
   if (match.bomb.status !== 'defusing') return;
   if (defuserId && match.bomb.defusingById !== defuserId) return;
+  const defuser = match.bomb.defusingById ? combatantById(match, match.bomb.defusingById) : null;
+  if (defuser) defuser.holding = false;
   match.bomb.status = 'planted';
   match.bomb.defusingById = null;
   match.bomb.defuseProgress = 0;
@@ -416,20 +639,20 @@ function detonate(match: PvpMatch): void {
     done: false,
   };
 
-  // Inner radius: instant death for enemies.
+  // Inner radius: instant death for defenders.
   for (const combatant of match.skirmish.combatants) {
     if (!isAlive(combatant)) continue;
-    if (teamOf(match, combatant.faction) !== 'defend') continue;
+    if (roleOfTeam(match, combatant.team) !== 'defend') continue;
     if (distance(combatant.actor.pos, origin) <= match.bomb.explosionKillRadius) {
       markDead(match, combatant);
-      if (match.explosion) match.explosion.applied.add(combatant.id);
+      match.explosion.applied.add(combatant.id);
     }
   }
 
-  endRound(match, 'attack', 'bomb exploded');
+  endRound(match, teamOfRole(match, 'attack'), 'bomb exploded');
 }
 
-function applyExplosionWave(match: PvpMatch, dt: number): void {
+function applyExplosionWave(match: PvpMatch): void {
   const explosion = match.explosion;
   if (!explosion || explosion.done) return;
   const elapsed = match.skirmish.elapsed - explosion.startedAt;
@@ -438,12 +661,11 @@ function applyExplosionWave(match: PvpMatch, dt: number): void {
 
   for (const combatant of match.skirmish.combatants) {
     if (!isAlive(combatant)) continue;
-    if (teamOf(match, combatant.faction) !== 'defend') continue;
+    if (roleOfTeam(match, combatant.team) !== 'defend') continue;
     if (explosion.applied.has(combatant.id)) continue;
     const d = distance(combatant.actor.pos, explosion.origin);
     if (d > explosion.damageRadius) continue;
     if (d > waveRadius) continue;
-    // Progressive damage: more at closer range.
     const span = Math.max(1e-4, explosion.damageRadius - explosion.killRadius);
     const factor = 1 - clamp((d - explosion.killRadius) / span, 0, 1);
     const damage = explosion.maxDamage * (0.35 + 0.65 * factor);
@@ -455,51 +677,65 @@ function applyExplosionWave(match: PvpMatch, dt: number): void {
   if (t >= 1) explosion.done = true;
 }
 
-function moneyCap(value: number): number {
-  return clamp(value, 0, ECONOMY.maxMoney);
+/* ------------------------------------------------------------ purchase API */
+
+function purchaseWindowOpen(match: PvpMatch): boolean {
+  return match.phase === 'preparation' && match.buyRemaining > 0;
 }
 
 /** Buy a weapon during the preparation phase. Returns true on success. */
 export function buyWeapon(match: PvpMatch, buyerId: string, weaponId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   const weapon = WEAPONS.find((w) => w.id === weaponId);
   if (!weapon) return false;
-  const buyerSide = teamOf(match, buyer.faction);
+  if (buyer.weaponId === weapon.id) return false;
+  const buyerSide = roleOfTeam(match, buyer.team);
   if (weapon.side !== 'both' && weapon.side !== buyerSide) return false;
   if (buyer.money < weapon.price) return false;
   buyer.money = moneyCap(buyer.money - weapon.price);
   buyer.weaponId = weapon.id;
+  // A new weapon comes loaded: ammo and reload belong to the gun, not to the
+  // body that used to hold the old one.
+  buyer.ammo = weapon.stats.ammo;
+  buyer.reloadTimer = 0;
+  buyer.attack.phase = 'idle';
+  buyer.attack.time = 0;
+  buyer.attack.cooldown = 0;
+  buyer.attack.hitIds.length = 0;
   return true;
 }
 
-/** Buy a shield during the preparation phase. Returns true on success. */
+/** Buy a shield during the preparation phase. Replaces nothing: sell first. */
 export function buyShield(match: PvpMatch, buyerId: string, shieldId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   const shield = SHIELDS.find((s) => s.id === shieldId);
   if (!shield) return false;
+  if (shield.id === 'none') return false;
+  // One shield per body: a second purchase on top of the first would charge
+  // twice for the same hit points and unbalance the economy.
+  if (buyer.shieldId !== 'none') return false;
   if (buyer.money < shield.price) return false;
-  const oldMax = buyer.actor.maxHp;
   buyer.money = moneyCap(buyer.money - shield.price);
   buyer.shieldId = shield.id;
-  const newMax = 100 + shield.hp;
-  const delta = newMax - oldMax;
-  buyer.actor.maxHp = newMax;
-  buyer.actor.hp = clamp(buyer.actor.hp + delta, 0, newMax);
+  buyer.actor.maxHp = 100 + shield.hp;
+  buyer.actor.hp = Math.min(buyer.actor.maxHp, buyer.actor.hp + shield.hp);
   return true;
 }
 
-/** Buy an ability during the preparation phase. Returns true on success. */
+/** Buy an ability during the preparation phase. Only implemented ones are sold. */
 export function buyAbility(match: PvpMatch, buyerId: string, abilityId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   const ability = abilityById(abilityId);
   if (!ability) return false;
-  const buyerSide = teamOf(match, buyer.faction);
+  // The shop never sells an ability the simulation cannot run.
+  if (!ability.implemented) return false;
+  const buyerSide = roleOfTeam(match, buyer.team);
   if (ability.side !== 'both' && ability.side !== buyerSide) return false;
   if (buyer.abilities.includes(abilityId)) return false;
   if (buyer.abilities.length >= ECONOMY.maxAbilities) return false;
@@ -513,11 +749,18 @@ export function buyAbility(match: PvpMatch, buyerId: string, abilityId: string):
 export function sellWeapon(match: PvpMatch, buyerId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   if (buyer.weaponId === DEFAULT_WEAPON_ID) return false;
   const weapon = weaponById(buyer.weaponId);
   buyer.money = moneyCap(buyer.money + weapon.price);
   buyer.weaponId = DEFAULT_WEAPON_ID;
+  const sidearm = weaponById(DEFAULT_WEAPON_ID);
+  buyer.ammo = sidearm.stats.ammo;
+  buyer.reloadTimer = 0;
+  buyer.attack.phase = 'idle';
+  buyer.attack.time = 0;
+  buyer.attack.cooldown = 0;
+  buyer.attack.hitIds.length = 0;
   return true;
 }
 
@@ -525,7 +768,7 @@ export function sellWeapon(match: PvpMatch, buyerId: string): boolean {
 export function sellShield(match: PvpMatch, buyerId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   if (buyer.shieldId === 'none') return false;
   const shield = shieldById(buyer.shieldId);
   buyer.money = moneyCap(buyer.money + shield.price);
@@ -539,7 +782,7 @@ export function sellShield(match: PvpMatch, buyerId: string): boolean {
 export function sellAbility(match: PvpMatch, buyerId: string, abilityId: string): boolean {
   const buyer = combatantById(match, buyerId);
   if (!buyer || !isAlive(buyer)) return false;
-  if (match.buyRemaining <= 0) return false;
+  if (!purchaseWindowOpen(match)) return false;
   const index = buyer.abilities.indexOf(abilityId);
   if (index < 0) return false;
   const ability = abilityById(abilityId);
@@ -549,195 +792,253 @@ export function sellAbility(match: PvpMatch, buyerId: string, abilityId: string)
   return true;
 }
 
+/** What the given combatant may do with the bomb right now, if anything. */
+export function bombActionFor(match: PvpMatch, id: string): BombAction | null {
+  const combatant = combatantById(match, id);
+  if (!combatant || !isAlive(combatant)) return null;
+  const role = roleOfTeam(match, combatant.team);
+  const bomb = match.bomb;
+
+  if (match.phase === 'combat') {
+    if (bomb.status === 'planting' && bomb.planterId === id) return 'plant';
+    if (bomb.status !== 'idle') return null;
+    if (role === 'attack') {
+      if (bomb.carrierId === id) return siteOf(match, combatant) ? 'plant' : null;
+      if (!bomb.carrierId && bomb.pos) {
+        return distance(combatant.actor.pos, bomb.pos) <= PVP.pickupRadius ? 'grab' : null;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  if (match.phase === 'postPlant' && bomb.pos) {
+    if (role !== 'defend') return null;
+    if (bomb.status !== 'planted' && bomb.status !== 'defusing') return null;
+    if (bomb.status === 'defusing' && bomb.defusingById !== id) return null;
+    return distance(combatant.actor.pos, bomb.pos) <= PVP.defuseRadius ? 'defuse' : null;
+  }
+
+  return null;
+}
+
+/* ------------------------------------------------------------ bomb runtime */
+
+function dropBombIfCarrierLost(match: PvpMatch): void {
+  const bomb = match.bomb;
+  if (!bomb.carrierId) return;
+  const carrier = combatantById(match, bomb.carrierId);
+  if (!carrier || !isAlive(carrier)) {
+    if (carrier) bomb.pos = { x: carrier.actor.pos.x, z: carrier.actor.pos.z };
+    bomb.carrierId = null;
+    if (carrier) carrier.holding = false;
+    if (bomb.status === 'planting') cancelPlant(match);
+  }
+}
+
+function updateBomb(match: PvpMatch, intent: MoveIntent, dt: number): void {
+  const bomb = match.bomb;
+  const player = playerOf(match);
+  const playerId = player.id;
+  const interacts = intent.interact === true;
+  const playerMoving = Math.hypot(intent.x, intent.z) > 0.12;
+
+  dropBombIfCarrierLost(match);
+
+  // Pick up the dropped bomb. Bots pick it up by walking over it; the player
+  // picks it up only while holding the action control, so the bomb is never
+  // taken out of the player's hands by a stray touch.
+  if (bomb.status === 'idle' && !bomb.carrierId && bomb.pos) {
+    for (const combatant of match.skirmish.combatants) {
+      if (!isAlive(combatant)) continue;
+      if (roleOfTeam(match, combatant.team) !== 'attack') continue;
+      if (combatant.id === playerId && !interacts) continue;
+      if (distance(combatant.actor.pos, bomb.pos) > PVP.pickupRadius) continue;
+      bomb.carrierId = combatant.id;
+      bomb.pos = null;
+      break;
+    }
+  }
+
+  // Start a plant: the carrier, standing inside a site, pressing the action.
+  if (bomb.status === 'idle' && bomb.carrierId && match.phase === 'combat') {
+    const carrier = combatantById(match, bomb.carrierId);
+    if (carrier && isAlive(carrier) && siteOf(match, carrier)) {
+      const voluntary = carrier.id === playerId ? interacts : true;
+      if (voluntary) startPlant(match, carrier.id);
+    }
+  }
+
+  if (bomb.status === 'planting') {
+    const planter = bomb.planterId ? combatantById(match, bomb.planterId) : null;
+    const site = planter ? siteOf(match, planter) : null;
+    const isPlayer = planter !== null && planter.id === playerId;
+    if (
+      !planter ||
+      !isAlive(planter) ||
+      !site ||
+      site !== bomb.site ||
+      (isPlayer && (playerMoving || !interacts))
+    ) {
+      cancelPlant(match);
+    } else {
+      planter.holding = true;
+      bomb.plantProgress = clamp(
+        bomb.plantProgress + dt / Math.max(1e-4, bomb.plantDuration),
+        0,
+        1,
+      );
+      bomb.pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
+      if (bomb.plantProgress >= 1) {
+        plantBomb(match, planter.id, bomb.site);
+      }
+    }
+  }
+
+  if (bomb.status === 'planted' && match.phase === 'postPlant') {
+    for (const combatant of match.skirmish.combatants) {
+      if (!isAlive(combatant)) continue;
+      if (roleOfTeam(match, combatant.team) !== 'defend') continue;
+      if (!bomb.pos) continue;
+      if (distance(combatant.actor.pos, bomb.pos) > PVP.defuseRadius) continue;
+      const voluntary = combatant.id === playerId ? interacts : true;
+      if (voluntary) {
+        startDefuse(match, combatant.id);
+        break;
+      }
+    }
+  }
+
+  if (bomb.status === 'defusing') {
+    const defuser = bomb.defusingById ? combatantById(match, bomb.defusingById) : null;
+    const isPlayer = defuser !== null && defuser.id === playerId;
+    const outOfReach =
+      !defuser || !bomb.pos || distance(defuser.actor.pos, bomb.pos) > PVP.defuseRadius;
+    if (!defuser || !isAlive(defuser) || outOfReach || (isPlayer && (playerMoving || !interacts))) {
+      cancelDefuse(match);
+    } else {
+      defuser.holding = true;
+      bomb.defuseProgress = clamp(
+        bomb.defuseProgress + dt / Math.max(1e-4, bomb.defuseDuration),
+        0,
+        1,
+      );
+      if (bomb.defuseProgress >= 1) {
+        bomb.status = 'defused';
+        bomb.defusingById = null;
+        defuser.holding = false;
+        defuser.money = moneyCap(defuser.money + ECONOMY.defuse);
+        endRound(match, teamOfRole(match, 'defend'), 'bomb defused');
+      }
+    }
+  }
+
+  if (bomb.status === 'planted') {
+    bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
+    if (bomb.fuseRemaining <= 0) detonate(match);
+  }
+}
+
+/** Keeps bodies inside their own spawn until the buy phase ends. */
+function confineToSpawn(match: PvpMatch): void {
+  const map = match.skirmish.map;
+  for (const combatant of match.skirmish.combatants) {
+    const role = roleOfTeam(match, combatant.team);
+    const zone = map.spawns.find((spawn) => spawn.team === role);
+    if (!zone) continue;
+    const radius = Math.max(0.3, combatant.actor.radius);
+    const minX = zone.x - zone.w / 2 + radius;
+    const maxX = zone.x + zone.w / 2 - radius;
+    const minZ = zone.z - zone.d / 2 + radius;
+    const maxZ = zone.z + zone.d / 2 - radius;
+    const actor = combatant.actor;
+    if (actor.pos.x < minX || actor.pos.x > maxX) {
+      actor.pos.x = clamp(actor.pos.x, minX, maxX);
+      actor.vel.x = 0;
+    }
+    if (actor.pos.z < minZ || actor.pos.z > maxZ) {
+      actor.pos.z = clamp(actor.pos.z, minZ, maxZ);
+      actor.vel.z = 0;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- the step */
+
 /** One simulation step. */
 export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): void {
-  if (match.roundOver) {
-    if (match.roundEndTimer === null) match.roundEndTimer = 3;
-    match.roundEndTimer = Math.max(0, match.roundEndTimer - dt);
-    if (match.roundEndTimer <= 0) {
-      match.roundNumber += 1;
-      resetPvpMatch(match);
-    }
+  if (match.phase === 'matchEnd') {
+    match.phaseTimer = Math.max(0, match.phaseTimer - dt);
     return;
   }
 
-  const skirmish = match.skirmish;
-  const beforeElapsed = skirmish.elapsed;
+  if (match.phase === 'roundEnd' || match.phase === 'sideSwap') {
+    match.phaseTimer = Math.max(0, match.phaseTimer - dt);
+    if (match.phaseTimer <= 0) advanceMatch(match);
+    return;
+  }
 
-  if (match.buyRemaining > 0) {
+  if (match.phase === 'preparation') {
     match.buyRemaining = Math.max(0, match.buyRemaining - dt);
+    match.skirmish.armed = false;
+    if (match.buyRemaining <= 0) beginCombat(match);
+  } else if (match.phase === 'combat') {
+    match.roundRemaining = Math.max(0, match.roundRemaining - dt);
   }
 
-  // Bomb pickup / drop while idle: an attacker can pick up a dropped bomb by
-  // walking over it; a dead carrier drops it where they fell.
-  if (match.bomb.status === 'idle') {
-    if (match.bomb.carrierId) {
-      const carrier = combatantById(match, match.bomb.carrierId);
-      if (!carrier || !isAlive(carrier)) {
-        if (carrier) match.bomb.pos = { x: carrier.actor.pos.x, z: carrier.actor.pos.z };
-        match.bomb.carrierId = null;
-      }
-    }
-    if (match.bomb.pos && !match.bomb.carrierId) {
-      for (const combatant of skirmish.combatants) {
-        if (!isAlive(combatant)) continue;
-        if (teamOf(match, combatant.faction) !== 'attack') continue;
-        if (distance(combatant.actor.pos, match.bomb.pos) <= 2.0) {
-          match.bomb.carrierId = combatant.id;
-          match.bomb.pos = null;
-          break;
-        }
-      }
-    }
-  }
+  const skirmish = match.skirmish;
+  // Combat is live from the first combat step until a plant closes the round.
+  // The plant does not stop the fight: only the round end does.
+  skirmish.armed = match.phase === 'combat' || match.phase === 'postPlant';
 
-  // Auto-interactions: attackers plant when standing on a site; defenders defuse
-  // when standing next to the planted bomb. Keeps the round playable for bots.
-  if (!match.roundOver) {
-    if (match.bomb.status === 'idle' || match.bomb.status === 'planting') {
-      if (match.bomb.status === 'idle') {
-        for (const combatant of skirmish.combatants) {
-          if (!isAlive(combatant)) continue;
-          if (teamOf(match, combatant.faction) !== 'attack') continue;
-          // Only the bomb carrier (or anyone, when no carrier tracking) may plant.
-          if (match.bomb.carrierId && match.bomb.carrierId !== combatant.id) continue;
-          const site = skirmish.map.siteAt(combatant.actor.pos.x, combatant.actor.pos.z);
-          if (site) {
-            startPlant(match, combatant.id, site.id as 'A' | 'B');
-            break;
-          }
-        }
-      }
-    }
-    if (match.bomb.status === 'planted') {
-      for (const combatant of skirmish.combatants) {
-        if (!isAlive(combatant)) continue;
-        if (teamOf(match, combatant.faction) !== 'defend') continue;
-        if (!match.bomb.pos) continue;
-        if (distance(combatant.actor.pos, match.bomb.pos) <= 2.5) {
-          startDefuse(match, combatant.id);
-          break;
-        }
-      }
-    }
-  }
-
-  // Cancel plant if planter leaves the site.
-  if (match.bomb.status === 'planting' && match.bomb.planterId) {
-    const planter = combatantById(match, match.bomb.planterId);
-    if (planter && isAlive(planter)) {
-      const site = match.bomb.site ? skirmish.map.siteAt(planter.actor.pos.x, planter.actor.pos.z) : null;
-      if (!site || site.id !== match.bomb.site) cancelPlant(match);
-    }
-  }
-  // Cancel defuse only if the defuser is downed.
-  if (match.bomb.status === 'defusing' && match.bomb.defusingById) {
-    const defuser = combatantById(match, match.bomb.defusingById);
-    if (!defuser || !isAlive(defuser)) cancelDefuse(match);
-  }
-
-  // Buffer attack input for the player.
+  // Buffer player attack input only when the round can accept it.
   match.buffer = Math.max(0, match.buffer - dt);
-  // We delegate movement/combat to stepSkirmish, which also buffers player
-  // attacks internally. Mirror its buffer fields is not required; we keep our
-  // own for API parity but rely on skirmish's.
   const hits = stepSkirmish(skirmish, intent, dt);
 
-  // Economy: kill rewards.
+  if (match.phase === 'preparation') confineToSpawn(match);
+
+  // No respawn in a competitive round: a downed body stays down.
+  for (const combatant of skirmish.combatants) {
+    if (match.dead.has(combatant.id)) {
+      combatant.actor.hp = 0;
+      combatant.downed = Number.POSITIVE_INFINITY;
+      combatant.holding = false;
+    } else if (combatant.actor.hp <= 0) {
+      markDead(match, combatant);
+    }
+  }
+
+  // Kill credit: only the hit that actually downs a body pays, once per round.
   for (const hit of hits) {
     const target = combatantById(match, hit.targetId);
-    if (!target || !match.dead.has(target.id)) continue;
+    if (!target || target.actor.hp > 0 || !match.dead.has(target.id)) continue;
     if (match.rewardedKills.has(target.id)) continue;
     match.rewardedKills.add(target.id);
     const killer = combatantById(match, hit.attackerId);
     if (killer) killer.money = moneyCap(killer.money + ECONOMY.kill);
   }
 
-  // Re-apply no-respawn: stepSkirmish respawns after SKIRMISH.respawn seconds.
-  for (const combatant of skirmish.combatants) {
-    if (match.dead.has(combatant.id)) {
-      combatant.actor.hp = 0;
-      combatant.downed = Number.POSITIVE_INFINITY;
-    }
-    if (combatant.actor.hp <= 0 && !match.dead.has(combatant.id)) {
-      match.dead.add(combatant.id);
-      combatant.downed = Number.POSITIVE_INFINITY;
-    }
+  if (match.phase === 'combat' || match.phase === 'postPlant') {
+    updateBomb(match, intent, dt);
+  } else {
+    clearChannels(match);
   }
 
-  const elapsed = skirmish.elapsed;
+  if (match.explosion) applyExplosionWave(match);
 
-  // Timed plant progression.
-  if (match.bomb.status === 'planting') {
-    const planter = match.bomb.planterId ? combatantById(match, match.bomb.planterId) : null;
-    if (!planter || !isAlive(planter)) {
-      cancelPlant(match);
-    } else {
-      match.bomb.plantProgress = clamp(
-        match.bomb.plantProgress + dt / Math.max(1e-4, match.bomb.plantDuration),
-        0,
-        1,
-      );
-      match.bomb.pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
-      if (match.bomb.plantProgress >= 1) {
-        plantBomb(match, match.bomb.planterId! , match.bomb.site);
-      }
+  // Win conditions. Killing the attackers only wins the round for the
+  // defenders while the bomb is not planted: after the plant the fuse decides.
+  if (match.phase === 'combat') {
+    if (aliveByRole(match, 'attack').length === 0) {
+      endRound(match, teamOfRole(match, 'defend'), 'attackers eliminated');
+    } else if (aliveByRole(match, 'defend').length === 0) {
+      endRound(match, teamOfRole(match, 'attack'), 'defenders eliminated');
+    } else if (match.roundRemaining <= 0) {
+      endRound(match, teamOfRole(match, 'defend'), 'round time expired');
     }
-  }
-
-  // Bomb logic.
-  if (match.bomb.status === 'planted') {
-    match.bomb.fuseRemaining = Math.max(0, match.bomb.fuseRemaining - dt);
-    if (match.bomb.fuseRemaining <= 0) {
-      detonate(match);
-    }
-  } else if (match.bomb.status === 'defusing') {
-    // Freeze fuse while defusing.
-    match.bomb.defuseProgress = clamp(
-      match.bomb.defuseProgress + dt / Math.max(1e-4, match.bomb.defuseDuration),
-      0,
-      1,
-    );
-    const defuser = match.bomb.defusingById ? combatantById(match, match.bomb.defusingById) : null;
-    if (!defuser || !isAlive(defuser)) {
-      cancelDefuse(match);
-    } else if (match.bomb.defuseProgress >= 1) {
-      match.bomb.status = 'defused';
-      const defuserId = match.bomb.defusingById;
-      match.bomb.defusingById = null;
-      if (defuserId) {
-        const defuser = combatantById(match, defuserId);
-        if (defuser) defuser.money = moneyCap(defuser.money + ECONOMY.defuse);
-      }
-      endRound(match, 'defend', 'bomb defused');
-    }
-  }
-
-  // Explosion wave progression.
-  if (match.explosion) {
-    applyExplosionWave(match, dt);
-  }
-
-  // Burns (none currently, kept for compatibility).
-
-  // Win conditions by elimination.
-  if (!match.roundOver) {
-    if (aliveAttackers(match).length === 0) {
-      endRound(match, 'defend', 'all attackers eliminated');
-    } else if (aliveDefenders(match).length === 0) {
-      endRound(match, 'attack', 'all defenders eliminated');
-    }
-  }
-
-  // Time out without planted bomb.
-  if (!match.roundOver && match.bomb.status === 'idle') {
-    if (elapsed >= ECONOMY.buyPhaseSeconds + match.roundDuration) {
-      endRound(match, 'defend', 'round time expired');
-    }
-  }
-  if (!match.roundOver && match.bomb.status === 'planting') {
-    if (elapsed >= ECONOMY.buyPhaseSeconds + match.roundDuration) {
-      endRound(match, 'defend', 'round time expired');
+  } else if (match.phase === 'postPlant') {
+    if (aliveByRole(match, 'defend').length === 0) {
+      endRound(match, teamOfRole(match, 'attack'), 'defenders eliminated');
     }
   }
 }
@@ -754,10 +1055,7 @@ export function stepRound(match: PvpMatch, intent: MoveIntent, dt: number): void
   stepPvpMatch(match, intent, dt);
 }
 
-// Convenience exports for tests using Skirmish-shaped access.
-export { isAlive };
-export type { Combatant, Faction, MoveIntent, TacticalMap };
 export { EMBERHOLD };
 export { PVP };
-export type { Skirmish };
+export type { Combatant, Faction, MoveIntent, Skirmish, TacticalMap };
 export { createSkirmish, resetSkirmish, stepSkirmish };

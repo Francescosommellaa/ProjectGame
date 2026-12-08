@@ -1,8 +1,9 @@
 # Balancing
 
-**Stato: movimento, stamina, fendente, mappa Emberhold e prova bot 4v4.** Bomba/artefatto e round non
-esistono. I valori sono centralizzati in `src/core/config.ts`; la mappa è dato in `src/sim/map.ts`.
-Le misure di corsia vengono dalla griglia di navigazione, non da playtest umani.
+**Stato: movimento, stamina, armi da fuoco, mappa Emberhold, round competitivo, bomba ed economia.**
+Il multiplayer online non esiste. I valori sono centralizzati in `src/core/config.ts` e
+`src/sim/weapons.ts`; la mappa è dato in `src/sim/map.ts`. Le misure di corsia vengono dalla griglia di
+navigazione, non da playtest umani.
 
 ## 1. Metodo
 
@@ -85,10 +86,14 @@ numeriche, non di sensazione:
 | Reazione istantanea | mira riscritta ogni frame e commit sulla posizione viva | `DRILL.reaction` 0,45 s, mira a cadenza `DRILL.track` 0,18 s, `think` 1,05–1,55 s |
 | Muri che non parano | il test dell'arco ignorava gli ostacoli | copertura ≥ `ATTACK.coverHeight` (1,2 m) ferma il colpo; le casse basse no |
 
-Copertura: la stessa linea di vista decide percezione dei bot e fendente, quindi un muro è
-protezione e informazione insieme. Il peek funziona: si esce, si colpisce, si rientra.
+Copertura: la stessa linea di vista decide percezione dei bot e colpo, quindi un muro è protezione e
+informazione insieme. Il peek funziona: si esce, si colpisce, si rientra.
 
-Misure headless del 7 dic (simulazione, non playtest umano):
+> Questa tabella è il registro storico del 7 dicembre, misurato sul modello a fendente. Gli invarianti
+> (attacco che non radica, copertura reale, bot non onniscienti) valgono ancora; i numeri di mobilità
+> sono oggi per arma e il colpo è hitscan con cono di mira.
+
+Misure headless del 7 dic, modello a fendente (simulazione, non playtest umano):
 
 - Duello 1v1 contro una sentinella, 12 s: 6 fendenti, 93% a segno su un bersaglio fermo, 83% su uno
   che strafea. I bot colpiscono ancora; non sono passivi.
@@ -97,8 +102,9 @@ Misure headless del 7 dic (simulazione, non playtest umano):
 - Drill completo, giocatore dietro il muro ovest: zero colpi subiti in 20 s.
 
 Calibrazione aperta: se in pollice i bot risultano troppo passivi si alza `sight` o `botThrottle`,
-non la mira istantanea; se il fendente sembra troppo gratuito si abbassa `windupMobility`, non la
-velocità di corsa. La sensazione reale con due pollici resta da verificare su hardware.
+non la mira istantanea; se un colpo sembra troppo gratuito si abbassa la mobilità dell'arma
+(`moveSpeedMult`), non la velocità di corsa. La sensazione reale con due pollici resta da verificare
+su hardware.
 
 ## 4. Stamina (implementato)
 
@@ -118,22 +124,28 @@ velocità di corsa. La sensazione reale con due pollici resta da verificare su h
 Verificato: nessun valore negativo, rigenerazione anche in movimento, impossibile partire senza
 stamina o da fermo, raffica limitata nel tempo.
 
-## 4. Fendente e combattimento (implementato)
+## 4. Attacco a distanza (implementato)
+
+Ogni arma dichiara le proprie fasi; i valori sotto sono i default di configurazione (`ATTACK`), che
+le armi specializzano.
 
 | Parametro | Valore |
 | --- | --- |
-| Carica | 0,28 s |
-| Finestra attiva | 0,10 s |
-| Recupero | 0,36 s |
-| Cooldown | 0,12 s |
+| Carica | 0,28 s (per arma) |
+| Finestra attiva | 0,10 s (per arma) |
+| Recupero | 0,36 s (per arma) |
+| Cooldown | 0,12 s (per arma) |
 | Buffer input | 0,20 s |
-| Portata | 2,35 m |
-| Arco | 120° totali |
-| Danno | 18 |
-| Mobilità in carica/colpo/recupero | 45% / 20% / 55% |
+| Portata | per arma, 4,5–22 m |
+| Cono | per arma, halfAngle 0,009–0,16 rad |
+| Danno | per arma, 12–70, con falloff a distanza |
+| Mobilità in carica/colpo/recupero | per arma (`moveSpeedMult`), ~0,82–1,0 |
+| Knockback | per arma, con decadimento |
 
-Il fendente è l'unico attacco; non ci sono classi, proiettili o knockback. Il target di un colpo
-pesante resta una proposta di `COMBAT_SYSTEM.md`, non un sistema implementato.
+Il modello a fendente in mischia è stato ritirato con l'identità da shooter tattico. Le statistiche
+dell'armeria (danno, portata, cadenza, mobilità, munizioni, ricarica) sono le stesse che la
+simulazione usa; `tests/weapons.test.ts` verifica che coincidano. La cadenza pubblicata è il **ciclo
+completo** di fuoco, non il solo cooldown.
 
 ## 4b. Mappa e skirmish (implementati)
 
@@ -147,11 +159,11 @@ pesante resta una proposta di `COMBAT_SYSTEM.md`, non un sistema implementato.
 | Prossimità cespuglio | 2,1 m |
 | Reveal attacco / danno | 0,85 s / 1,3 s |
 | Ingaggio bot | 13 m |
-| Portata di arresto bot | 92% della portata fendente |
+| Portata di arresto bot | 92% della portata dell'arma |
 | Reazione bot | 0,32 s + spread |
 | Cadenza decisionale | 0,55 s + spread |
 | Rotazione bot | ritardo 7 s, trigger 2 nemici visibili |
-| Respawn prova mappa | 3 s |
+| Respawn prova mappa (solo drill) | 3 s |
 
 Corsia B più lunga e rotazione B più corta: B è leggermente difensiva, A leggermente offensiva.
 Lo scarto è asserito nei test (< 20% attaccanti, < 25% difensori), non solo dichiarato.
@@ -174,7 +186,10 @@ Lo scarto è asserito nei test (< 20% attaccanti, < 25% difensori), non solo dic
 | Ciclone | Cecchino | 70 | 22.0 | 0.009° | 1.25 s | 3 | 0.92 |
 
 Il danno scala con la distanza (falloff). Il cono d'aim (halfAngle) definisce la dispersione.
-Lo shotgun risolve per-pellet (5 proiettili, spread 0.22).
+Lo shotgun risolve per-pellet (5 proiettili, spread 0.22). Il ciclo reale tra due colpi è
+`windup + active + recovery + cooldown`; la cadenza mostrata in armeria e negozio è questo valore, non
+il cooldown da solo. La mobilità dell'arma (`moveSpeedMult`) è applicata alla locomozione del
+giocatore e dei bot.
 
 ## 6. Cosa non è stato misurato
 
@@ -184,8 +199,37 @@ Lo shotgun risolve per-pellet (5 proiettili, spread 0.22).
 - Bilanciamento tra classi: 12 armi da fuoco (hitscan) in 6 classi (pistola, SMG, shotgun, fucile,
   tiratore, cecchino). Roster e statistiche in `src/sim/weapons.ts`.
 - Qualità delle decisioni dei bot fuori dalla prova 4v4: nessun dato oltre i test headless.
-- Round, artefatto e cambio lato: non implementati, quindi non misurabili.
+- Round, artefatto e cambio lato: implementati e coperti da test, ma senza playtest umano sui tempi
+  (120 s di round, 50 s di fusibile, 10 s di acquisti).
+- Economia: i numeri sono quelli del regolamento, non il risultato di una simulazione economica. Non
+  esiste ancora una misura di quanto spesso una squadra possa "forzare" senza soldi.
+- Abilità: nessun dato, perché nessuna è simulata.
 - Passo: durata, costo 18, cooldown 0,52 s e sterzata 9 rad/s sono tarati a ragionamento e verificati
   solo headless. La curva reale va provata con un pollice vero prima di dichiararla definitiva.
 
 Questi punti restano aperti e non vanno presentati come risolti.
+
+## 7. Round, bomba ed economia (implementati)
+
+Tutti in `src/core/config.ts` (`PVP`, `ECONOMY`) e `src/sim/pvp.ts`. I test verificano i valori, non le
+sensazioni: il playtest dei tempi resta da fare.
+
+| Parametro | Valore |
+| --- | --- |
+| Durata round | 120 s |
+| Acquisti | 10 s |
+| Piantagione / disinnesco | 4,0 s / 5,0 s |
+| Raggio di disinnesco / raccolta | 2,5 m / 1,2 m |
+| Fusibile | 50 s |
+| Freeze fine round / cambio lato / fine partita | 3 s / 2,5 s / 6 s |
+| Round regolamentari / metà | 8 / 4 |
+| Overtime | blocchi di 6, metà da 3 |
+| Denaro iniziale / tetto | 800 / 9.000 |
+| Vittoria round / sconfitta | 3.000 / 1.400 + 500 per sconfitta consecutiva (max 3.400) |
+| Eliminazione / piantagione / disinnesco | 300 / 300 / 300 |
+| Abilità massime | 3 (nessuna in vendita finché non simulata) |
+
+Scelte che evitano exploit noti: il credito di eliminazione va solo a chi mette KO e una volta sola per
+bersaglio; lo scudo non è impilabile; il denaro non si perde mai; chi resta vivo mantiene l'arma, chi
+muore la perde; l'acquisto è chiuso fuori dalla preparazione. Un test dedicato verifica che vendere e
+ricomprare non generi denaro e che una ricarica in corso non sopravviva al cambio d'arma.

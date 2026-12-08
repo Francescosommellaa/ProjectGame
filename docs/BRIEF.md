@@ -7,6 +7,14 @@
 > la mappa requisito → fase → codice → test è in [`SPEC_TRACEABILITY.md`](SPEC_TRACEABILITY.md).
 > In caso di conflitto, vince questo documento.
 
+> **Nota di aggiornamento — 8 dicembre 2026 (non modifica il testo del founder).**
+> L'identità del progetto è stata aggiornata dal founder: da action RPG fantasy a **shooter tattico
+> 3D mobile-first**, con Cerca e Distruggi 4v4, mira manuale ed economia competitiva. Il testo
+> integrale del 6 dicembre resta sotto, invariato: è l'origine della visione e dei requisiti non
+> ancora costruiti (personaggio, PvE, progressione, economia cosmetica). Dove parla di fendenti,
+> spade o combattimento fantasy, la specifica operativa corrente è in `COMBAT_SYSTEM.md` e in
+> `COMPETITIVE_RULEBOOK.md`. Le decisioni operative sono in `DECISIONS.md` (D12–D15).
+
 ---
 
 Cancella tutto quello che è stato fatto fino ad ora e iniziamo da capo questo prompt è l’unica fonte di verità; salvalo dividiteli a step e dai ad ogni cosa la massima cura

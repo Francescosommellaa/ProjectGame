@@ -5,7 +5,9 @@ nel brief, è una proposta ed è marcata come tale.
 
 ## 1. Identità
 
-Action RPG multiplayer competitivo, free-to-play, 3D, visuale dall'alto inclinata, fantasy originale.
+Shooter tattico multiplayer competitivo, free-to-play, 3D, visuale dall'alto inclinata,
+ambientazione fantasy originale. Il combattimento è a armi da fuoco con mira manuale; il fantasy
+resta scenario, non modello di combattimento.
 Principio: **facile da imparare, estremamente difficile da padroneggiare**. La capacità del giocatore
 conta più della fortuna, del tempo speso o del denaro.
 
@@ -19,8 +21,12 @@ Pilastri:
 
 ## 2. Loop
 
-PvE (esplorazione, creature, boss, materiali) → progressi cosmetici e sblocchi → PvP (Classic, poi
-Competitive) → stagioni. Il PvE non è un tutorial: produce materiali, crafting e varianti estetiche.
+Loop attuale, implementato: hub → partita Cerca e Distruggi 4v4 contro bot → round, economia e
+obiettivo → ritorno all'hub. È il nucleo competitivo, e non viene presentato come multiplayer.
+
+Loop pianificato: PvE (esplorazione, creature, boss, materiali) → progressi cosmetici e sblocchi →
+PvP (Classic, poi Competitive) → stagioni. Il PvE non è un tutorial: produce materiali, crafting e
+varianti estetiche. Non esiste ancora e non viene mostrato.
 
 ## 3. Modalità e sblocchi
 
@@ -39,7 +45,11 @@ armi e abilità non sono bloccate dietro il rank.
 Due squadre da quattro, attaccanti contro difensori, round a una vita, cambio lati, vittoria per
 round conquistati. Gli attaccanti conquistano A o B e attivano un **artefatto arcano**; i difensori
 impediscono, eliminano o disattivano. Dopo l'attivazione il round continua finché l'obiettivo non è
-risolto. Dettaglio in [`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
+risolto.
+
+Stato: **implementato** in `src/sim/pvp.ts` (macchina a stati, bomba, economia, lati, overtime) e
+giocabile contro bot. La regola corretta è che dopo la piantagione l'eliminazione degli attaccanti non
+assegna il round ai difensori. Dettaglio in [`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
 
 ## 5. Armi = stili
 
@@ -56,6 +66,11 @@ Una sola abilità equipaggiata, non legata a un eroe. Famiglie: mobilità, contr
 difesa, supporto, informazione, attacco, interruzione. Ogni abilità ha costo/cooldown, anticipazione
 leggibile, funzione precisa, counterplay e un effetto visivo riconoscibile. Nessuna abilità garantisce
 un'eliminazione senza reazione.
+
+Stato: le sei abilità previste sono **pianificate, non simulate**. Il negozio le mostra come «In
+arrivo» e non le vende: nessun effetto viene dichiarato finché non esiste (regola «no fake systems»).
+Quando una abilità avrà un effetto reale, `implemented` passa a `true` e il test di vendita cambia con
+essa.
 
 ## 7. Personaggio
 
@@ -88,21 +103,22 @@ Sezioni: Play, Single Player, Multiplayer, Character, Weapons, Abilities, Invent
 Battle Pass, Shop, Profile, Competitive, Settings. Personaggio 3D centrale, gerarchia chiara,
 transizioni brevi, feedback audio. Deve sembrare un videogioco, non un sito.
 
-Stato implementato (I1/I1b): ingresso con l'eroe sul dais, camera d'ingresso con orbita lenta e
-scelta della presentazione PvP (default) / PvE. Le azioni reali sono tre: Entra in Emberhold,
-Personaggio, cambio profilo. La prova 4v4 contro i bot parte da qui. Le altre sezioni dell'elenco
-non sono ancora costruite e non vengono mostrate.
+Stato implementato: ingresso con l'eroe sul dais, camera d'ingresso con orbita lenta, avvio della
+partita 4v4, Banco personaggio, Armeria, Controlli, installazione PWA. Le sezioni dell'elenco non
+ancora costruite non vengono mostrate.
 
 ## 12. HUD
 
 Vita, stamina, abilità e cooldown, timer, round, stato dei compagni, stato dell'obiettivo, minimap,
 indicatori contestuali. Centro dello schermo libero.
 
-Stato implementato (I1/I1b): pannello del giocatore in alto a sinistra con vita e stamina numeriche,
-chip della fase d'attacco (Pronto / Carica / Colpo / Recupero), callout corrente e occultamento sotto
-il pannello, minimappa in alto a destra con ostacoli, siti, cespugli, spawn e soli attori visibili,
-piastre sopra alleati e nemici con vita e fase, vignetta sui danni e avviso di rientro. Il centro
-resta libero. Timer, round, obiettivo e abilità non esistono ancora e non sono mostrati.
+Stato implementato: pannello del giocatore con vita, stamina e chip della fase d'attacco (Pronto /
+Carica / Colpo / Recupero), callout e occultamento, minimappa con soli attori visibili, piastre dei
+combattenti, vignetta di danno. Pannello obiettivo in alto al centro con round, punteggio per ruolo,
+fase della partita (Acquisti, Combattimento, Bomba piantata, Fine round, Cambio lato, Fine partita),
+stato della bomba, portatore e progresso di piantagione/disinnesco. Timer di round, fusibile e
+finestra acquisti sono lo stesso valore che la simulazione usa. Le abilità non compaiono perché non
+sono simulate. Il centro resta libero.
 
 ## 13. Audio
 

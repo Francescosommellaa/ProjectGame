@@ -13,6 +13,7 @@ import {
   type WeaponStats,
 } from './weapons';
 import { clamp } from '../core/math';
+import { teamOfFaction, type TeamId } from './teams';
 import {
   canStep,
   createActor,
@@ -40,6 +41,8 @@ export interface Combatant {
   id: string;
   name: string;
   faction: Faction;
+  /** Roster identity. Never derived from the attacking/defending role. */
+  team: TeamId;
   actor: ActorState;
   /** Equipped weapon id; stats come from src/sim/weapons.ts. */
   weaponId: string;
@@ -76,6 +79,11 @@ export interface Combatant {
   lastHitBy: string | null;
   /** Seconds the damage memory lasts. */
   hitMemory: number;
+  /**
+   * A body that is holding a channel (plant / defuse) stands still by rule.
+   * Bots read this flag; the player's own movement is read from the intent.
+   */
+  holding: boolean;
 }
 
 export interface HitEvent {
@@ -105,6 +113,7 @@ export function createCombatant(
     id,
     name,
     faction,
+    team: teamOfFaction(faction),
     actor,
     weaponId,
     shieldId: 'none',
@@ -129,6 +138,7 @@ export function createCombatant(
     reveal: 0,
     lastHitBy: null,
     hitMemory: 0,
+    holding: false,
   };
 }
 
@@ -277,6 +287,7 @@ function respawn(combatant: Combatant): void {
   combatant.reveal = 0;
   combatant.lastHitBy = null;
   combatant.hitMemory = 0;
+  combatant.holding = false;
   // A respawned construct starts from a clean read of the world: no stale aim
   // point and no memory of where the target was before it went down.
   const ai = combatant.ai;
@@ -305,6 +316,7 @@ function down(combatant: Combatant, respawnAfter: number): void {
   combatant.attack.time = 0;
   combatant.attack.hitIds.length = 0;
   combatant.reveal = Math.max(combatant.reveal, BUSH.damageReveal);
+  combatant.holding = false;
 }
 
 /** Advances movement plus the attack clock. Movement is slowed by the attack phase. */
@@ -335,6 +347,9 @@ export function stepCombatant(combatant: Combatant, intent: MoveIntent, dt: numb
   // window stay committed, or the telegraph would move with the swing.
   STEP_INTENT.step = intent.step === true && !isCommitted(combatant.attack.phase);
   STEP_INTENT.throttle = (intent.throttle ?? 1) * mobility;
+  // The armory mobility stat is real: it scales locomotion for the equipped
+  // weapon, so the number the bench shows is the number the body obeys.
+  STEP_INTENT.speedScale = weaponOf(combatant).stats.moveSpeedMult;
   stepActor(combatant.actor, STEP_INTENT, dt, world);
 }
 

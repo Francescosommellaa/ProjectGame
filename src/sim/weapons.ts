@@ -72,6 +72,12 @@ export interface AbilityDef {
   family: string;
   price: number;
   description: string;
+  /**
+   * True only when the ability has a simulation effect. The shop never sells an
+   * ability that the simulation does not run: an unimplemented ability is shown
+   * as planned content and cannot be bought (AGENTS.md: no fake systems).
+   */
+  implemented: boolean;
 }
 
 export const DEFAULT_WEAPON_ID = 'sidearm-0';
@@ -127,12 +133,12 @@ export const SHIELDS: readonly ShieldDef[] = Object.freeze([
 ]);
 
 export const ABILITIES: readonly AbilityDef[] = Object.freeze([
-  { id: 'atk-damage', name: 'Sovraccarico', side: 'attack', family: 'danno', price: 300, description: 'Aumenta il danno del prossimo colpo.' },
-  { id: 'atk-entry', name: 'Breccia', side: 'attack', family: 'ingresso', price: 300, description: 'Scatto offensivo di 4 metri.' },
-  { id: 'atk-chaos', name: 'Caos', side: 'attack', family: 'casino', price: 300, description: 'Crea confusione e rumore per 3 secondi.' },
-  { id: 'def-smoke', name: 'Velo di fumo', side: 'defense', family: 'blocco visuale', price: 300, description: 'Crea una nube che blocca la linea di vista per 4 secondi.' },
-  { id: 'def-rotate', name: 'Rotazione', side: 'defense', family: 'rotazione', price: 300, description: 'Sposta rapidamente la squadra su un sito.' },
-  { id: 'def-heal', name: 'Cura', side: 'defense', family: 'supporto', price: 300, description: 'Recupera 40 punti vita in 2 secondi.' },
+  { id: 'atk-damage', name: 'Sovraccarico', side: 'attack', family: 'danno', price: 300, description: 'Aumenta il danno del prossimo colpo.', implemented: false },
+  { id: 'atk-entry', name: 'Breccia', side: 'attack', family: 'ingresso', price: 300, description: 'Scatto offensivo di 4 metri.', implemented: false },
+  { id: 'atk-chaos', name: 'Caos', side: 'attack', family: 'casino', price: 300, description: 'Crea confusione e rumore per 3 secondi.', implemented: false },
+  { id: 'def-smoke', name: 'Velo di fumo', side: 'defense', family: 'blocco visuale', price: 300, description: 'Crea una nube che blocca la linea di vista per 4 secondi.', implemented: false },
+  { id: 'def-rotate', name: 'Rotazione', side: 'defense', family: 'rotazione', price: 300, description: 'Sposta rapidamente la squadra su un sito.', implemented: false },
+  { id: 'def-heal', name: 'Cura', side: 'defense', family: 'supporto', price: 300, description: 'Recupera 40 punti vita in 2 secondi.', implemented: false },
 ]);
 
 export const ECONOMY = {
@@ -153,12 +159,39 @@ export function weaponById(id: string): WeaponDef {
   return WEAPONS.find((w) => w.id === id) ?? WEAPONS[0];
 }
 
+/**
+ * Seconds between two shots with the same weapon: anticipation, active window,
+ * recovery and the shot-to-shot cooldown, exactly as `advanceAttack` runs them.
+ * The armory and the buy cards must publish this number, not the raw cooldown,
+ * or the bench would advertise a fire rate the simulation never reaches.
+ */
+export function fireCycleSeconds(stats: WeaponStats): number {
+  return stats.windup + stats.active + stats.recovery + stats.cooldown;
+}
+
+/** Rounds per minute actually achievable by holding fire. */
+export function roundsPerMinute(stats: WeaponStats): number {
+  return 60 / Math.max(1e-4, fireCycleSeconds(stats));
+}
+
+/** Effective damage at a fraction of reach (0 = point blank, 1 = max reach). */
+export function damageAtRange(stats: WeaponStats, fraction: number): number {
+  const t = Math.max(0, Math.min(1, fraction));
+  const factor = stats.damageFalloff + (1 - stats.damageFalloff) * Math.pow(1 - t, 2);
+  return Math.max(1, Math.round(stats.damage * factor));
+}
+
 export function shieldById(id: string): ShieldDef {
   return SHIELDS.find((s) => s.id === id) ?? SHIELDS[0];
 }
 
 export function abilityById(id: string): AbilityDef | undefined {
   return ABILITIES.find((a) => a.id === id);
+}
+
+/** Abilities that have a simulation effect and may be sold. */
+export function implementedAbilities(): AbilityDef[] {
+  return ABILITIES.filter((a) => a.implemented);
 }
 
 export function sideOfWeapon(w: WeaponDef): WeaponSide {

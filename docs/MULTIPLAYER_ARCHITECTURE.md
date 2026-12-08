@@ -4,6 +4,11 @@
 giocatore. Questo documento fissa il contratto che I3 dovrà realizzare e i vincoli infrastrutturali
 già accertati.
 
+Nota — 8 dicembre 2026: la parte di regolamento che il server dovrà possedere esiste già come
+simulazione pura (`src/sim/pvp.ts`: round, bomba, economia, lati, overtime) e non dipende da DOM,
+Three.js o tempo reale. Mancano trasporto, sessione, riconciliazione e autorità: nessuna di queste
+viene dichiarata disponibile.
+
 ## 1. Principio
 
 Il client **non decide** l'esito del combattimento. Server autoritativo per movimento, hitbox,

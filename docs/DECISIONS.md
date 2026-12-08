@@ -4,6 +4,11 @@ Registro vincolante. Le decisioni nascono dal brief (`BRIEF.md`) o da approvazio
 founder; ogni voce è datata. Una decisione nuova non cancella una precedente: la sostituisce e la
 vecchia resta leggibile con il motivo del cambio.
 
+> Nota di lettura — 8 dicembre 2026: nelle decisioni D8–D10 «fendente» è il nome dell'attacco base
+> dell'epoca. L'attacco è oggi un colpo d'arma da fuoco; gli invarianti di quelle decisioni (mira
+> manuale, attacco che non radica, copertura reale, nessuna onniscienza dei bot) valgono ancora e sono
+> applicati in `src/sim/combat.ts`.
+
 ## D1 — Ripartenza totale e archivio del prototipo · 6 dic 2026 · confermata
 
 Il prototipo 0.5 (monolite Canvas 2D, `index.html`, `hub.js`, `art/*.js`) è stato rimosso dal ramo di
@@ -196,10 +201,69 @@ Conseguenze:
   playtest umani.
 
 
+## D12 — Identità di squadra separata dal ruolo · 8 dic 2026 · implementata
+
+Il founder ha chiesto di separare l'identità delle squadre dal loro ruolo offensivo o difensivo.
+Prima, "attaccante" era un alias di `faction !== 'enemy'` e ogni reset di round scambiava gli anchor:
+il risultato era un cambio lato dopo ogni round e bot che continuavano a difendere mentre la loro
+roster attaccava.
+
+Decisione:
+
+- `alpha` (giocatore + alleati) e `bravo` (avversari) sono le roster. Non cambiano mai.
+- `attack`/`defend` sono ruoli assegnati da `PvpMatch.sides`; `roleOfTeam` e `teamOfRole` sono le
+  uniche conversioni ammesse.
+- Punteggio ed economia sono per roster (`scores`, `lossStreak`), l'HUD li presenta per ruolo.
+- Al cambio lato si scambiano anchor, lati e ruoli dei bot; la roster resta.
+
+Conseguenza: `src/sim/teams.ts`, riscrittura di `src/sim/pvp.ts`, HUD e negozio leggono il ruolo,
+non la fazione. `tests/pvp.test.ts` verifica che dopo tre round i lati non siano cambiati e che il
+quarto sia l'halftime.
+
+## D13 — Formato partita: 8 round, metà da 4, overtime a blocchi di 6 · 8 dic 2026 · da confermare
+
+Il regolamento chiede una condizione definitiva di fine partita ma lascia aperta la scelta tra
+overtime a scarto di due round e round singolo. Poiché con round sempre decisi un pari non può
+esistere nei regolamentari, uno scarto di due round in overtime non può mai verificarsi (la parità
+alterna 1-0, 0-1). La lettura implementata è quindi:
+
+- 8 round regolamentari in due metà da 4, cambio lato all'halftime;
+- 8 round in parità → overtime a blocchi di 6 (metà da 3), con cambio lato a ogni metà;
+- il blocco decide la partita, un blocco in parità ne apre un altro.
+
+Tutti i numeri sono in `PVP` e si possono cambiare senza toccare il motore. **Richiede approvazione
+del founder**: è l'unica decisione di formato ancora aperta ed è marcata come tale nel rulebook.
+
+## D14 — Nessuna abilità in vendita finché non è simulata · 8 dic 2026 · da confermare
+
+Le sei abilità erano acquistabili e non avevano alcun effetto: un sistema finto, vietato da
+`AGENTS.md`. Ogni abilità porta ora `implemented: false`; `buyAbility` rifiuta la vendita, il negozio
+mostra «In arrivo» e il pulsante è disabilitato.
+
+Conseguenza: il limite di tre abilità resta nel modello dati. Il giorno in cui un'abilità avrà un
+effetto, il suo flag diventa `true` e il test di vendita cambia con essa. Il requisito futuro non è
+eliminato: resta visibile e documentato in `GAME_DESIGN.md` §6 e `COMBAT_SYSTEM.md` §6.
+
+## D15 — Installabilità reale e AFK non aggirabile · 8 dic 2026 · implementata
+
+1. **PWA.** Il manifest chiedeva `fullscreen` ma il gate controllava solo
+   `(display-mode: standalone)`: l'app installata in fullscreen si rifiutava di giocare. Il
+   rilevamento ora accetta `fullscreen`, `standalone` e `window-controls-overlay` (più il flag iOS).
+   Aggiunti icone 192/512 + maskable, `display_override`, `id`, `scope`, apple-touch-icon, service
+   worker dell'app shell e safe area CSS su notch e indicatore home. Il service worker è registrato
+   solo in produzione.
+2. **AFK.** Il menu di pausa fermava la simulazione e azzerava il cronometro AFK: si poteva restare
+   in partita per sempre. Ora solo l'input conta come attività e il cronometro gira per tutta la
+   partita, menù compreso; l'avviso è disegnato sopra il menu e la penalità scatta alla scadenza.
+   La logica è pura in `src/core/afk.ts` e testata in `tests/afk.test.ts`.
+
+Limite dichiarato: il registro delle penalità resta locale e non è autoritativo; il trasferimento
+lato server è predisposto dal modulo puro ma non è dichiarato sicuro.
+
 ## Decisioni ancora aperte
 
-1. Timing definitivi del 4v4 (durata round, tempi artefatto, round per vittoria) — proposti in
-   `COMPETITIVE_RULEBOOK.md`, da validare in playtest.
+1. Timing definitivi del 4v4 (round per vittoria, blocchi overtime) — implementati come in D13, da
+   confermare in playtest.
 2. Set iniziale di abilità e classi di armi: il brief elenca sei classi come proposta, non come
    decisione finale.
 3. Dissociazione tra corporatura e hitbox: il brief impone che ogni personalizzazione preservi
