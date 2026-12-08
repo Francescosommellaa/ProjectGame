@@ -773,6 +773,50 @@ body {
   pointer-events: none;
 }
 .round-end[hidden] { display: none; }
+
+/* Buy phase over: a short, readable cue that the gates are down. */
+.phase-flash {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4px * var(--ui));
+  padding: calc(10px * var(--ui)) calc(22px * var(--ui));
+  background: rgba(8, 12, 10, 0.78);
+  border: 1px solid rgba(255, 200, 97, 0.65);
+  border-radius: calc(4px * var(--ui));
+  z-index: 46;
+  pointer-events: none;
+  opacity: 0;
+}
+.phase-flash[hidden] { display: none; }
+.phase-flash strong {
+  font-family: var(--font-display);
+  font-size: calc(22px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffd27a;
+}
+.phase-flash span {
+  font-size: calc(10px * var(--ui));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  opacity: 0.85;
+}
+.phase-flash.on {
+  animation: phase-flash 1.6s ease-out forwards;
+}
+@keyframes phase-flash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
 .round-end-text {
   font-size: calc(28px * var(--ui));
   font-weight: 800;

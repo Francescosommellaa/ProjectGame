@@ -123,8 +123,10 @@ Fatto e verificato:
   ogni round; economia ed equipaggiamento azzerati al cambio di metà.
 - **Fine partita definitiva**: prima a 7 round, overtime sul 6-6 con vittoria a +2, stato terminale
   senza nuovi round automatici, schermata conclusiva con statistiche e due azioni.
-- **Fase acquisti reale**: nessun colpo, nessun danno, nessuna interazione con la bomba, corpi
-  confinati nello spawn.
+- **Fase acquisti reale e isolata**: nessun colpo, danno, abilità o interazione con la bomba;
+  nessuna informazione sugli avversari; barriere di spawn con collisione vera (sprint e passo
+  compresi), rimosse nello stesso tick in cui il negozio chiude e parte il timer di round;
+  buffer di attacco azzerati alla transizione. Stesse regole per i bot. Test: `tests/buyPhase.test.ts`.
 - **Identità di squadra separata dal ruolo** (`src/sim/teams.ts`): `alpha`/`bravo` sono roster,
   `attack`/`defend` sono ruoli scambiabili. I bot vengono riassegnati al nuovo ruolo al cambio lato.
 - **Bomba**: proprietà del portatore, caduta alla morte, raccolta volontaria del giocatore, piantagione

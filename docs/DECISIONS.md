@@ -269,6 +269,29 @@ eliminato: resta visibile e documentato in `GAME_DESIGN.md` §6 e `COMBAT_SYSTEM
 Limite dichiarato: il registro delle penalità resta locale e non è autoritativo; il trasferimento
 lato server è predisposto dal modulo puro ma non è dichiarato sicuro.
 
+## D16 — Fase acquisti isolata da barriere reali · 8 dic 2026 · implementata
+
+I 10 s di preparazione erano un menu con countdown: la simulazione lasciava muovere i corpi, ma il
+solo limite all'uscita era un clamp invisibile ai bordi dello spawn e l'informazione sugli
+avversari restava disponibile. La preparazione è ora uno stato effettivo del round.
+
+1. **Barriere.** Un anello di quattro lastre per spawn, generato da `SPAWNS`, entra nel mondo di
+   collisione dello skirmish solo in preparazione (`PVP.spawnBarrierThickness/Height`). Il clamp
+   `confineToSpawn` è stato rimosso: se la geometria sbagliasse, un test lo vedrebbe, invece di
+   essere coperto da una seconda regola invisibile. La rimozione avviene in `beginCombat`, nello
+   stesso tick della chiusura del negozio.
+2. **Intel.** `enemyIntelAllowed(match)` è la regola unica: falsa in preparazione. Bot: nessuna
+   percezione e nessun target, corpo fermo nello spawn. HUD e minimappa: nessun nemico disegnato.
+3. **Input.** `beginCombat` azzera i buffer di attacco di partita e skirmish e le canalizzazioni:
+   un tasto premuto durante gli acquisti non può diventare un colpo al primo tick di combattimento.
+4. **Timer.** I 120 s partono in `beginCombat`, non alla creazione del round; durante il buy
+   `roundRemaining` resta a 120.
+
+Scelta di design: le barriere sono un anello chiuso e non un singolo cancello davanti allo spawn,
+perché Emberhold ha più uscite laterali. Restano coerenti con l'arte (pietra, metallo, campo
+emissivo oro) e non modificano il layout della mappa: sono temporanee e scompaiono al primo tick di
+combattimento.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (round per vittoria, blocchi overtime) — implementati come in D13, da

@@ -13,6 +13,7 @@ import { queuePlayerAttack } from './sim/skirmish';
 import {
   bombActionFor,
   createPvpMatch,
+  enemyIntelAllowed,
   exitRequiresPenalty,
   isMatchOver,
   playerOf,
@@ -31,6 +32,7 @@ import { createWorld } from './render/world';
 import { materials } from './render/materials';
 import { createConstruct, type Construct } from './render/construct';
 import { createTelegraph, type Telegraph } from './render/telegraph';
+import { createSpawnBarriers } from './render/spawnBarriers';
 import { InputController } from './input/input';
 import { createHud } from './ui/hud';
 import { createMinimap, type MinimapCombatant } from './ui/minimap';
@@ -366,6 +368,11 @@ concealRing.rotation.x = -Math.PI / 2;
 concealRing.position.y = 0.05;
 concealRing.visible = false;
 world.scene.add(concealRing);
+
+/* Buy-phase gates: drawn from the same slabs the simulation collides with, and
+   shown only while the round state machine says they are up. */
+const spawnBarriers = createSpawnBarriers(match.barriers);
+world.scene.add(spawnBarriers.group);
 
 /* Bomb carrier icon + planting progress bar (world-space). */
 const bombIcon = new THREE.Mesh(
@@ -850,10 +857,13 @@ function aimFromPointer(clientX: number, clientY: number): boolean {
 
 let lastTime = performance.now();
 let accumulator = 0;
+
 let fpsAverage = 60;
 let frameMs = 1000 / 60;
 let hudClock = 0;
 let hintClock = 0;
+let lastShownPhase: RoundPhase = match.phase;
+let phaseFlashTimer = 0;
 let fallBlend = 0;
 /* Presentation only: the body follows the simulation, it never changes it. */
 let stepBlend = 0;
@@ -871,6 +881,12 @@ let concealedNow = false;
 
 function refreshVisibility(): void {
   visibleEnemyIds.clear();
+  // Preparation is intel-dark: the rule lives in the simulation, and the HUD
+  // obeys it here instead of inventing a second one.
+  if (!enemyIntelAllowed(match)) {
+    concealedNow = false;
+    return;
+  }
   for (const combatant of match.skirmish.combatants) {
     if (combatant.faction !== 'enemy') continue;
     if (canSee(player, combatant, map)) visibleEnemyIds.add(combatant.id);
@@ -880,6 +896,28 @@ function refreshVisibility(): void {
 
 function isShown(combatantId: string, faction: string): boolean {
   return faction !== 'enemy' || visibleEnemyIds.has(combatantId);
+}
+
+/**
+ * The buy window just closed. The simulation has already flipped the phase, so
+ * this only mirrors it: the shop cannot stay open, and a short readable cue says
+ * that the walls are down for everyone at once.
+ */
+function announcePhase(previous: RoundPhase, current: RoundPhase): void {
+  if (previous === 'preparation') buyPanel.close();
+  if (previous !== 'preparation' || current !== 'combat') return;
+  const flash = document.getElementById('phaseFlash');
+  if (!flash) return;
+  window.clearTimeout(phaseFlashTimer);
+  flash.hidden = false;
+  flash.classList.remove('on');
+  // Restart the animation even if a previous cue is still fading.
+  void flash.offsetWidth;
+  flash.classList.add('on');
+  phaseFlashTimer = window.setTimeout(() => {
+    flash.hidden = true;
+    flash.classList.remove('on');
+  }, 1600);
 }
 
 /* Presentation state is allocated once and rewritten in place. */
@@ -1104,6 +1142,14 @@ function frame(now: number): void {
     // last rendered position instead of snapping back by one step.
     accumulator = 0;
   }
+
+  // The transition is detected on the state the simulation already committed:
+  // the shop closes, the cue fires and the gates disappear in this same frame.
+  if (match.phase !== lastShownPhase) {
+    announcePhase(lastShownPhase, match.phase);
+    lastShownPhase = match.phase;
+  }
+  spawnBarriers.setActive(match.barriersActive);
 
   refreshVisibility();
 
@@ -1481,6 +1527,8 @@ const debugApi = {
   reset: () => resetPvpMatch(match),
   state: () => sceneState,
   phase: () => match.phase,
+  barriersActive: () => match.barriersActive,
+  intelAllowed: () => enemyIntelAllowed(match),
   sides: () => ({ ...match.sides }),
   scores: () => ({ ...match.scores }),
   bombAction: () => bombActionFor(match, player.id),

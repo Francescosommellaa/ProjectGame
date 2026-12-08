@@ -6,7 +6,9 @@ formato vivono in `src/sim/pvp.ts`; i numeri in `PVP` e `ECONOMY`
 simulazione è scritta per girarci senza modifiche, ma l'autorità resta locale al client di prova.
 
 Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, bomba, lati, overtime),
-`tests/buy.test.ts` (economia e finestra acquisti). Ogni condizione di vittoria ha un test dedicato.
+`tests/buy.test.ts` (economia e finestra acquisti), `tests/buyPhase.test.ts` (isolamento della
+preparazione: danni, barriere, bomba, bot, timer, transizione, acquisti, ripetizione, input
+accodato). Ogni condizione di vittoria ha un test dedicato.
 
 ## 1. Formato
 
@@ -31,6 +33,8 @@ Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, bomba, lati, overtim
 | Vantaggio che chiude l'overtime | 2 round | `PVP.overtimeWinBy` |
 | Durata round | 120 s | `PVP.roundDuration` |
 | Preparazione/acquisti | 10 s | `ECONOMY.buyPhaseSeconds` |
+| Barriere di spawn: spessore | 0,6 m | `PVP.spawnBarrierThickness` |
+| Barriere di spawn: altezza | 3,2 m | `PVP.spawnBarrierHeight` |
 | Piantagione | 4,0 s | `PVP.plantTime` |
 | Disattivazione | 5,0 s | `PVP.defuseTime` |
 | Fusibile | 50 s | `PVP.bombFuse` |
@@ -48,12 +52,35 @@ La macchina a stati è esplicita (`RoundPhase`): `preparation` → `combat` → 
 
 | Fase | Regole |
 | --- | --- |
-| Preparazione | Acquisti attivi. Nessun colpo, nessun danno, nessuna interazione con la bomba. Ogni corpo è confinato nella propria zona di spawn. Nessuno può uscire. |
+| Preparazione | Acquisti attivi, movimento libero dentro lo spawn, menu apribile e chiudibile. Nessun colpo, nessun danno, nessuna abilità, nessuna interazione con la bomba e nessuna informazione sugli avversari. Un anello di barriere con collisione reale chiude ogni uscita dello spawn, per giocatori e bot. |
 | Combattimento | Movimento, mira manuale e colpi attivi. La bomba può essere raccolta, trasportata e piantata. |
 | Post-plant | Il fusibile sostituisce il timer di round. Il combattimento continua. Solo il disinnesco o la detonazione chiudono il round; anche l'eliminazione dei difensori chiude il round (non possono più disinnescare). |
 | Fine round | Freeze di 3 s, punteggio ed economia aggiornati, poi nuovo round o fine partita. |
 | Cambio lato | Freeze di 2,5 s; roster scambiati di lato, spawn scambiati, bot riassegnati al nuovo ruolo. A metà regolamentari azzera anche economia ed equipaggiamento. |
 | Fine partita | Stato terminale: la simulazione non avanza più, nessun round riparte. La schermata conclusiva resta finché il giocatore sceglie «Nuova partita» o «Torna all'hub». Nessuna penalità: la partita è conclusa. |
+
+### Barriere di preparazione e transizione
+
+La preparazione è uno stato della simulazione, non un menu con un countdown. `src/sim/pvp.ts`
+costruisce un anello di quattro lastre per ciascuno spawn dai dati di `SPAWNS` e le inserisce nel
+mondo di collisione dello skirmish (`Skirmish.world`, non solo `map.world`) per tutta la durata del
+buy. Il corpo risolve contro le stesse lastre di un muro: sprint, passo e separazione non le
+attraversano, e non esiste un clamp di riserva che possa mascherare un errore di geometria.
+
+Allo scadere del countdown `beginCombat` esegue, nello stesso tick e prima di qualunque passo dei
+corpi:
+
+1. chiude la finestra acquisti (`buyRemaining = 0`, fase `combat`);
+2. riporta il timer di round a 120 s e lo fa partire dal tick successivo;
+3. rimuove le barriere dal mondo di collisione;
+4. arma combattimento, abilità e interazioni con la bomba;
+5. azzera i buffer di attacco (`match.buffer`, `skirmish.buffer`) e le canalizzazioni;
+6. lascia alla presentazione il compito di chiudere il pannello e mostrare il cue «Combattimento».
+
+Intel: durante la preparazione la simulazione nega l'informazione sugli avversari
+(`enemyIntelAllowed`). I bot non eseguono nemmeno la percezione e restano nel proprio spawn, quindi
+non possono vedere né inseguire nessuno; HUD e minimappa usano la stessa regola. La preparazione si
+ripete identica a ogni round, dopo il cambio lato e in overtime, perché nasce da `beginRound`.
 
 ## 3. Obiettivo e condizioni di vittoria
 

@@ -257,6 +257,12 @@ export const PVP = {
   defuseTime: 5,
   /** Defusing reach from the planted bomb, metres. */
   defuseRadius: 2.5,
+  /**
+   * Buy-phase spawn gate: slab thickness and height, metres. The gate is a real
+   * collision box for the whole preparation, so sprint and step cannot cross it.
+   */
+  spawnBarrierThickness: 0.6,
+  spawnBarrierHeight: 3.2,
   /** Dropped-bomb pickup reach, metres. */
   pickupRadius: 2.0,
   /** Inner explosion radius: instant death. */
