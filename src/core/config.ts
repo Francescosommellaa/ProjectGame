@@ -269,19 +269,21 @@ export const PVP = {
   explosionWaveDuration: 1.0,
   /** Freeze after a round is decided, seconds. */
   roundEndSeconds: 3,
-  /** Side-swap freeze at halftime and at every overtime half, seconds. */
+  /** Side-change freeze at halftime and after every overtime round, seconds. */
   sideSwapSeconds: 2.5,
-  /** End-of-match freeze before the hub, seconds. */
-  matchEndSeconds: 6,
   /**
-   * Competitive format: 8 regulation rounds in two halves of 4, sides swap at
-   * halftime. A level regulation goes to overtime blocks of 6 rounds (halves of
-   * 3); a block decides the match, a level block starts another one.
+   * Competitive format (search & destroy): first roster to 7 rounds wins.
+   * The sides switch once after six rounds played, whatever the score.
+   * A 6-6 regulation goes to overtime: sides switch after every overtime round
+   * and two rounds of advantage win the match.
    */
-  regulationRounds: 8,
-  halftimeAfterRound: 4,
-  overtimeRounds: 6,
-  overtimeHalfRounds: 3,
+  roundsToWin: 7,
+  /** Sides switch after this many rounds played, once, during regulation. */
+  sideSwitchAfterRounds: 6,
+  /** Longest regulation: 6-6 is the only score that cannot reach 7 in time. */
+  regulationRounds: 12,
+  /** Overtime advantage that closes the match. */
+  overtimeWinBy: 2,
 } as const;
 
 export const MINIMAP = {

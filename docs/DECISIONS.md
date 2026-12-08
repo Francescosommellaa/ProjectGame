@@ -220,19 +220,28 @@ Conseguenza: `src/sim/teams.ts`, riscrittura di `src/sim/pvp.ts`, HUD e negozio 
 non la fazione. `tests/pvp.test.ts` verifica che dopo tre round i lati non siano cambiati e che il
 quarto sia l'halftime.
 
-## D13 — Formato partita: 8 round, metà da 4, overtime a blocchi di 6 · 8 dic 2026 · da confermare
+## D13 — Formato partita: prima a 7, cambio lato dopo 6, overtime a +2 · 8 dic 2026 · approvata
 
-Il regolamento chiede una condizione definitiva di fine partita ma lascia aperta la scelta tra
-overtime a scarto di due round e round singolo. Poiché con round sempre decisi un pari non può
-esistere nei regolamentari, uno scarto di due round in overtime non può mai verificarsi (la parità
-alterna 1-0, 0-1). La lettura implementata è quindi:
+Il founder ha fissato il formato con la brief del match lifecycle. Sostituisce la proposta
+precedente (8 round e overtime a blocchi), che resta leggibile sopra come storia.
 
-- 8 round regolamentari in due metà da 4, cambio lato all'halftime;
-- 8 round in parità → overtime a blocchi di 6 (metà da 3), con cambio lato a ogni metà;
-- il blocco decide la partita, un blocco in parità ne apre un altro.
+- Due roster da quattro, una vita per round.
+- **Prima a 7 round**: la partita finisce appena una roster arriva a 7 (7-0 … 7-5).
+- **Cambio lato una volta sola, dopo 6 round complessivi**, qualunque sia il punteggio; al cambio
+  lato economia ed equipaggiamento ripartono da zero.
+- Il punteggio è per roster (`PvpMatch.scores`), mai per ruolo: il ruolo cambia, la roster no.
+- **6-6 → overtime**: stessa disponibilità economica per entrambe le roster e loadout pulito.
+- In overtime **cambio lato dopo ogni round** e **vittoria con due round di vantaggio** (8-6, 9-7…).
+  Il “prima a 7” non si applica in overtime: un 7-6 continua.
 
-Tutti i numeri sono in `PVP` e si possono cambiare senza toccare il motore. **Richiede approvazione
-del founder**: è l'unica decisione di formato ancora aperta ed è marcata come tale nel rulebook.
+Tutti i numeri sono in `PVP` (`roundsToWin`, `sideSwitchAfterRounds`, `regulationRounds`,
+`overtimeWinBy`).
+
+**Lettura da confermare:** “reset dell'economia e dell'equipaggiamento al cambio lato” è applicato
+all'halftime (round 6) e all'ingresso in overtime. Nei cambi lato dentro l'overtime si scambiano
+solo i lati, senza azzerare denaro e armi: altrimenti ogni round overtime sarebbe un pistol round e
+l'economia non esisterebbe più. Se il founder vuole il reset a ogni cambio lato anche in overtime,
+è una riga di codice e un test in più.
 
 ## D14 — Nessuna abilità in vendita finché non è simulata · 8 dic 2026 · da confermare
 

@@ -222,8 +222,11 @@ sensazioni: il playtest dei tempi resta da fare.
 | Raggio di disinnesco / raccolta | 2,5 m / 1,2 m |
 | Fusibile | 50 s |
 | Freeze fine round / cambio lato / fine partita | 3 s / 2,5 s / 6 s |
-| Round regolamentari / metà | 8 / 4 |
-| Overtime | blocchi di 6, metà da 3 |
+| Round per vincere | 7 |
+| Cambio lato | dopo 6 round complessivi; economia e loadout azzerati |
+| Regolamentari massimi | 12 round (6-6 compreso) |
+| Overtime | cambio lato a ogni round; vince chi ha +2 |
+| Economia all'ingresso in overtime | entrambe le squadre a 800 |
 | Denaro iniziale / tetto | 800 / 9.000 |
 | Vittoria round / sconfitta | 3.000 / 1.400 + 500 per sconfitta consecutiva (max 3.400) |
 | Eliminazione / piantagione / disinnesco | 300 / 300 / 300 |

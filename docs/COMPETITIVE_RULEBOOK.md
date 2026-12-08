@@ -14,16 +14,21 @@ Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, bomba, lati, overtim
 - Identità di squadra e ruolo sono separati: alpha e bravo si scambiano attacco e difesa, la rosta
   non cambia. Fonte: `src/sim/teams.ts`, `PvpMatch.sides`.
 - Una vita per round, nessun respawn.
-- Otto round regolamentari in due metà da quattro. Cambio lato esattamente dopo il quarto round.
-- Vince chi ha più round alla fine dei regolamentari. Parità: **overtime** a blocchi di sei round
-  (due metà da tre), con cambio lato all'ingresso e a metà di ogni blocco. Il blocco decide la
-  partita; un blocco in parità ne apre un altro.
+- **Prima a 7 round**: la partita finisce appena una roster conquista il settimo round (7-0, 7-5…).
+- **Cambio lato una sola volta, dopo esattamente 6 round complessivi**, qualunque sia il punteggio
+  (3-3 come 6-0).
+- Al cambio lato **economia ed equipaggiamento ripartono da zero** per entrambe le roster.
+- Il punteggio appartiene alla roster: non cambia quando cambia il lato.
+- **6-6 → overtime**: all'ingresso entrambe le roster ricevono la stessa disponibilità economica e
+  un loadout pulito. In overtime **si cambia lato dopo ogni round** e vince chi ottiene **due round
+  di vantaggio** (8-6, 9-7…); un 7-6 non chiude la partita.
 
 | Parametro | Valore | Dove |
 | --- | --- | --- |
-| Round regolamentari | 8 | `PVP.regulationRounds` |
-| Cambio lato | dopo il round 4, poi a ogni metà overtime | `PVP.halftimeAfterRound` |
-| Round overtime | 6 per blocco, metà da 3 | `PVP.overtimeRounds`, `PVP.overtimeHalfRounds` |
+| Round per vincere | 7 | `PVP.roundsToWin` |
+| Cambio lato in regolamentari | dopo 6 round complessivi | `PVP.sideSwitchAfterRounds` |
+| Regolamentari massimi | 12 round (6-6 compreso) | `PVP.regulationRounds` |
+| Vantaggio che chiude l'overtime | 2 round | `PVP.overtimeWinBy` |
 | Durata round | 120 s | `PVP.roundDuration` |
 | Preparazione/acquisti | 10 s | `ECONOMY.buyPhaseSeconds` |
 | Piantagione | 4,0 s | `PVP.plantTime` |
@@ -31,6 +36,7 @@ Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, bomba, lati, overtim
 | Fusibile | 50 s | `PVP.bombFuse` |
 | Congelamento fine round | 3 s | `PVP.roundEndSeconds` |
 | Congelamento cambio lato | 2,5 s | `PVP.sideSwapSeconds` |
+| Fine partita | schermata conclusiva, nessun ritorno automatico | `matchEnd` |
 
 Questi numeri sono la lettura corrente del regolamento ed è **una decisione che richiede conferma
 del founder** (vedi `DECISIONS.md`, D13). Sono dati: cambiarli non tocca il motore.
@@ -46,8 +52,8 @@ La macchina a stati è esplicita (`RoundPhase`): `preparation` → `combat` → 
 | Combattimento | Movimento, mira manuale e colpi attivi. La bomba può essere raccolta, trasportata e piantata. |
 | Post-plant | Il fusibile sostituisce il timer di round. Il combattimento continua. Solo il disinnesco o la detonazione chiudono il round; anche l'eliminazione dei difensori chiude il round (non possono più disinnescare). |
 | Fine round | Freeze di 3 s, punteggio ed economia aggiornati, poi nuovo round o fine partita. |
-| Cambio lato | Freeze di 2,5 s; roster scambiati di lato, spawn scambiati, bot riassegnati al nuovo ruolo. |
-| Fine partita | Freeze di 6 s con esito, poi ritorno all'hub. Nessuna penalità: la partita è conclusa. |
+| Cambio lato | Freeze di 2,5 s; roster scambiati di lato, spawn scambiati, bot riassegnati al nuovo ruolo. A metà regolamentari azzera anche economia ed equipaggiamento. |
+| Fine partita | Stato terminale: la simulazione non avanza più, nessun round riparte. La schermata conclusiva resta finché il giocatore sceglie «Nuova partita» o «Torna all'hub». Nessuna penalità: la partita è conclusa. |
 
 ## 3. Obiettivo e condizioni di vittoria
 
@@ -61,6 +67,8 @@ eliminano gli attaccanti prima della piantagione o disinnescano.
 | Timer di round scaduto senza piantagione | Difensori |
 | Bomba detonata | Attaccanti |
 | Bomba disinnescata | Difensori |
+| Una roster arriva a 7 round (regolamentari) | Quella roster |
+| Una roster ha due round di vantaggio (overtime) | Quella roster |
 
 **Correzione vincolante:** dopo la piantagione, l'eliminazione degli attaccanti **non** assegna il
 round ai difensori. Il fusibile continua e i difensori possono vincere solo disinnescando. Questa
@@ -122,7 +130,8 @@ decisione che richiede conferma del founder.
 - Progressione: 1° abbandono gratis, poi 5, 10, 20 minuti, poi raddoppio.
 - Il registro è locale (`src/core/penalties.ts`). Quando esisterà il match server, il registro si
   sposta lato server e il client ne diventa lo specchio: **oggi non è autoritativo**.
-- Una partita portata a termine (`matchEnd`) non è un abbandono e non applica attese.
+- Una partita portata a termine (`matchEnd`) non è un abbandono e non applica attese: il controllo
+  AFK si ferma a partita conclusa e le due azioni della schermata finale sono gratuite.
 
 ## 8. Trasparenza nel client
 
@@ -130,13 +139,27 @@ L'HUD mostra round, punteggio per ruolo, fase corrente, timer (acquisti, round o
 dell'oggetto, portatore e progresso. L'esito del round e della partita è mostrato con la causa.
 Nessun numero mostrato è decorativo: tutti vengono dalla simulazione.
 
-## 9. Criteri di accettazione I3 — stato
+## 9. Risultato e schermata conclusiva
+
+Una partita decisa produce un risultato immutabile (`PvpMatch.result`) e una schermata che mostra:
+
+- esito: **Vittoria** o **Sconfitta** dal punto di vista della roster del giocatore;
+- punteggio finale per roster (es. 7-5, 8-6);
+- eliminazioni, morti e assist di ogni giocatore, con i totali di squadra;
+- due azioni: **Nuova partita** (reset completo, stessa arena) e **Torna all'hub**.
+
+Nessun round parte automaticamente e non c'è ritorno automatico all'hub. La schermata legge solo
+`PvpMatch.scores` e `PvpMatch.stats`: nessun numero è inventato dalla UI.
+
+## 10. Criteri di accettazione I3 — stato
 
 | Criterio | Stato |
 | --- | --- |
 | Ogni condizione di vittoria ha un test dedicato | fatto (`tests/pvp.test.ts`) |
-| Il cambio lato avviene esattamente al round previsto | fatto |
+| Vittoria 7-0 e 7-5; cambio lato sul 3-3 e sul 6-0; punteggio per roster | fatto |
+| Overtime su 6-6, prosecuzione su 7-7, vittoria 8-6 e 9-7 | fatto |
+| Nessun nuovo round dopo la vittoria; ritorno all'hub senza penalità | fatto (stato terminale + `exitRequiresPenalty`) |
 | L'attivazione è interrompibile e riprende dallo stato corretto | fatto |
 | La detonazione termina il round anche con gli attaccanti eliminati | fatto |
 | I tempi sono caricati da configurazione, non scritti nel round | fatto |
-| Autorità server su round e obiettivo | **non fatto** (multiplayer non implementato) |
+| Autorità server su round, obiettivo e statistiche | **non fatto** (multiplayer non implementato) |

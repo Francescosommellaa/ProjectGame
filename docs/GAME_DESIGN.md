@@ -48,8 +48,10 @@ impediscono, eliminano o disattivano. Dopo l'attivazione il round continua finch
 risolto.
 
 Stato: **implementato** in `src/sim/pvp.ts` (macchina a stati, bomba, economia, lati, overtime) e
-giocabile contro bot. La regola corretta è che dopo la piantagione l'eliminazione degli attaccanti non
-assegna il round ai difensori. Dettaglio in [`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
+giocabile contro bot. Formato: prima a 7 round, cambio lato dopo 6, overtime sul 6-6 con cambio lato
+a ogni round e vittoria a +2. La regola corretta è che dopo la piantagione l'eliminazione degli
+attaccanti non assegna il round ai difensori. Dettaglio in
+[`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
 
 ## 5. Armi = stili
 
@@ -106,6 +108,10 @@ transizioni brevi, feedback audio. Deve sembrare un videogioco, non un sito.
 Stato implementato: ingresso con l'eroe sul dais, camera d'ingresso con orbita lenta, avvio della
 partita 4v4, Banco personaggio, Armeria, Controlli, installazione PWA. Le sezioni dell'elenco non
 ancora costruite non vengono mostrate.
+
+A fine partita la schermata conclusiva mostra esito, punteggio e statistiche individuali (K/D/A) e
+di squadra, con «Nuova partita» e «Torna all'hub». Non è una schermata di progressione: non assegna
+esperienza o valuta, perché quei sistemi non esistono.
 
 ## 12. HUD
 

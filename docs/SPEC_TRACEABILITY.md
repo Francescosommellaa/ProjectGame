@@ -38,7 +38,7 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | 29b | Verifica mappa con bot, nessuna informazione illegittima | I1b | `sim/skirmish.ts`, `tests/map.test.ts`, `tests/skirmish.test.ts` | fatto (client) |
 | 30 | Performance 60 FPS misurati | I1/I8 | `BALANCING.md`, debug HUD | pendente (device fisici) |
 | 31 | Documentazione viva | tutte | `docs/` | in corso |
-| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso (146 test verdi) |
+| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso (156 test verdi) |
 | 33 | Roadmap a fasi verificabili | tutte | `ROADMAP.md` | fatto |
 | 34 | Regole operative, niente simulazioni | tutte | `AGENTS.md`, `DECISIONS.md` | fatto |
 

@@ -119,10 +119,10 @@ Fatto e verificato:
   round, cambio lato, fine partita, con overtime. Ogni transizione ha un solo punto di decisione.
 - **Vittoria dopo la piantagione corretta**: eliminare gli attaccanti non assegna più il round ai
   difensori quando la bomba è piantata; solo disinnesco o detonazione chiudono il round.
-- **Cambio lato** eseguito esattamente a metà partita (dopo 4 round) e a ogni metà overtime, non più
-  dopo ogni round.
-- **Fine partita definitiva**: 8 round regolamentari, overtime a blocchi di 6, esito congelato e
-  ritorno all'hub senza penalità.
+- **Cambio lato** dopo esattamente 6 round complessivi (qualunque punteggio) e, in overtime, dopo
+  ogni round; economia ed equipaggiamento azzerati al cambio di metà.
+- **Fine partita definitiva**: prima a 7 round, overtime sul 6-6 con vittoria a +2, stato terminale
+  senza nuovi round automatici, schermata conclusiva con statistiche e due azioni.
 - **Fase acquisti reale**: nessun colpo, nessun danno, nessuna interazione con la bomba, corpi
   confinati nello spawn.
 - **Identità di squadra separata dal ruolo** (`src/sim/teams.ts`): `alpha`/`bravo` sono roster,
@@ -145,7 +145,9 @@ Fatto e verificato:
 Pendente e dichiarato:
 
 - Autorità server su round e obiettivo: il multiplayer resta non implementato.
-- Formato numerico (8 round, overtime a 6) è la lettura corrente del regolamento, da confermare.
+- Formato numerico (prima a 7, cambio lato a 6, overtime a +2): approvato dal founder l'8 dicembre
+  2026; resta da confermare solo se il reset economico debba avvenire anche a ogni cambio lato
+  dell'overtime.
 - Abilità: contenuto pianificato, non simulato.
 - Verifica su dispositivi fisici: non eseguita.
 
