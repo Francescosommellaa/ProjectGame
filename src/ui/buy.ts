@@ -1,24 +1,52 @@
-import { abilityById, ABILITIES, ECONOMY, SHIELDS, WEAPONS, weaponById } from '../sim/weapons';
-import { buyAbility, buyShield, buyWeapon, sellAbility, sellShield, sellWeapon, teamOf } from '../sim/pvp';
+import {
+  ABILITIES,
+  ECONOMY,
+  SHIELDS,
+  WEAPONS,
+  type AbilityDef,
+  type ShieldDef,
+  type WeaponDef,
+} from '../sim/weapons';
+import {
+  buyAbility,
+  buyShield,
+  buyWeapon,
+  sellAbility,
+  sellShield,
+  sellWeapon,
+  teamOf,
+} from '../sim/pvp';
 import type { PvpMatch } from '../sim/pvp';
 import type { Combatant } from '../sim/combat';
 
 export interface BuyPanel {
   element: HTMLElement;
-  update(match: PvpMatch, player: Combatant): void;
+  update(match: PvpMatch, player: Combatant, state: BuyPanelState): void;
+  toggle(): boolean;
+  close(): void;
+  isOpen(): boolean;
 }
 
-const CALLS = [
-  'Eco',
-  'Full buy',
-  'Save',
-  'Push A',
-  'Push B',
-  'Hold',
-  'Rotate',
+export interface BuyPanelState {
+  /** True only while the player is in a live match, not in the hub. */
+  inPlay: boolean;
+  /** True while the player is actively moving. */
+  walking: boolean;
+}
+
+type TabId = 'sidearm' | 'shortBlade' | 'midBlade' | 'sniper' | 'shields' | 'abilities';
+
+const TABS: readonly { id: TabId; label: string }[] = [
+  { id: 'sidearm', label: 'Pistole' },
+  { id: 'shortBlade', label: 'SMG' },
+  { id: 'midBlade', label: 'Fucili' },
+  { id: 'sniper', label: 'Cecchini' },
+  { id: 'shields', label: 'Scudi' },
+  { id: 'abilities', label: 'Abilità' },
 ];
 
 let toastTimer: number | null = null;
+
 function showToast(text: string): void {
   let toast = document.getElementById('buyToast');
   if (!toast) {
@@ -31,241 +59,535 @@ function showToast(text: string): void {
   toast.hidden = false;
   if (toastTimer !== null) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
-    toast!.hidden = true;
-  }, 2500);
+    if (toast) toast.hidden = true;
+  }, 2200);
+}
+
+function hex(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+function priceLabel(price: number): string {
+  return price === 0 ? 'Gratis' : `${price} $`;
+}
+
+/** 2D side-view silhouette used on the buy cards. */
+function weaponIcon(w: WeaponDef): string {
+  const accent = hex(w.visual.accent);
+  const body = '#141d2e';
+  const line = '#c7d4e8';
+
+  if (w.visual.silhouette === 'pistol') {
+    const barrel = 12 + w.visual.length * 14;
+    return `<svg viewBox="0 0 120 44" aria-hidden="true" focusable="false">
+      <g fill="${body}" stroke="${line}" stroke-width="2" stroke-linejoin="round">
+        <path d="M18 12h48v12H18z"/>
+        <path d="M66 16h${barrel.toFixed(1)}v6H66z"/>
+        <path d="M32 24h16l-5 14H27z"/>
+        <path d="M48 24h12v7H48z" fill="none"/>
+      </g>
+      <rect x="23" y="14" width="12" height="3" rx="1.5" fill="${accent}"/>
+      <circle cx="${(66 + barrel - 2).toFixed(1)}" cy="19" r="2.4" fill="${accent}"/>
+    </svg>`;
+  }
+
+  if (w.visual.silhouette === 'smg') {
+    const barrel = 14 + w.visual.length * 18;
+    return `<svg viewBox="0 0 120 44" aria-hidden="true" focusable="false">
+      <g fill="${body}" stroke="${line}" stroke-width="2" stroke-linejoin="round">
+        <path d="M6 14h14v7H6z"/>
+        <path d="M20 12h54v14H20z"/>
+        <path d="M74 16h${barrel.toFixed(1)}v6H74z"/>
+        <path d="M36 26h14l-4 12H32z"/>
+        <path d="M54 26h10v12H54z"/>
+      </g>
+      <rect x="26" y="14" width="14" height="3" rx="1.5" fill="${accent}"/>
+      <circle cx="${(74 + barrel - 2).toFixed(1)}" cy="19" r="2.4" fill="${accent}"/>
+    </svg>`;
+  }
+
+  if (w.visual.silhouette === 'rifle') {
+    const barrel = 16 + w.visual.length * 18;
+    return `<svg viewBox="0 0 120 44" aria-hidden="true" focusable="false">
+      <g fill="${body}" stroke="${line}" stroke-width="2" stroke-linejoin="round">
+        <path d="M6 15h18v10H6z"/>
+        <path d="M24 12h50v14H24z"/>
+        <path d="M74 16h${barrel.toFixed(1)}v6H74z"/>
+        <path d="M42 26h12v10H42z"/>
+        <path d="M58 26h10v12H58z"/>
+        <path d="M38 7h24v4H38z"/>
+      </g>
+      <rect x="28" y="14" width="16" height="3" rx="1.5" fill="${accent}"/>
+      <circle cx="${(74 + barrel - 2).toFixed(1)}" cy="19" r="2.4" fill="${accent}"/>
+    </svg>`;
+  }
+
+  const barrel = 10 + w.visual.length * 16;
+  return `<svg viewBox="0 0 120 44" aria-hidden="true" focusable="false">
+    <g fill="${body}" stroke="${line}" stroke-width="2" stroke-linejoin="round">
+      <path d="M4 15h22v8H4z"/>
+      <path d="M26 12h44v12H26z"/>
+      <path d="M70 16h${barrel.toFixed(1)}v4H70z"/>
+      <path d="M40 6h24v5H40z"/>
+      <path d="M44 24h10v10H44z"/>
+      <path d="M58 24h8v12H58z"/>
+      <path d="M78 22l-7 16M82 22l7 16" fill="none"/>
+    </g>
+    <rect x="30" y="14" width="16" height="2.5" rx="1.25" fill="${accent}"/>
+    <circle cx="${(70 + barrel - 2).toFixed(1)}" cy="18" r="2.2" fill="${accent}"/>
+  </svg>`;
+}
+
+function shieldIcon(sh: ShieldDef): string {
+  const accent = sh.id === 'heavy' ? '#7c9cff' : sh.id === 'light' ? '#6fe3b4' : '#9aa6b8';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <path d="M32 5l23 8v16c0 14-9 25-23 30C18 54 9 43 9 29V13z" fill="#141d2e" stroke="#c7d4e8" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M32 14l13 5v9c0 9-5 16-13 20-8-4-13-11-13-20v-9z" fill="${accent}" opacity=".28"/>
+    <path d="M32 22v14M25 29h14" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function abilityIcon(ab: AbilityDef): string {
+  const colors: Record<string, string> = {
+    danno: '#ff7a5a',
+    ingresso: '#4ad9e8',
+    casino: '#c084fc',
+    'blocco visuale': '#9aa6b8',
+    rotazione: '#ffd24a',
+    supporto: '#6fe3b4',
+  };
+  const accent = colors[ab.family] ?? '#ffd24a';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <path d="M32 5l8 19 19 8-19 8-8 19-8-19-19-8 19-8z" fill="#141d2e" stroke="#c7d4e8" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="6" fill="${accent}"/>
+  </svg>`;
 }
 
 export function createBuyPanel(): BuyPanel {
+  let open = false;
+  let buyActive = false;
+  let phaseWasActive = false;
+  let openedAt = 0;
+  let activeTab: TabId = 'sidearm';
+  let matchRef: PvpMatch | null = null;
+  let playerRef: Combatant | null = null;
+  let lastSignature = '';
+
   const shell = document.createElement('div');
   shell.id = 'buyPanel';
   shell.className = 'buy-shell';
+  shell.hidden = true;
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'buy-toggle';
-  toggle.textContent = 'Acquisto ▾';
-  shell.append(toggle);
-
-  const body = document.createElement('div');
-  body.className = 'buy-body';
-  shell.append(body);
-
-  let open = true;
+  toggle.innerHTML = '<span>Acquisto</span><kbd>B</kbd>';
+  toggle.setAttribute('aria-label', 'Apri il menu acquisti (B)');
   toggle.addEventListener('click', () => {
-    open = !open;
-    body.hidden = !open;
-    toggle.textContent = open ? 'Acquisto ▾' : 'Acquisto ▸';
+    toggleMenu();
   });
 
-  let lastBuild = 0;
+  const overlay = document.createElement('div');
+  overlay.className = 'buy-overlay';
+  overlay.hidden = true;
+  overlay.addEventListener('pointerdown', (event) => {
+    if (event.target === overlay) setOpen(false);
+  });
 
-  function build(match: PvpMatch, player: Combatant): void {
-    const side = teamOf(match, player.faction);
-    body.replaceChildren();
+  const menu = document.createElement('section');
+  menu.className = 'buy-menu';
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', 'Menu acquisti');
 
-    const head = document.createElement('div');
-    head.className = 'buy-head';
-    const title = document.createElement('strong');
-    title.textContent = `Acquisto — ${Math.ceil(match.buyRemaining)}s`;
-    const money = document.createElement('span');
-    money.className = 'buy-money';
-    money.textContent = `${player.money} $`;
-    head.append(title, money);
-    body.append(head);
+  const head = document.createElement('header');
+  head.className = 'buy-head';
 
-    // Weapons
-    const wSection = document.createElement('section');
-    wSection.className = 'buy-section';
-    const wTitle = document.createElement('h3');
-    wTitle.textContent = 'Armi';
-    wSection.append(wTitle);
+  const heading = document.createElement('div');
+  heading.className = 'buy-heading';
+  const title = document.createElement('h2');
+  title.className = 'buy-title';
+  title.textContent = 'Acquisto';
+  const phase = document.createElement('span');
+  phase.className = 'buy-phase';
+  phase.textContent = 'Preparazione';
+  heading.append(title, phase);
 
-    const categories = ['sidearm', 'shortBlade', 'midBlade', 'sniper'] as const;
-    for (const cat of categories) {
-      const group = document.createElement('div');
-      group.className = 'buy-group';
-      const label = document.createElement('span');
-      label.className = 'buy-cat';
-      label.textContent = cat;
-      group.append(label);
+  const timer = document.createElement('span');
+  timer.className = 'buy-timer';
+  timer.textContent = `${ECONOMY.buyPhaseSeconds}s`;
 
-      for (const w of WEAPONS.filter((x) => x.category === cat)) {
-        if (w.side !== 'both' && w.side !== side) continue;
-        const row = document.createElement('div');
-        row.className = 'buy-row';
-        const info = document.createElement('div');
-        info.className = 'buy-info';
-        const name = document.createElement('b');
-        name.textContent = w.name;
-        const stats = document.createElement('small');
-        stats.textContent = `dmg ${w.stats.damage} · rng ${w.stats.reach} · wu ${w.stats.windup.toFixed(2)} · spd ${w.stats.moveSpeedMult.toFixed(2)}`;
-        info.append(name, stats);
+  const money = document.createElement('span');
+  money.className = 'buy-money';
+  money.textContent = '0 $';
 
-        const actions = document.createElement('div');
-        actions.className = 'buy-actions';
-        const buyBtn = document.createElement('button');
-        buyBtn.type = 'button';
-        buyBtn.className = 'buy-btn';
-        buyBtn.textContent = w.price === 0 ? 'Gratis' : `${w.price}$`;
-        const equipped = player.weaponId === w.id;
-        if (equipped) buyBtn.textContent = 'Equip.';
-        buyBtn.disabled = player.money < w.price || equipped;
-        buyBtn.addEventListener('click', () => {
-          if (buyWeapon(match, player.id, w.id)) build(match, player);
-        });
-        actions.append(buyBtn);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'buy-close';
+  close.setAttribute('aria-label', 'Chiudi menu acquisti');
+  close.textContent = '✕';
+  close.addEventListener('click', () => setOpen(false));
 
-        if (equipped && w.id !== 'sidearm-0') {
-          const sellBtn = document.createElement('button');
-          sellBtn.type = 'button';
-          sellBtn.className = 'buy-btn buy-sell';
-          sellBtn.textContent = 'Vendi';
-          sellBtn.addEventListener('click', () => {
-            if (sellWeapon(match, player.id)) build(match, player);
-          });
-          actions.append(sellBtn);
-        }
+  head.append(heading, timer, money, close);
 
-        row.append(info, actions);
-        group.append(row);
-      }
-      wSection.append(group);
-    }
-    body.append(wSection);
+  const tabs = document.createElement('div');
+  tabs.className = 'buy-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Categorie acquisti');
 
-    // Shields
-    const sSection = document.createElement('section');
-    sSection.className = 'buy-section';
-    const sTitle = document.createElement('h3');
-    sTitle.textContent = 'Scudi';
-    sSection.append(sTitle);
-    for (const sh of SHIELDS) {
-      const row = document.createElement('div');
-      row.className = 'buy-row';
-      const info = document.createElement('div');
-      info.className = 'buy-info';
-      const name = document.createElement('b');
-      name.textContent = sh.name;
-      const stats = document.createElement('small');
-      stats.textContent = sh.hp === 0 ? 'Nessun bonus PV' : `+${sh.hp} PV`;
-      info.append(name, stats);
+  const tabButtons = new Map<TabId, HTMLButtonElement>();
+  for (const tab of TABS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'buy-tab';
+    button.textContent = tab.label;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', String(tab.id === activeTab));
+    button.addEventListener('click', () => {
+      if (activeTab === tab.id) return;
+      activeTab = tab.id;
+      rebuild();
+    });
+    tabButtons.set(tab.id, button);
+    tabs.append(button);
+  }
 
-      const actions = document.createElement('div');
-      actions.className = 'buy-actions';
-      const buyBtn = document.createElement('button');
-      buyBtn.type = 'button';
-      buyBtn.className = 'buy-btn';
-      buyBtn.textContent = sh.price === 0 ? 'Gratis' : `${sh.price}$`;
-      const equipped = player.shieldId === sh.id;
-      if (equipped) buyBtn.textContent = 'Equip.';
-      buyBtn.disabled = player.money < sh.price || equipped;
-      buyBtn.addEventListener('click', () => {
-        if (buyShield(match, player.id, sh.id)) build(match, player);
+  const grid = document.createElement('div');
+  grid.className = 'buy-grid';
+
+  const foot = document.createElement('footer');
+  foot.className = 'buy-foot';
+  const footHint = document.createElement('span');
+  footHint.textContent = 'B apre o chiude · muoviti per chiudere';
+  const footPhase = document.createElement('span');
+  footPhase.textContent = 'Acquisti attivi solo in preparazione';
+  foot.append(footHint, footPhase);
+
+  menu.append(head, tabs, grid, foot);
+  overlay.append(menu);
+  shell.append(toggle, overlay);
+
+  function signature(player: Combatant): string {
+    return [
+      activeTab,
+      player.money,
+      player.weaponId,
+      player.shieldId,
+      player.abilities.join(','),
+    ].join('|');
+  }
+
+  function weaponCard(
+    w: WeaponDef,
+    match: PvpMatch,
+    player: Combatant,
+    side: 'attack' | 'defense',
+  ): HTMLElement {
+    const equipped = player.weaponId === w.id;
+    const allowed = w.side === 'both' || w.side === side;
+    const affordable = player.money >= w.price;
+
+    const root = document.createElement('div');
+    root.className = 'buy-card';
+    root.dataset.equipped = String(equipped);
+    root.dataset.affordable = String(affordable);
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'buy-card-main';
+    main.disabled = equipped || !affordable || !allowed;
+    main.setAttribute(
+      'aria-label',
+      `${w.name}, ${priceLabel(w.price)}${equipped ? ', in uso' : ''}`,
+    );
+
+    const icon = document.createElement('span');
+    icon.className = 'buy-card-icon';
+    icon.innerHTML = weaponIcon(w);
+
+    const name = document.createElement('span');
+    name.className = 'buy-card-name';
+    name.textContent = w.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'buy-card-meta';
+    meta.textContent = `${w.stats.damage} dmg · ${w.stats.reach.toFixed(1)} m · ${w.stats.cooldown.toFixed(2)} s`;
+
+    const cardFoot = document.createElement('span');
+    cardFoot.className = 'buy-card-foot';
+    const price = document.createElement('span');
+    price.className = 'buy-card-price';
+    price.textContent = priceLabel(w.price);
+    const state = document.createElement('span');
+    state.className = 'buy-card-state';
+    state.textContent = equipped
+      ? 'In uso'
+      : !allowed
+        ? 'Non disp.'
+        : !affordable
+          ? 'Fondi insuff.'
+          : '';
+    cardFoot.append(price, state);
+
+    main.append(icon, name, meta, cardFoot);
+    main.addEventListener('click', () => {
+      if (!buyWeapon(match, player.id, w.id)) return;
+      showToast(`Acquistata ${w.name}`);
+      rebuild();
+    });
+    root.append(main);
+
+    if (equipped && w.id !== 'sidearm-0') {
+      const sell = document.createElement('button');
+      sell.type = 'button';
+      sell.className = 'buy-sell';
+      sell.textContent = 'Vendi';
+      sell.setAttribute('aria-label', `Vendi ${w.name}`);
+      sell.addEventListener('click', () => {
+        if (!sellWeapon(match, player.id)) return;
+        showToast(`Venduta ${w.name}`);
+        rebuild();
       });
-      actions.append(buyBtn);
-
-      if (equipped && sh.id !== 'none') {
-        const sellBtn = document.createElement('button');
-        sellBtn.type = 'button';
-        sellBtn.className = 'buy-btn buy-sell';
-        sellBtn.textContent = 'Vendi';
-        sellBtn.addEventListener('click', () => {
-          if (sellShield(match, player.id)) build(match, player);
-        });
-        actions.append(sellBtn);
-      }
-
-      row.append(info, actions);
-      sSection.append(row);
+      root.append(sell);
     }
-    body.append(sSection);
 
-    // Abilities (side-specific)
-    const aSection = document.createElement('section');
-    aSection.className = 'buy-section';
-    const aTitle = document.createElement('h3');
-    aTitle.textContent = 'Abilità (max 3)';
-    aSection.append(aTitle);
-    for (const ab of ABILITIES) {
-      if (ab.side !== 'both' && ab.side !== side) continue;
-      const row = document.createElement('div');
-      row.className = 'buy-row';
-      const info = document.createElement('div');
-      info.className = 'buy-info';
-      const name = document.createElement('b');
-      name.textContent = ab.name;
-      const stats = document.createElement('small');
-      stats.textContent = `${ab.family} · ${ab.description}`;
-      info.append(name, stats);
+    return root;
+  }
 
-      const actions = document.createElement('div');
-      actions.className = 'buy-actions';
-      const owned = player.abilities.includes(ab.id);
-      const full = player.abilities.length >= ECONOMY.maxAbilities;
-      const buyBtn = document.createElement('button');
-      buyBtn.type = 'button';
-      buyBtn.className = 'buy-btn';
-      buyBtn.textContent = `${ab.price}$`;
-      if (owned) buyBtn.textContent = 'Posseduta';
-      buyBtn.disabled = player.money < ab.price || owned || full;
-      buyBtn.addEventListener('click', () => {
-        if (buyAbility(match, player.id, ab.id)) build(match, player);
+  function shieldCard(sh: ShieldDef, match: PvpMatch, player: Combatant): HTMLElement {
+    const equipped = player.shieldId === sh.id;
+    const affordable = player.money >= sh.price;
+
+    const root = document.createElement('div');
+    root.className = 'buy-card';
+    root.dataset.equipped = String(equipped);
+    root.dataset.affordable = String(affordable);
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'buy-card-main';
+    main.disabled = equipped || !affordable;
+    main.setAttribute('aria-label', `${sh.name}, ${priceLabel(sh.price)}`);
+
+    const icon = document.createElement('span');
+    icon.className = 'buy-card-icon';
+    icon.innerHTML = shieldIcon(sh);
+
+    const name = document.createElement('span');
+    name.className = 'buy-card-name';
+    name.textContent = sh.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'buy-card-meta';
+    meta.textContent = sh.hp === 0 ? 'Nessun bonus PV' : `+${sh.hp} PV`;
+
+    const cardFoot = document.createElement('span');
+    cardFoot.className = 'buy-card-foot';
+    const price = document.createElement('span');
+    price.className = 'buy-card-price';
+    price.textContent = priceLabel(sh.price);
+    const state = document.createElement('span');
+    state.className = 'buy-card-state';
+    state.textContent = equipped ? 'In uso' : !affordable ? 'Fondi insuff.' : '';
+    cardFoot.append(price, state);
+
+    main.append(icon, name, meta, cardFoot);
+    main.addEventListener('click', () => {
+      if (!buyShield(match, player.id, sh.id)) return;
+      showToast(`Equipaggiato ${sh.name}`);
+      rebuild();
+    });
+    root.append(main);
+
+    if (equipped && sh.id !== 'none') {
+      const sell = document.createElement('button');
+      sell.type = 'button';
+      sell.className = 'buy-sell';
+      sell.textContent = 'Vendi';
+      sell.setAttribute('aria-label', `Vendi ${sh.name}`);
+      sell.addEventListener('click', () => {
+        if (!sellShield(match, player.id)) return;
+        showToast(`Venduto ${sh.name}`);
+        rebuild();
       });
-      actions.append(buyBtn);
-
-      if (owned) {
-        const sellBtn = document.createElement('button');
-        sellBtn.type = 'button';
-        sellBtn.className = 'buy-btn buy-sell';
-        sellBtn.textContent = 'Vendi';
-        sellBtn.addEventListener('click', () => {
-          if (sellAbility(match, player.id, ab.id)) build(match, player);
-        });
-        actions.append(sellBtn);
-      }
-
-      row.append(info, actions);
-      aSection.append(row);
+      root.append(sell);
     }
-    body.append(aSection);
 
-    // Quick calls
-    const cSection = document.createElement('section');
-    cSection.className = 'buy-section';
-    const cTitle = document.createElement('h3');
-    cTitle.textContent = 'Call rapide';
-    cSection.append(cTitle);
-    const callRow = document.createElement('div');
-    callRow.className = 'buy-calls';
-    for (const call of CALLS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'buy-call';
-      btn.textContent = call;
-      btn.addEventListener('click', () => {
-        showToast(`Call: ${call}`);
+    return root;
+  }
+
+  function abilityCard(ab: AbilityDef, match: PvpMatch, player: Combatant): HTMLElement {
+    const owned = player.abilities.includes(ab.id);
+    const full = player.abilities.length >= ECONOMY.maxAbilities;
+    const affordable = player.money >= ab.price;
+
+    const root = document.createElement('div');
+    root.className = 'buy-card';
+    root.dataset.equipped = String(owned);
+    root.dataset.affordable = String(affordable);
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'buy-card-main';
+    main.disabled = owned || !affordable || full;
+    main.setAttribute('aria-label', `${ab.name}, ${priceLabel(ab.price)}`);
+
+    const icon = document.createElement('span');
+    icon.className = 'buy-card-icon';
+    icon.innerHTML = abilityIcon(ab);
+
+    const name = document.createElement('span');
+    name.className = 'buy-card-name';
+    name.textContent = ab.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'buy-card-meta';
+    meta.textContent = ab.family;
+
+    const description = document.createElement('span');
+    description.className = 'buy-card-desc';
+    description.textContent = ab.description;
+
+    const cardFoot = document.createElement('span');
+    cardFoot.className = 'buy-card-foot';
+    const price = document.createElement('span');
+    price.className = 'buy-card-price';
+    price.textContent = priceLabel(ab.price);
+    const state = document.createElement('span');
+    state.className = 'buy-card-state';
+    state.textContent = owned
+      ? 'Posseduta'
+      : full
+        ? 'Max 3'
+        : !affordable
+          ? 'Fondi insuff.'
+          : '';
+    cardFoot.append(price, state);
+
+    main.append(icon, name, meta, description, cardFoot);
+    main.addEventListener('click', () => {
+      if (!buyAbility(match, player.id, ab.id)) return;
+      showToast(`Acquistata ${ab.name}`);
+      rebuild();
+    });
+    root.append(main);
+
+    if (owned) {
+      const sell = document.createElement('button');
+      sell.type = 'button';
+      sell.className = 'buy-sell';
+      sell.textContent = 'Vendi';
+      sell.setAttribute('aria-label', `Vendi ${ab.name}`);
+      sell.addEventListener('click', () => {
+        if (!sellAbility(match, player.id, ab.id)) return;
+        showToast(`Venduta ${ab.name}`);
+        rebuild();
       });
-      callRow.append(btn);
+      root.append(sell);
     }
-    cSection.append(callRow);
-    body.append(cSection);
+
+    return root;
+  }
+
+  function rebuild(): void {
+    const match = matchRef;
+    const player = playerRef;
+    if (!match || !player) return;
+
+    const side = teamOf(match, player.faction) === 'attack' ? 'attack' : 'defense';
+    grid.replaceChildren();
+
+    if (activeTab === 'shields') {
+      for (const sh of SHIELDS) grid.append(shieldCard(sh, match, player));
+    } else if (activeTab === 'abilities') {
+      for (const ab of ABILITIES) {
+        if (ab.side !== 'both' && ab.side !== side) continue;
+        grid.append(abilityCard(ab, match, player));
+      }
+    } else {
+      for (const w of WEAPONS) {
+        if (w.category !== activeTab) continue;
+        grid.append(weaponCard(w, match, player, side));
+      }
+    }
+
+    if (grid.childElementCount === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'buy-empty';
+      empty.textContent = 'Nessun oggetto disponibile per questo lato.';
+      grid.append(empty);
+    }
+
+    for (const [id, button] of tabButtons) {
+      button.setAttribute('aria-selected', String(id === activeTab));
+    }
+    lastSignature = signature(player);
+  }
+
+  function setOpen(next: boolean): void {
+    if (next && !buyActive) return;
+    if (next === open) return;
+    open = next;
+    overlay.hidden = !next;
+    toggle.hidden = next;
+    if (next) {
+      openedAt = performance.now();
+      rebuild();
+    }
+  }
+
+  function toggleMenu(): boolean {
+    if (!buyActive) return false;
+    setOpen(!open);
+    return true;
+  }
+
+  function updateHeader(match: PvpMatch, player: Combatant): void {
+    const timerText = `${Math.ceil(match.buyRemaining)}s`;
+    if (timer.textContent !== timerText) timer.textContent = timerText;
+    const moneyText = `${player.money} $`;
+    if (money.textContent !== moneyText) money.textContent = moneyText;
+  }
+
+  function update(match: PvpMatch, player: Combatant, state: BuyPanelState): void {
+    matchRef = match;
+    playerRef = player;
+
+    const active = state.inPlay && match.buyRemaining > 0;
+    if (!active) {
+      if (open) setOpen(false);
+      buyActive = false;
+      phaseWasActive = false;
+      shell.hidden = true;
+      return;
+    }
+
+    shell.hidden = false;
+    buyActive = true;
+
+    if (!phaseWasActive) {
+      phaseWasActive = true;
+      setOpen(true);
+    }
+
+    updateHeader(match, player);
+
+    if (open && state.walking && performance.now() - openedAt > 250) {
+      setOpen(false);
+    }
+    toggle.hidden = open;
+
+    const nextSignature = signature(player);
+    if (nextSignature !== lastSignature) {
+      lastSignature = nextSignature;
+      rebuild();
+    }
   }
 
   return {
     element: shell,
-    update(match: PvpMatch, player: Combatant): void {
-      const visible = match.buyRemaining > 0;
-      shell.hidden = !visible;
-      toggle.hidden = !visible;
-      if (!visible) return;
-      if (!open) {
-        // keep toggle usable; do not rebuild
-        return;
-      }
-      const now = performance.now();
-      if (now - lastBuild < 150) return;
-      lastBuild = now;
-      build(match, player);
-    },
+    update,
+    toggle: toggleMenu,
+    close: () => setOpen(false),
+    isOpen: () => open,
   };
 }

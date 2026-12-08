@@ -49,12 +49,20 @@ Nessun valore è definitivo: vanno provati con due squadre reali.
 - Parità al termine dei round regolamentari: overtime con le stesse regole, fino a uno scarto di due
   round, oppure un round singolo con condizioni dichiarate. La scelta è da approvare.
 
-## 6. Abbandoni e disconnessioni
+## 6. Abbandoni, AFK e penalità
 
 - Riconnessione consentita entro il round; il giocatore rientra con lo stato corrente.
 - Squadra incompleta: nessun bot sostitutivo in Competitive. La partita può essere annullata con
   criteri dichiarati (da definire in I6).
-- Abbandono volontario: penalità proporzionate, registrate lato server.
+- Uscita volontaria: sempre confermata nel menu partita. La conferma dichiara l'attesa che verrà
+  applicata; non esiste un'uscita silenziosa.
+- Penalità AFK/abbandono, implementata (`src/core/penalties.ts`, registro per profilo): 1° abbandono
+  nessuna attesa, 2° 5 min, 3° 10 min, 4° 20 min, poi raddoppio (40, 80, ...).
+- AFK: dopo 60 s senza input compare un avviso con conto alla rovescia di 20 s; alla scadenza la
+  partita viene lasciata e si applica la stessa penalità di un abbandono.
+- Il blocco è reale, non un avviso: il pulsante di avvio resta disabilitato con il tempo residuo
+  finché l'attesa non scade. Quando il match server esisterà, il registro si sposta lato Worker e il
+  client ne diventa lo specchio.
 
 ## 7. Trasparenza
 

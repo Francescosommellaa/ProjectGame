@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { WEAPONS, weaponById, type WeaponDef, type WeaponStats } from '../sim/weapons';
+import { WEAPONS, weaponById, type WeaponCategory, type WeaponDef } from '../sim/weapons';
 import { materials } from '../render/materials';
 import { createFocusTrap, type FocusTrap } from './focusTrap';
 
@@ -17,7 +17,6 @@ export interface Armory {
 
 interface ArmoryCallbacks {
   onClose?: () => void;
-  onEquip?: (weaponId: string) => void;
 }
 
 function stat(label: string, value: string): HTMLElement {
@@ -365,91 +364,156 @@ function weaponMesh(w: WeaponDef): THREE.Group {
   return group;
 }
 
-function statsBlock(w: WeaponDef): HTMLElement {
-  const s: WeaponStats = w.stats;
-  const box = document.createElement('div');
-  box.className = 'armory-stats';
-  const title = document.createElement('h3');
-  title.className = 'armory-weapon-name';
-  title.textContent = w.name;
-  const sub = document.createElement('p');
-  sub.className = 'armory-weapon-cat';
-  sub.textContent = `${w.category} · ${w.visual.silhouette} · ${w.price === 0 ? 'Gratis' : w.price + '$'}`;
-  box.append(title, sub);
-  const grid = document.createElement('div');
-  grid.className = 'armory-stat-grid';
-  const dmgShort = s.damage;
-  const dmgMid = Math.max(1, Math.round(s.damage * (s.damageFalloff + (1 - s.damageFalloff) * Math.pow(1 - 0.5, 2))));
-  const dmgLong = Math.max(1, Math.round(s.damage * s.damageFalloff));
-  grid.append(
-    stat('Danno (corto)', String(dmgShort)),
-    stat('Danno (medio)', String(dmgMid)),
-    stat('Danno (lungo)', String(dmgLong)),
-    stat('Portata', s.reach.toFixed(2) + ' m'),
-    stat('Cono', (s.halfAngle * 180 / Math.PI).toFixed(2) + '°'),
-    stat('Carica', s.windup.toFixed(2) + ' s'),
-    stat('Colpo', s.active.toFixed(2) + ' s'),
-    stat('Recupero', s.recovery.toFixed(2) + ' s'),
-    stat('Ricarica', s.cooldown.toFixed(2) + ' s'),
-    stat('Knockback', s.knockbackForce.toFixed(2)),
-    stat('Mobilità', s.moveSpeedMult.toFixed(2) + 'x'),
-    stat('Munizioni', String(s.ammo)),
-    stat('Reload', s.reloadTime.toFixed(2) + ' s'),
-    stat('Proiettili', s.pellets > 1 ? s.pellets + ' (spread ' + s.spread.toFixed(2) + ')' : '1'),
-  );
-  box.append(grid);
-  const cap = document.createElement('p');
-  cap.className = 'armory-weapon-cat';
-  cap.style.marginTop = '8px';
-  cap.textContent = 'Anteprima in gioco: reticolo a terra + fasi carica/colpo/recupero';
-  box.append(cap);
-  return box;
+const CATEGORY_LABEL: Record<WeaponCategory, string> = {
+  sidearm: 'Pistole',
+  shortBlade: 'SMG',
+  midBlade: 'Fucili',
+  sniper: 'Cecchini',
+};
+
+const CATEGORY_TABS: readonly { id: WeaponCategory; label: string }[] = [
+  { id: 'sidearm', label: 'Pistole' },
+  { id: 'shortBlade', label: 'SMG' },
+  { id: 'midBlade', label: 'Fucili' },
+  { id: 'sniper', label: 'Cecchini' },
+];
+
+const MAX_DAMAGE = Math.max(...WEAPONS.map((w) => w.stats.damage));
+const MAX_REACH = Math.max(...WEAPONS.map((w) => w.stats.reach));
+const MAX_RATE = Math.max(...WEAPONS.map((w) => 60 / w.stats.cooldown));
+const MIN_MOBILITY = Math.min(...WEAPONS.map((w) => w.stats.moveSpeedMult));
+const MAX_MOBILITY = Math.max(...WEAPONS.map((w) => w.stats.moveSpeedMult));
+
+function priceLabel(price: number): string {
+  return price === 0 ? 'Gratis' : `${price} $`;
 }
 
-function buildTelegraph(w: WeaponDef): THREE.Group {
-  const g = new THREE.Group();
-  const reach = w.stats.reach;
-  const halfAngle = w.stats.halfAngle;
-  const accent = w.visual.accent;
+function ratio(value: number, min: number, max: number): number {
+  return Math.max(0, Math.min(1, (value - min) / Math.max(1e-4, max - min)));
+}
 
-  function sector(inner: number, outer: number, ha: number): THREE.BufferGeometry {
-    const geometry = new THREE.RingGeometry(inner, outer, 44, 1, -Math.PI / 2 - ha, ha * 2);
-    geometry.rotateX(-Math.PI / 2);
-    return geometry;
+function node(tag: string, className: string, text?: string): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function statBar(label: string, readout: string, fill: number): HTMLElement {
+  const row = node('div', 'armory-bar');
+  const head = node('div', 'armory-bar-head');
+  head.append(node('span', 'armory-bar-key', label), node('span', 'armory-bar-val', readout));
+  const track = node('div', 'armory-bar-track');
+  const bar = document.createElement('i');
+  bar.style.width = `${Math.round(ratio(fill, 0, 1) * 100)}%`;
+  track.append(bar);
+  row.append(head, track);
+  return row;
+}
+
+function detailRow(label: string, value: string): HTMLElement {
+  const row = node('div', 'armory-detail');
+  row.append(node('span', 'armory-detail-key', label), node('span', 'armory-detail-val', value));
+  return row;
+}
+
+function timingBar(w: WeaponDef): HTMLElement {
+  const s = w.stats;
+  const total = Math.max(1e-4, s.windup + s.active + s.recovery);
+  const wrap = node('div', 'armory-timing');
+  const track = node('div', 'armory-timing-track');
+  const phases: readonly { key: string; label: string; seconds: number }[] = [
+    { key: 'windup', label: 'Carica', seconds: s.windup },
+    { key: 'active', label: 'Colpo', seconds: s.active },
+    { key: 'recovery', label: 'Recupero', seconds: s.recovery },
+  ];
+  for (const phase of phases) {
+    const segment = node('span', 'armory-timing-seg', phase.label);
+    segment.dataset.phase = phase.key;
+    segment.style.flexGrow = String(Math.max(0.06, phase.seconds / total));
+    segment.title = `${phase.label} ${phase.seconds.toFixed(2)} s`;
+    track.append(segment);
   }
+  wrap.append(track);
+  return wrap;
+}
 
-  const zoneGeom = sector(reach * 0.2, reach, halfAngle);
-  const fillGeom = sector(reach * 0.05, reach * 0.93, halfAngle * 0.96);
-  const edgeGeom = sector(reach * 0.94, reach, halfAngle);
-  const flashGeom = sector(reach, reach * 1.07, halfAngle * 1.05);
+function statsBlock(w: WeaponDef): HTMLElement {
+  const s = w.stats;
+  const sheet = node('div', 'armory-sheet');
 
-  const zone = new THREE.Mesh(zoneGeom, materials.get('leather', 0x1a1404));
-  zone.name = 'tg:zone';
-  const fill = new THREE.Mesh(fillGeom, materials.get('leather', accent));
-  fill.name = 'tg:fill';
-  const edge = new THREE.Mesh(edgeGeom, materials.get('emissive', accent, accent));
-  edge.name = 'tg:edge';
-  const flash = new THREE.Mesh(flashGeom, materials.get('emissive', 0xffffff, 0xffffff));
-  flash.name = 'tg:flash';
+  const eyebrow = node('p', 'armory-sheet-eyebrow', `${CATEGORY_LABEL[w.category]} · ${priceLabel(w.price)}`);
+  const title = node('h2', 'armory-sheet-name', w.name);
+  const meta = node(
+    'p',
+    'armory-sheet-meta',
+    `${s.ammo} colpi · ${s.reloadTime.toFixed(2)} s di ricarica · ${s.pellets > 1 ? `${s.pellets} pallini` : 'colpo singolo'}`,
+  );
 
-  zone.position.y = 0.001;
-  fill.position.y = 0.006;
-  edge.position.y = 0.012;
-  flash.position.y = 0.018;
+  const bars = node('div', 'armory-bars');
+  bars.append(
+    statBar('Danno', String(s.damage), s.damage / MAX_DAMAGE),
+    statBar('Portata', `${s.reach.toFixed(1)} m`, s.reach / MAX_REACH),
+    statBar('Cadenza', `${Math.round(60 / s.cooldown)}/min`, 60 / s.cooldown / MAX_RATE),
+    statBar(
+      'Mobilità',
+      `${s.moveSpeedMult >= 1 ? '+' : ''}${Math.round((s.moveSpeedMult - 1) * 100)}%`,
+      ratio(s.moveSpeedMult, MIN_MOBILITY, MAX_MOBILITY),
+    ),
+  );
 
-  for (const m of [zone, fill, edge, flash]) {
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.visible = false;
-    g.add(m);
-  }
-  return g;
+  const midDamage = Math.max(1, Math.round(s.damage * (s.damageFalloff + (1 - s.damageFalloff) * 0.25)));
+  const longDamage = Math.max(1, Math.round(s.damage * s.damageFalloff));
+
+  const ballistics = node('div', 'armory-details');
+  ballistics.append(
+    detailRow('Danno corto', String(s.damage)),
+    detailRow('Danno medio', String(midDamage)),
+    detailRow('Danno lungo', String(longDamage)),
+    detailRow('Cono di mira', `${((s.halfAngle * 180) / Math.PI).toFixed(2)}°`),
+    detailRow('Proiettili', s.pellets > 1 ? `${s.pellets} · spread ${s.spread.toFixed(2)}` : '1'),
+    detailRow('Knockback', s.knockbackForce.toFixed(2)),
+  );
+
+  const timings = node('div', 'armory-details');
+  timings.append(
+    detailRow('Carica', `${s.windup.toFixed(2)} s`),
+    detailRow('Colpo', `${s.active.toFixed(2)} s`),
+    detailRow('Recupero', `${s.recovery.toFixed(2)} s`),
+    detailRow('Ricarica', `${s.cooldown.toFixed(2)} s`),
+    detailRow('Mobilità in carica', `${Math.round(s.windupMobility * 100)}%`),
+    detailRow('Mobilità in colpo', `${Math.round(s.activeMobility * 100)}%`),
+  );
+
+  sheet.append(
+    eyebrow,
+    title,
+    meta,
+    bars,
+    node('p', 'armory-section-label', 'Balistica'),
+    ballistics,
+    node('p', 'armory-section-label', 'Tempi dell’attacco'),
+    timingBar(w),
+    timings,
+  );
+  return sheet;
+}
+
+function disposeGroup(group: THREE.Group): void {
+  group.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+  });
 }
 
 export function createArmory(callbacks: ArmoryCallbacks = {}): Armory {
   let open = false;
   let selectedId = WEAPONS[0]?.id ?? 'sidearm-0';
+  let activeCategory: WeaponCategory = weaponById(selectedId).category;
   let restoreFocus: HTMLElement | null = null;
+  let yaw = 0.7;
+  let dragging = false;
+  let lastPointerX = 0;
 
   const element = document.createElement('aside');
   element.id = 'armory';
@@ -461,180 +525,222 @@ export function createArmory(callbacks: ArmoryCallbacks = {}): Armory {
   element.setAttribute('aria-label', 'Armeria');
   const focusTrap: FocusTrap = createFocusTrap(element);
 
-  const head = document.createElement('div');
-  head.className = 'lab-head';
-  const title = document.createElement('h2');
-  title.className = 'lab-title';
-  title.textContent = 'Armeria';
+  const scrim = document.createElement('div');
+  scrim.className = 'armory-scrim';
+  scrim.addEventListener('pointerdown', () => {
+    if (callbacks.onClose) callbacks.onClose();
+    else setOpen(false);
+  });
+
+  const panel = node('section', 'armory-panel');
+
+  const head = node('header', 'armory-head');
+  const headText = node('div', 'armory-head-text');
+  headText.append(
+    node('p', 'armory-eyebrow', 'Emberhold · Banco armi'),
+    node('h2', 'armory-title', 'Armeria'),
+  );
+  const count = node('span', 'armory-count', `${WEAPONS.length} armi · statistiche di gioco`);
   const close = document.createElement('button');
   close.type = 'button';
-  close.className = 'lab-close';
+  close.className = 'armory-close';
   close.setAttribute('aria-label', 'Chiudi armeria');
   close.textContent = '✕';
   close.addEventListener('click', () => {
     if (callbacks.onClose) callbacks.onClose();
     else setOpen(false);
   });
-  head.append(title, close);
+  head.append(headText, count, close);
 
-  const body = document.createElement('div');
-  body.className = 'armory-body';
+  const body = node('div', 'armory-body');
+  const rail = node('div', 'armory-rail');
+  const tabs = node('div', 'armory-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Categorie di armi');
+  const list = node('div', 'armory-list');
+  rail.append(tabs, list);
 
-  const list = document.createElement('div');
-  list.className = 'armory-list';
-  for (const w of WEAPONS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'armory-item';
-    btn.dataset.id = w.id;
-    const dot = document.createElement('span');
-    dot.className = 'armory-item-dot';
-    dot.style.background = '#' + w.visual.accent.toString(16).padStart(6, '0');
-    const name = document.createElement('span');
-    name.className = 'armory-item-name';
-    name.textContent = w.name;
-    const cat = document.createElement('span');
-    cat.className = 'armory-item-cat';
-    cat.textContent = w.category;
-    btn.append(dot, name, cat);
-    btn.addEventListener('click', () => select(w.id));
-    list.append(btn);
-  }
-
-  const previewWrap = document.createElement('div');
-  previewWrap.className = 'armory-preview-wrap';
+  const stage = node('div', 'armory-stage');
   const canvas = document.createElement('canvas');
   canvas.className = 'armory-canvas';
-  previewWrap.append(canvas);
-  const statsHost = document.createElement('div');
-  statsHost.className = 'armory-stats-host';
+  stage.append(canvas);
+  const hint = node('p', 'armory-stage-hint', 'Trascina per ruotare · ← → cambia arma');
+  stage.append(hint);
 
-  const right = document.createElement('div');
-  right.className = 'armory-right';
-  right.append(previewWrap, statsHost);
+  const sheetHost = node('div', 'armory-sheet-host');
+  body.append(rail, stage, sheetHost);
+  panel.append(head, body);
+  element.append(scrim, panel);
 
-  body.append(list, right);
-  element.append(head, body);
+  const tabButtons = new Map<WeaponCategory, HTMLButtonElement>();
+  for (const tab of CATEGORY_TABS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'armory-tab';
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', 'false');
+    const label = node('span', 'armory-tab-label', tab.label);
+    const tally = node('span', 'armory-tab-count', String(WEAPONS.filter((w) => w.category === tab.id).length));
+    button.append(label, tally);
+    button.addEventListener('click', () => {
+      const first = WEAPONS.find((w) => w.category === tab.id);
+      if (first) select(first.id);
+    });
+    tabButtons.set(tab.id, button);
+    tabs.append(button);
+  }
+
+  /* ------------------------------------------------------------- 3D bench */
 
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
-  camera.position.set(0, 0.9, 2.4);
-  camera.lookAt(0, 0.1, 0);
-  const light = new THREE.DirectionalLight(0xffffff, 1.1);
-  light.position.set(2, 3, 2);
-  scene.add(light);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), materials.get('stone', 0x1a1a1a));
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+  camera.position.set(0, 0.72, 3.5);
+  camera.lookAt(0, 0.02, 0);
+
+  const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.7);
+  keyLight.position.set(2.4, 3.4, 2.8);
+  scene.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0x9fc4ff, 0.6);
+  fillLight.position.set(-2.6, 1.3, -1.6);
+  scene.add(fillLight);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.42));
+  const rimLight = new THREE.PointLight(0xffd24a, 2.4, 7);
+  rimLight.position.set(-1.5, 1.0, -1.3);
+  scene.add(rimLight);
+
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), materials.get('stone', 0x0a0f18));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.6;
+  ground.position.y = -0.44;
   scene.add(ground);
+  const accentRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.94, 0.955, 64),
+    materials.get('metal', 0xffd24a),
+  );
+  accentRing.rotation.x = -Math.PI / 2;
+  accentRing.position.y = -0.43;
+  scene.add(accentRing);
 
   let weaponGroup: THREE.Group | null = null;
-  let telegraphGroup: THREE.Group | null = null;
+  let weaponBaseY = 0;
   let animId = 0;
-  let cycleTime = 0;
 
   function resize(): void {
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width));
-    const h = Math.max(1, Math.round(rect.height));
-    if (canvas.width !== w || canvas.height !== h) {
-      renderer.setSize(w, h, false);
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    if (canvas.width !== width || canvas.height !== height) {
+      renderer.setSize(width, height, false);
     }
-    camera.aspect = w / h;
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
   }
 
   const resizeObserver = new ResizeObserver(() => resize());
   resizeObserver.observe(canvas);
-  resizeObserver.observe(previewWrap);
+  resizeObserver.observe(stage);
+
+  function rebuildList(): void {
+    list.replaceChildren();
+    for (const w of WEAPONS) {
+      if (w.category !== activeCategory) continue;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'armory-item';
+      item.dataset.id = w.id;
+      item.classList.toggle('selected', w.id === selectedId);
+      const dot = node('span', 'armory-item-dot');
+      dot.style.background = `#${w.visual.accent.toString(16).padStart(6, '0')}`;
+      const name = node('span', 'armory-item-name', w.name);
+      const price = node('span', 'armory-item-price', priceLabel(w.price));
+      item.append(dot, name, price);
+      item.addEventListener('click', () => select(w.id));
+      list.append(item);
+    }
+    for (const [id, button] of tabButtons) {
+      button.setAttribute('aria-selected', String(id === activeCategory));
+    }
+  }
 
   function select(id: string): void {
-    selectedId = id;
-    const w = weaponById(id);
-    for (const btn of list.querySelectorAll<HTMLButtonElement>('.armory-item')) {
-      btn.classList.toggle('selected', btn.dataset.id === id);
-    }
+    const weapon = weaponById(id);
+    selectedId = weapon.id;
+    activeCategory = weapon.category;
+    rebuildList();
+    sheetHost.replaceChildren(statsBlock(weapon));
+
     if (weaponGroup) {
       scene.remove(weaponGroup);
+      disposeGroup(weaponGroup);
       weaponGroup = null;
     }
-    weaponGroup = weaponMesh(w);
+    weaponGroup = weaponMesh(weapon);
+    // Every weapon fills the same stage: the bench normalises the model instead
+    // of showing a pistol at sniper distance.
+    const bounds = new THREE.Box3().setFromObject(weaponGroup);
+    const size = new THREE.Vector3();
+    bounds.getSize(size);
+    const longest = Math.max(size.x, size.y, size.z, 0.001);
+    const fit = 1.75 / longest;
+    const center = bounds.getCenter(new THREE.Vector3());
+    weaponGroup.scale.setScalar(fit);
+    weaponGroup.position.set(-center.x * fit, -center.y * fit, -center.z * fit);
+    weaponBaseY = weaponGroup.position.y;
+    weaponGroup.rotation.set(-0.24, yaw, 0);
+    // The white muzzle marker is a combat flash, not a part of the weapon.
+    const muzzleMaterial = materials.get('emissive', 0xffffff, 0xffffff);
+    weaponGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && mesh.material === muzzleMaterial) mesh.visible = false;
+    });
     scene.add(weaponGroup);
 
-    if (telegraphGroup) {
-      scene.remove(telegraphGroup);
-      telegraphGroup = null;
-    }
-    telegraphGroup = buildTelegraph(w);
-    scene.add(telegraphGroup);
-
-    statsHost.replaceChildren(statsBlock(w));
-    cycleTime = 0;
+    const accent = weapon.visual.accent;
+    rimLight.color.setHex(accent);
+    accentRing.material = materials.get('metal', accent);
     resize();
   }
 
   function tick(): void {
     animId = requestAnimationFrame(tick);
     resize();
-
-    const w = weaponById(selectedId);
-    cycleTime += 1 / 60;
-    const windup = w.stats.windup;
-    const active = w.stats.active;
-    const recovery = w.stats.recovery;
-    const total = windup + active + recovery + 0.5;
-    if (cycleTime >= total) cycleTime = 0;
-
-    let phase: 'windup' | 'active' | 'recovery' | 'idle' = 'idle';
-    let progress = 0;
-    if (cycleTime < windup) {
-      phase = 'windup';
-      progress = cycleTime / Math.max(1e-4, windup);
-    } else if (cycleTime < windup + active) {
-      phase = 'active';
-      progress = (cycleTime - windup) / Math.max(1e-4, active);
-    } else if (cycleTime < windup + active + recovery) {
-      phase = 'recovery';
-      progress = (cycleTime - windup - active) / Math.max(1e-4, recovery);
-    } else {
-      phase = 'idle';
-      progress = 0;
-    }
-
+    if (!dragging) yaw += 0.0045;
     if (weaponGroup) {
-      weaponGroup.rotation.y += 0.012;
-      // Muzzle flash pulse during active phase
-      const muzzle = weaponGroup.children.find((c) => (c as THREE.Mesh).geometry instanceof THREE.SphereGeometry || (c as THREE.Mesh).geometry instanceof THREE.ConeGeometry);
-      if (muzzle && phase === 'active') {
-        muzzle.scale.setScalar(1 + 0.6 * Math.sin(progress * Math.PI));
-      } else if (muzzle) {
-        muzzle.scale.setScalar(1);
-      }
+      weaponGroup.rotation.y = yaw;
+      weaponGroup.position.y = weaponBaseY + Math.sin(performance.now() * 0.0011) * 0.018;
     }
-
-    if (telegraphGroup) {
-      const zone = telegraphGroup.getObjectByName('tg:zone') as THREE.Mesh | undefined;
-      const fill = telegraphGroup.getObjectByName('tg:fill') as THREE.Mesh | undefined;
-      const edge = telegraphGroup.getObjectByName('tg:edge') as THREE.Mesh | undefined;
-      const flash = telegraphGroup.getObjectByName('tg:flash') as THREE.Mesh | undefined;
-
-      const grown = phase === 'active' ? 1.04 : 0.12 + 0.88 * Math.max(0, Math.min(1, progress));
-      if (zone) zone.visible = phase === 'windup' || phase === 'recovery';
-      if (fill) {
-        fill.visible = phase === 'windup' || phase === 'active';
-        fill.scale.setScalar(grown);
-      }
-      if (edge) edge.visible = phase === 'windup' || phase === 'active';
-      if (flash) flash.visible = phase === 'active';
-      if (zone && phase === 'recovery') zone.scale.setScalar(0.55);
-      else if (zone) zone.scale.setScalar(1);
-    }
-
     renderer.render(scene, camera);
   }
+
+  /* Drag to inspect: the model turns with the pointer, never with the game. */
+  stage.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    lastPointerX = event.clientX;
+    stage.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    yaw += (event.clientX - lastPointerX) * 0.011;
+    lastPointerX = event.clientX;
+  });
+  const endDrag = (event: PointerEvent): void => {
+    if (!dragging) return;
+    dragging = false;
+    if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const index = WEAPONS.findIndex((w) => w.id === selectedId);
+    const step = event.key === 'ArrowRight' ? 1 : WEAPONS.length - 1;
+    const next = WEAPONS[(index + step) % WEAPONS.length];
+    if (next) select(next.id);
+  });
 
   function setOpen(next: boolean, restoreFocusTo: HTMLElement | null = null): void {
     if (next) {
@@ -644,7 +750,7 @@ export function createArmory(callbacks: ArmoryCallbacks = {}): Armory {
         open = true;
         element.hidden = false;
         select(selectedId);
-        tick();
+        if (!animId) tick();
         focusTrap.activate();
       }
     } else if (open) {

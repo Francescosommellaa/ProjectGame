@@ -410,3 +410,16 @@ export const CHARACTER_DEFAULT = {
   eyeColor: '#3fc9ab',
   morphs: { jaw: 0.5, cheek: 0.5, brow: 0.5 },
 } as const;
+
+/**
+ * Competitive discipline. The founder schedule is fixed: the first abandon is
+ * free, then 5, 10, 20 minutes and doubling. AFK is the same penalty: the
+ * warning starts after `afkWarnSeconds` without input and removal follows
+ * `afkKickSeconds` later if the player never comes back.
+ */
+export const PENALTY = {
+  firstAbandonMinutes: 0,
+  baseMinutes: 5,
+  afkWarnSeconds: 60,
+  afkKickSeconds: 20,
+} as const;

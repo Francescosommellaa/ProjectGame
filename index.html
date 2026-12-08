@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preload" href="/fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
   <meta name="description" content="ProjectGame — action RPG competitivo 3D, browser-first." />
   <title>ProjectGame</title>
 </head>
@@ -27,6 +29,9 @@
             <div class="perf" id="perf" aria-live="off">
               <b data-perf="fps">–</b> FPS<span class="sep">/</span><b data-perf="ms">–</b> ms
             </div>
+            <button id="menuToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="pauseMenu">
+              Menu
+            </button>
             <button id="controlsToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="settings">
               Controlli
             </button>
