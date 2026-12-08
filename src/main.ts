@@ -13,14 +13,18 @@ import { queuePlayerAttack } from './sim/skirmish';
 import {
   bombActionFor,
   createPvpMatch,
+  exitRequiresPenalty,
+  isMatchOver,
   playerOf,
   resetPvpMatch,
   roleOfFaction,
   scoreForRole,
   stepPvpMatch,
+  type CombatantStats,
   type PvpMatch,
   type RoundPhase,
 } from './sim/pvp';
+import type { TeamId } from './sim/teams';
 import { clearAfkExpiry, createAfkState, resetAfk, stepAfk } from './core/afk';
 import { canSee, isConcealed } from './sim/visibility';
 import { createWorld } from './render/world';
@@ -37,6 +41,7 @@ import { createLaboratory } from './ui/lab';
 import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
 import { createAfkWarning, createPauseMenu } from './ui/pause';
+import { createMatchEnd, type MatchEndView } from './ui/matchEnd';
 import {
   loadPenaltyRecord,
   nextPenalty,
@@ -150,20 +155,63 @@ function roundClockText(current: PvpMatch): string {
 
 /** Result banner shown by the round overlay, or null when nothing ended. */
 function roundOverlayText(current: PvpMatch): string | null {
-  if (current.phase === 'matchEnd') {
-    const winner = current.winnerTeam;
-    if (!winner) return 'Partita conclusa';
-    const won = winner === 'alpha';
-    return `${won ? 'Vittoria' : 'Sconfitta'} · ${current.scores.alpha}-${current.scores.bravo}`;
-  }
   if (current.phase === 'roundEnd' && current.roundWinner) {
     const side = current.sides[current.roundWinner];
     const label = side === 'attack' ? 'Attaccanti vincono' : 'Difensori vincono';
     const reason = current.winReason ? WIN_REASON_LABEL[current.winReason] ?? current.winReason : '';
     return `${label}${reason ? ` · ${reason}` : ''}`;
   }
-  if (current.phase === 'sideSwap') return 'Cambio lato';
+  if (current.phase === 'sideSwap') {
+    return current.period === 'overtime' && current.overtimeRound === 0
+      ? 'Overtime'
+      : 'Cambio lato';
+  }
   return null;
+}
+
+/** Builds the end-screen view from the frozen result and the per-player record. */
+function matchEndView(): MatchEndView {
+  const teamRows = (team: TeamId) =>
+    match.skirmish.combatants
+      .filter((combatant) => combatant.team === team)
+      .map((combatant) => {
+        const stats: CombatantStats = match.stats[combatant.id] ?? {
+          kills: 0,
+          deaths: 0,
+          assists: 0,
+        };
+        return {
+          id: combatant.id,
+          name: combatant.name,
+          kills: stats.kills,
+          deaths: stats.deaths,
+          assists: stats.assists,
+          isPlayer: combatant.faction === 'player',
+        };
+      })
+      .sort(
+        (a, b) => b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name),
+      );
+
+  const teams = (['alpha', 'bravo'] as TeamId[]).map((team) => {
+    const rows = teamRows(team);
+    return {
+      team,
+      score: match.scores[team],
+      kills: rows.reduce((total, row) => total + row.kills, 0),
+      deaths: rows.reduce((total, row) => total + row.deaths, 0),
+      assists: rows.reduce((total, row) => total + row.assists, 0),
+      rows,
+    };
+  });
+
+  return {
+    won: match.winnerTeam === 'alpha',
+    overtime: match.period === 'overtime',
+    overtimeRounds: match.overtimeRound,
+    scores: { ...match.scores },
+    teams,
+  };
 }
 
 const pause = createPauseMenu({
@@ -186,6 +234,12 @@ const afk = createAfkWarning(() => {
   afk.setRemaining(null);
 });
 stageElement.append(afk.element);
+
+const matchEnd = createMatchEnd({
+  onHub: () => backToHub(),
+  onNewMatch: () => startNewMatch(),
+});
+stageElement.append(matchEnd.element);
 
 menuToggle?.addEventListener('click', () => setPauseOpen(true));
 
@@ -538,7 +592,7 @@ function toggleSettings(): void {
 }
 
 function setPauseOpen(next: boolean): void {
-  if (next && sceneState !== 'play') return;
+  if (next && (sceneState !== 'play' || isMatchOver(match))) return;
   if (next === pause.isOpen()) return;
   if (next) {
     settingsFromPause = false;
@@ -556,6 +610,11 @@ function setPauseOpen(next: boolean): void {
 /** Leave a live match: register the abandon, apply its wait, return to the hub. */
 function abandonMatch(_reason: 'leave' | 'afk'): void {
   if (sceneState !== 'play') return;
+  // A decided match is complete: leaving from the end screen costs nothing.
+  if (!exitRequiresPenalty(match)) {
+    backToHub();
+    return;
+  }
   const result = nextPenalty(penaltyRecord);
   penaltyRecord = result.record;
   savePenaltyRecord(penaltyRecord);
@@ -621,6 +680,7 @@ function startPlay(): void {
   input.cancel();
   input.setEnabled(true);
   resetPvpMatch(match, true);
+  matchEnd.setOpen(false);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
   actor.facing = Math.PI;
@@ -638,8 +698,29 @@ function startPlay(): void {
   hub.setOpen(false);
 }
 
+/** Starts a fresh match from the end screen: full reset in the same arena. */
+function startNewMatch(): void {
+  if (sceneState !== 'play') return;
+  resetPvpMatch(match, true);
+  matchEnd.setOpen(false);
+  pause.setOpen(false);
+  buyPanel.close();
+  resetAfk(afkState);
+  afk.setRemaining(null);
+  hintClock = 0;
+  actor.facing = Math.PI;
+  syncVisual();
+  world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
+  input.cancel();
+  input.setEnabled(true);
+  hud.setDowned(null);
+  refreshVisibility();
+  refreshMinimap();
+}
+
 function backToHub(): void {
   if (sceneState === 'hub') return;
+  matchEnd.setOpen(false);
   // Release the orientation lock when leaving play.
   const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
   if (typeof orientation?.unlock === 'function') {
@@ -922,7 +1003,8 @@ function frame(now: number): void {
   const armoryOpen = armory.isOpen();
   const pauseOpen = pause.isOpen();
   const inHub = sceneState === 'hub';
-  const playable = !labOpen && !settingsOpen && !armoryOpen && !pauseOpen && !inHub;
+  const playable =
+    !labOpen && !settingsOpen && !armoryOpen && !pauseOpen && !inHub && match.phase !== 'matchEnd';
   world.setFraming(labOpen ? 'inspect' : sceneState);
 
   const wantHub = inHub && !labOpen && !settingsOpen && !armoryOpen && !pauseOpen;
@@ -947,7 +1029,7 @@ function frame(now: number): void {
     snapshot.sprint ||
     snapshot.aim !== null ||
     snapshot.interact;
-  stepAfk(afkState, dt, activeInput, sceneState === 'play');
+  stepAfk(afkState, dt, activeInput, sceneState === 'play' && !isMatchOver(match));
   afk.setRemaining(afkState.warned ? afkState.secondsLeft : null);
 
   if (playable) {
@@ -1245,7 +1327,8 @@ function frame(now: number): void {
     if (roundTimer) roundTimer.textContent = clockText;
     const phaseChip = document.getElementById('phaseChip');
     if (phaseChip) {
-      const overtime = match.period === 'overtime' ? `OT${match.overtimeBlock} · ` : '';
+      const overtime =
+        match.period === 'overtime' ? `OT${Math.max(1, match.overtimeRound)} · ` : '';
       phaseChip.textContent = `${overtime}${PHASE_LABEL[match.phase]}`;
     }
     if (inHub) refreshHubPenalty();
@@ -1351,10 +1434,19 @@ function frame(now: number): void {
     );
   }
 
-  if (sceneState === 'play' && match.phase === 'matchEnd' && match.phaseTimer <= 0) {
-    // A decided match returns to the hub on its own: there is nothing left to
-    // play, and leaving now is a completed match, not an abandonment.
-    backToHub();
+  if (sceneState === 'play' && match.phase === 'matchEnd' && !matchEnd.isOpen()) {
+    // The match is decided: play freezes and the result screen takes over. No
+    // round starts again and nothing returns to the hub on its own; only the
+    // two end-screen actions move the shell.
+    input.setEnabled(false);
+    if (pause.isOpen()) {
+      pause.setOpen(false);
+      menuToggle?.setAttribute('aria-expanded', 'false');
+    }
+    if (buyPanel.isOpen()) buyPanel.close();
+    if (interactButton) interactButton.hidden = true;
+    matchEnd.show(matchEndView());
+    matchEnd.setOpen(true);
   }
 
   if (afkState.expired) {

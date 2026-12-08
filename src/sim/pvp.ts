@@ -111,6 +111,22 @@ export interface ExplosionState {
   done: boolean;
 }
 
+/** Per-player competitive record. Lives for the whole match, feeds the end screen. */
+export interface CombatantStats {
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+
+/** Final, immutable result of a decided match. */
+export interface MatchResult {
+  winner: TeamId;
+  scores: Record<TeamId, number>;
+  period: MatchPeriod;
+  /** Overtime rounds played, 0 when the match ended in regulation. */
+  overtimeRounds: number;
+}
+
 export interface PvpMatch {
   skirmish: Skirmish;
   /** Initial spawn anchors, restored on a full match reset. */
@@ -123,8 +139,14 @@ export interface PvpMatch {
   /** Seconds left in a freeze phase (roundEnd, sideSwap, matchEnd). */
   phaseTimer: number;
   period: MatchPeriod;
-  /** 1-based overtime block; 0 during regulation. */
-  overtimeBlock: number;
+  /** 1-based overtime round; 0 during regulation and at overtime entry. */
+  overtimeRound: number;
+  /** Per-combatant kills, deaths and assists for the whole match. */
+  stats: Record<string, CombatantStats>;
+  /** Damage dealers per victim in the current round, for assist credit. */
+  damageBy: Map<string, Set<string>>;
+  /** Set once the match is decided; null while it is still being played. */
+  result: MatchResult | null;
   /** Which role each roster plays this round. */
   sides: Record<TeamId, SideRole>;
   scores: Record<TeamId, number>;
@@ -220,6 +242,8 @@ function createBomb(): BombState {
 function markDead(match: PvpMatch, combatant: Combatant): void {
   if (match.dead.has(combatant.id)) return;
   match.dead.add(combatant.id);
+  const stats = match.stats[combatant.id];
+  if (stats) stats.deaths += 1;
   combatant.actor.hp = 0;
   combatant.downed = Number.POSITIVE_INFINITY;
   combatant.holding = false;
@@ -244,6 +268,10 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
     combatant.ammo = weaponById(DEFAULT_WEAPON_ID).stats.ammo;
     combatant.reloadTimer = 0;
   }
+  const stats: Record<string, CombatantStats> = {};
+  for (const combatant of skirmish.combatants) {
+    stats[combatant.id] = { kills: 0, deaths: 0, assists: 0 };
+  }
   const match: PvpMatch = {
     skirmish,
     initialAnchors,
@@ -252,7 +280,10 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
     phase: 'preparation',
     phaseTimer: 0,
     period: 'regulation',
-    overtimeBlock: 0,
+    overtimeRound: 0,
+    stats,
+    damageBy: new Map<string, Set<string>>(),
+    result: null,
     sides: { alpha: 'attack', bravo: 'defend' },
     scores: { alpha: 0, bravo: 0 },
     roundRemaining: PVP.roundDuration,
@@ -325,12 +356,8 @@ function resetLoadout(combatant: Combatant): void {
  */
 function beginRound(match: PvpMatch): void {
   match.roundNumber = match.roundsPlayed + 1;
-  if (match.period === 'overtime') {
-    match.overtimeBlock =
-      Math.floor((match.roundsPlayed - PVP.regulationRounds) / PVP.overtimeRounds) + 1;
-  } else {
-    match.overtimeBlock = 0;
-  }
+  if (match.period === 'overtime') match.overtimeRound += 1;
+  else match.overtimeRound = 0;
   match.phase = 'preparation';
   match.phaseTimer = 0;
   match.buyRemaining = ECONOMY.buyPhaseSeconds;
@@ -340,6 +367,7 @@ function beginRound(match: PvpMatch): void {
   match.explosion = null;
   match.burns.clear();
   match.rewardedKills.clear();
+  match.damageBy.clear();
   match.buffer = 0;
   match.bufferAim = null;
   match.bomb = createBomb();
@@ -371,11 +399,16 @@ export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void
     match.roundsPlayed = 0;
     match.roundNumber = 1;
     match.period = 'regulation';
-    match.overtimeBlock = 0;
+    match.overtimeRound = 0;
     match.winnerTeam = null;
+    match.result = null;
     match.lossStreak = { alpha: 0, bravo: 0 };
     match.phase = 'preparation';
     match.phaseTimer = 0;
+    match.damageBy.clear();
+    for (const combatant of match.skirmish.combatants) {
+      match.stats[combatant.id] = { kills: 0, deaths: 0, assists: 0 };
+    }
   }
   beginRound(match);
 }
@@ -406,28 +439,68 @@ function swapSides(match: PvpMatch): void {
   applyRoles(match);
 }
 
-/** True when the round that just ended closes the match. */
+/**
+ * True when the round that just ended closes the match: first to 7 in
+ * regulation, two rounds of advantage in overtime.
+ */
 function matchIsComplete(match: PvpMatch): boolean {
-  if (match.scores.alpha === match.scores.bravo) return false;
   if (match.period === 'regulation') {
-    return match.roundsPlayed >= PVP.regulationRounds;
+    return match.scores.alpha >= PVP.roundsToWin || match.scores.bravo >= PVP.roundsToWin;
   }
-  const overtimeRounds = match.roundsPlayed - PVP.regulationRounds;
-  return overtimeRounds > 0 && overtimeRounds % PVP.overtimeRounds === 0;
+  // Overtime is not "first to 7": reaching seven there does not win, only two
+  // rounds of advantage do (7-6 keeps playing, 8-6 ends the match).
+  return Math.abs(match.scores.alpha - match.scores.bravo) >= PVP.overtimeWinBy;
 }
 
 /** True when the next round must be played on the other side. */
 function swapIsDue(match: PvpMatch): boolean {
   if (match.roundsPlayed <= 0) return false;
-  if (match.period === 'regulation') {
-    // Halftime, and the swap into overtime when regulation ended level.
-    return (
-      match.roundsPlayed === PVP.halftimeAfterRound ||
-      match.roundsPlayed === PVP.regulationRounds
-    );
+  // One switch in regulation, after exactly six rounds played.
+  if (match.period === 'regulation') return match.roundsPlayed === PVP.sideSwitchAfterRounds;
+  // Overtime switches sides after every single round.
+  return true;
+}
+
+/** Halftime and overtime entry start from the same economy for both rosters. */
+function resetEconomyAndLoadout(match: PvpMatch): void {
+  for (const combatant of match.skirmish.combatants) {
+    resetLoadout(combatant);
+    combatant.money = ECONOMY.startMoney;
   }
-  const overtimeRounds = match.roundsPlayed - PVP.regulationRounds;
-  return overtimeRounds > 0 && overtimeRounds % PVP.overtimeHalfRounds === 0;
+}
+
+/**
+ * Closes the match for good: the result is frozen, the simulation stops and no
+ * further round can start. Leaving now is not an abandonment.
+ */
+function finishMatch(match: PvpMatch): void {
+  const winner = matchWinner(match);
+  match.winnerTeam = winner;
+  match.result = winner
+    ? {
+        winner,
+        scores: { ...match.scores },
+        period: match.period,
+        overtimeRounds: match.overtimeRound,
+      }
+    : null;
+  match.phase = 'matchEnd';
+  match.phaseTimer = 0;
+  match.skirmish.armed = false;
+  clearChannels(match);
+}
+
+/**
+ * A 6-6 regulation opens overtime. Both rosters start from the same money and a
+ * fresh loadout, on the side they are already holding; the per-round switch
+ * begins after the first overtime round.
+ */
+function enterOvertime(match: PvpMatch): void {
+  match.period = 'overtime';
+  match.overtimeRound = 0;
+  resetEconomyAndLoadout(match);
+  match.phase = 'sideSwap';
+  match.phaseTimer = PVP.sideSwapSeconds;
 }
 
 /**
@@ -437,24 +510,18 @@ function swapIsDue(match: PvpMatch): boolean {
 function advanceMatch(match: PvpMatch): void {
   if (match.phase === 'roundEnd') {
     if (matchIsComplete(match)) {
-      match.winnerTeam = matchWinner(match);
-      match.phase = 'matchEnd';
-      match.phaseTimer = PVP.matchEndSeconds;
-      match.skirmish.armed = false;
+      finishMatch(match);
       return;
     }
     if (match.period === 'regulation' && match.roundsPlayed >= PVP.regulationRounds) {
-      // Regulation ended level: overtime keeps the same rotas, but it starts on
-      // the other side, exactly like a new half.
-      match.period = 'overtime';
-      match.overtimeBlock = 1;
-      swapSides(match);
-      match.phase = 'sideSwap';
-      match.phaseTimer = PVP.sideSwapSeconds;
+      enterOvertime(match);
       return;
     }
     if (swapIsDue(match)) {
       swapSides(match);
+      // Halftime restores the economy and the loadout: the second half starts
+      // from the same footing as the first.
+      if (match.period === 'regulation') resetEconomyAndLoadout(match);
       match.phase = 'sideSwap';
       match.phaseTimer = PVP.sideSwapSeconds;
       return;
@@ -464,6 +531,38 @@ function advanceMatch(match: PvpMatch): void {
   }
   if (match.phase === 'sideSwap') {
     beginRound(match);
+  }
+}
+
+/** A decided match is never an abandonment: leaving it is free. */
+export function exitRequiresPenalty(match: PvpMatch): boolean {
+  return match.phase !== 'matchEnd';
+}
+
+export function isMatchOver(match: PvpMatch): boolean {
+  return match.phase === 'matchEnd';
+}
+
+/**
+ * Credits the down to the killer and an assist to every teammate that damaged
+ * the victim in the same round. Money is credited by the caller, once per
+ * victim, so the economy stays independent from this record.
+ */
+export function creditDown(match: PvpMatch, targetId: string, killerId: string | null): void {
+  if (!killerId) return;
+  const killer = combatantById(match, killerId);
+  if (!killer) return;
+  const killerStats = match.stats[killer.id];
+  if (killerStats) killerStats.kills += 1;
+
+  const helpers = match.damageBy.get(targetId);
+  if (!helpers) return;
+  for (const helperId of helpers) {
+    if (helperId === killer.id) continue;
+    const helper = combatantById(match, helperId);
+    if (!helper || helper.team !== killer.team) continue;
+    const stats = match.stats[helperId];
+    if (stats) stats.assists += 1;
   }
 }
 
@@ -967,10 +1066,9 @@ function confineToSpawn(match: PvpMatch): void {
 
 /** One simulation step. */
 export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): void {
-  if (match.phase === 'matchEnd') {
-    match.phaseTimer = Math.max(0, match.phaseTimer - dt);
-    return;
-  }
+  // Terminal state: nothing steps, no round can start again. The end screen is
+  // the only way forward.
+  if (match.phase === 'matchEnd') return;
 
   if (match.phase === 'roundEnd' || match.phase === 'sideSwap') {
     match.phaseTimer = Math.max(0, match.phaseTimer - dt);
@@ -995,6 +1093,17 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
   match.buffer = Math.max(0, match.buffer - dt);
   const hits = stepSkirmish(skirmish, intent, dt);
 
+  // Assist ledger: everyone who damages a body this round is a candidate for
+  // the assist if a teammate lands the downing hit.
+  for (const hit of hits) {
+    let helpers = match.damageBy.get(hit.targetId);
+    if (!helpers) {
+      helpers = new Set<string>();
+      match.damageBy.set(hit.targetId, helpers);
+    }
+    helpers.add(hit.attackerId);
+  }
+
   if (match.phase === 'preparation') confineToSpawn(match);
 
   // No respawn in a competitive round: a downed body stays down.
@@ -1015,7 +1124,10 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
     if (match.rewardedKills.has(target.id)) continue;
     match.rewardedKills.add(target.id);
     const killer = combatantById(match, hit.attackerId);
-    if (killer) killer.money = moneyCap(killer.money + ECONOMY.kill);
+    if (killer) {
+      killer.money = moneyCap(killer.money + ECONOMY.kill);
+      creditDown(match, target.id, killer.id);
+    }
   }
 
   if (match.phase === 'combat' || match.phase === 'postPlant') {

@@ -2416,3 +2416,226 @@ body { font-weight: 500; }
   padding-top: max(calc(18px * var(--ui)), var(--safe-top));
   padding-bottom: max(calc(18px * var(--ui)), var(--safe-bottom));
 }
+
+/* ---------- post-match screen ----------
+   The only exit from a decided match: result, score and the per-player record.
+   Same palette, type and panel language as the rest of the shell. */
+
+.match-end {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: calc(12px * var(--ui));
+}
+
+.match-end[hidden] { display: none; }
+
+.match-end-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(28, 74, 140, 0.4), rgba(4, 8, 18, 0.9) 70%),
+    rgba(4, 8, 18, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.match-end-panel {
+  position: relative;
+  width: min(calc(760px * var(--ui)), 96%);
+  max-height: 100%;
+  overflow: auto;
+  padding: calc(18px * var(--ui)) calc(22px * var(--ui)) calc(16px * var(--ui));
+  display: grid;
+  gap: calc(8px * var(--ui));
+  background: linear-gradient(180deg, rgba(22, 62, 120, 0.97) 0%, rgba(10, 26, 58, 0.97) 100%);
+  border: 1px solid var(--line-strong);
+  border-radius: calc(14px * var(--ui));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.me-eyebrow {
+  margin: 0;
+  font-size: calc(9px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.me-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(46px * var(--ui));
+  line-height: 0.95;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.me-title[data-outcome="loss"] { color: var(--blood); }
+
+.me-subtitle {
+  margin: 0 0 calc(4px * var(--ui));
+  font-size: calc(10px * var(--ui));
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.me-score {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: calc(18px * var(--ui));
+  padding: calc(2px * var(--ui)) 0 calc(6px * var(--ui));
+}
+
+.me-score-side {
+  display: grid;
+  justify-items: center;
+  gap: calc(2px * var(--ui));
+}
+
+.me-score-label {
+  font-size: calc(9px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.me-score-value {
+  font-family: var(--font-display);
+  font-size: calc(54px * var(--ui));
+  line-height: 1;
+  color: var(--parchment);
+  font-variant-numeric: tabular-nums;
+}
+
+.me-score-dash {
+  font-family: var(--font-display);
+  font-size: calc(32px * var(--ui));
+  line-height: 1;
+  color: var(--gold-dim);
+  padding-bottom: calc(8px * var(--ui));
+}
+
+.me-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(12px * var(--ui));
+}
+
+.me-team {
+  padding: calc(10px * var(--ui)) calc(12px * var(--ui));
+  background: rgba(6, 16, 36, 0.5);
+  border: 1px solid var(--line);
+  border-radius: calc(10px * var(--ui));
+}
+
+.me-team[data-outcome="win"] {
+  border-color: var(--gold-dim);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 74, 0.12);
+}
+
+.me-team-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui));
+  padding-bottom: calc(6px * var(--ui));
+}
+
+.me-team-name {
+  font-family: var(--font-display);
+  font-size: calc(19px * var(--ui));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--parchment);
+}
+
+.me-team-rounds {
+  font-size: calc(10px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.me-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.2em 2.2em 2.2em;
+  gap: calc(4px * var(--ui));
+  padding: calc(4px * var(--ui)) 0;
+  border-bottom: 1px solid rgba(226, 232, 206, 0.07);
+  font-size: calc(11px * var(--ui));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--parchment);
+}
+
+.me-row:last-of-type { border-bottom: none; }
+
+.me-row.me-row-head {
+  padding-bottom: calc(2px * var(--ui));
+  color: var(--muted);
+  font-size: calc(8px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  border-bottom-color: var(--line-strong);
+}
+
+.me-row[data-player="true"] { color: var(--gold); }
+
+.me-player {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.me-team-totals {
+  margin: calc(8px * var(--ui)) 0 0;
+  font-size: calc(9px * var(--ui));
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.me-actions {
+  display: flex;
+  justify-content: center;
+  gap: calc(10px * var(--ui));
+  padding-top: calc(6px * var(--ui));
+}
+
+.me-action {
+  font-family: var(--font-display);
+  font-size: calc(15px * var(--ui));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: calc(9px * var(--ui)) calc(20px * var(--ui));
+  border-radius: calc(9px * var(--ui));
+  border: 1px solid var(--line-strong);
+  background: rgba(10, 26, 56, 0.92);
+  color: var(--parchment);
+  cursor: pointer;
+}
+
+.me-action.primary {
+  background: linear-gradient(180deg, #ffd24a 0%, #c9a030 100%);
+  border-color: var(--gold);
+  color: #1b1400;
+}
+
+.me-action:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .me-teams { grid-template-columns: 1fr; }
+}

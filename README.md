@@ -24,10 +24,15 @@ npm run build
 **Implementato e verificato**
 
 - **Round competitivo completo in locale**: macchina a stati esplicita (`preparation`, `combat`,
-  `postPlant`, `roundEnd`, `sideSwap`, `matchEnd`), timer, punteggio, cambio lato a metà partita,
-  overtime a blocchi, fine partita con esito.
+  `postPlant`, `roundEnd`, `sideSwap`, `matchEnd`), timer, punteggio per squadra, **prima a 7**,
+  cambio lato dopo 6 round, **overtime sul 6-6 con cambio lato a ogni round e vittoria a +2**.
+- **Schermata di fine partita**: vittoria/sconfitta, punteggio, eliminazioni/morti/assist per
+  giocatore, totali di squadra, «Nuova partita» e «Torna all'hub». La simulazione si ferma
+  definitivamente: nessun round riparte da solo e nessuna penalità viene applicata.
 - **Bomba**: portatore reale, caduta alla morte, raccolta volontaria, piantagione di 4 s solo nei
   siti e solo dal portatore, disinnesco di 5 s, interruzioni per movimento/morte/rilascio.
+- **Cambio lato e overtime**: al round 6 si invertono lati, economia ed equipaggiamento; sul 6-6
+  entrambe le squadre ripartono con la stessa disponibilità economica.
 - **Fase acquisti** di 10 s: nessun colpo, nessuna interazione con la bomba, corpi confinati nel
   proprio spawn. Il negozio vende armi e scudi; le abilità non ancora simulate non sono in vendita.
 - **Economia**: 800 iniziali, 3.000 per round vinto, bonus sconfitta progressivo, 300 per
@@ -94,9 +99,9 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap, reg
 ## Verifiche eseguite (8 dicembre 2026)
 
 - `npm run typecheck` → 0 errori.
-- `npm test` → **146 test verdi, 15 file** (viewport, movimento, stamina, combattimento, armi e
-  munizioni, economia, macchina del round, bomba, cambio lato, overtime, penalità, AFK, PWA,
-  mappa, visibilità, bot, contratti materiali/personaggio).
+- `npm test` → **156 test verdi, 15 file** (viewport, movimento, stamina, combattimento, armi e
+  munizioni, economia, macchina del round, bomba, cambio lato, overtime, statistiche, penalità,
+  AFK, PWA, mappa, visibilità, bot, contratti materiali/personaggio).
 - `npm run build` → build di produzione riuscita (warning noto: chunk > 500 kB).
 - Verifica funzionale in browser con viewport mobile simulata e modalità app simulata; nessun
   dispositivo fisico disponibile.
