@@ -26,7 +26,7 @@ import {
   type HitEvent,
 } from './combat';
 import { HOLD_POINTS, type TacticalMap } from './map';
-import { stepFacing, type MoveIntent, type Vec2 } from './sim';
+import { stepFacing, type MoveIntent, type SimWorld, type Vec2 } from './sim';
 import { canSee, teamOf, visibleEnemies, type Team } from './visibility';
 import type { SideRole } from './teams';
 
@@ -91,6 +91,12 @@ export interface BotBrain {
 
 export interface Skirmish {
   map: TacticalMap;
+  /**
+   * Collision world for this skirmish. It is the map world, plus the temporary
+   * buy-phase gates while preparation is running: the same body code resolves
+   * against it, so the gates stop sprint and step exactly like a wall.
+   */
+  world: SimWorld;
   combatants: Combatant[];
   brains: BotBrain[];
   elapsed: number;
@@ -182,7 +188,7 @@ function resetBrain(brain: BotBrain, combatant: Combatant): void {
 export function createSkirmish(map: TacticalMap): Skirmish {
   const combatants = spawnRoster(map);
   const brains = BOT_SPECS.map((spec, index) => createBrain(spec, combatants[index + 1], index + 1));
-  return { map, combatants, brains, elapsed: 0, buffer: 0, bufferAim: null, armed: true };
+  return { map, world: map.world, combatants, brains, elapsed: 0, buffer: 0, bufferAim: null, armed: true };
 }
 
 export function playerOf(match: Skirmish): Combatant {
@@ -358,7 +364,7 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
     brain.path = [];
     brain.targetId = null;
     brain.targetTimer = 0;
-    stepCombatant(self, IDLE, dt, match.map.world);
+    stepCombatant(self, IDLE, dt, match.world);
     return;
   }
   // A channel (plant or defuse) owns the body: the bot stops, and does not
@@ -366,13 +372,20 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
   if (self.holding) {
     brain.path = [];
     brain.repath = 0;
-    stepCombatant(self, IDLE, dt, match.map.world);
+    stepCombatant(self, IDLE, dt, match.world);
     return;
   }
   if (!match.armed) {
-    // Buy phase: bots may reposition inside their camp, but never fight.
+    // Buy phase: the same gates as the player. Perception is cut entirely, so no
+    // enemy position can reach a brain, and the body simply waits in its spawn
+    // instead of walking a lane it cannot enter yet.
     brain.targetId = null;
     brain.targetTimer = 0;
+    brain.path = [];
+    brain.pathIndex = 0;
+    brain.repath = 0;
+    stepCombatant(self, IDLE, dt, match.world);
+    return;
   }
 
   brain.think -= dt;
@@ -511,7 +524,7 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
 
   if (!isCommitted(self.attack.phase)) stepFacing(self.actor, facing, dt);
 
-  stepCombatant(self, BOT_INTENT, dt, match.map.world);
+  stepCombatant(self, BOT_INTENT, dt, match.world);
 }
 
 /** Keeps bodies from occupying the same space, without pushing into walls. */
@@ -562,12 +575,12 @@ export function stepSkirmish(match: Skirmish, intent: MoveIntent, dt: number): H
   }
   if (!match.armed) match.buffer = 0;
 
-  stepCombatant(player, intent, dt, match.map.world);
+  stepCombatant(player, intent, dt, match.world);
   for (const brain of match.brains) stepBot(match, brain, dt);
 
   // A disarmed round resolves no hits at all, so no stale swing can land when
   // the buy phase ends.
-  const hits = match.armed ? resolveSwings(match.combatants, SKIRMISH.respawn, match.map.world) : [];
+  const hits = match.armed ? resolveSwings(match.combatants, SKIRMISH.respawn, match.world) : [];
   separate(match);
   return hits;
 }

@@ -98,7 +98,9 @@ nel modello per quando saranno implementate. Vedi `DECISIONS.md` D14 (decisione 
 - Latenza di reazione (`SKIRMISH.reaction`, 0,32 s + spread), percezione a cadenza
   (`SKIRMISH.think`, 0,55 s + spread), non un servo per frame.
 - I bot usano la stessa simulazione di movimento, attacco, munizioni e stamina del giocatore.
-- Durante la fase acquisti i bot non ingaggiano; durante la preparazione restano nello spawn.
+- Durante la fase acquisti i bot non percepiscono, non hanno target e non ingaggiano: restano nel
+  proprio spawn, dietro le stesse barriere collidibili del giocatore, senza ricevere alcuna
+  informazione sulla posizione degli avversari.
 - Un bot che sta piantando o disinnescando è fermo (`holding`) e non spara: la canalizzazione possiede
   il corpo, esattamente come per il giocatore.
 - Difficoltà = qualità delle decisioni, non bonus di statistiche.

@@ -33,8 +33,11 @@ npm run build
   siti e solo dal portatore, disinnesco di 5 s, interruzioni per movimento/morte/rilascio.
 - **Cambio lato e overtime**: al round 6 si invertono lati, economia ed equipaggiamento; sul 6-6
   entrambe le squadre ripartono con la stessa disponibilità economica.
-- **Fase acquisti** di 10 s: nessun colpo, nessuna interazione con la bomba, corpi confinati nel
-  proprio spawn. Il negozio vende armi e scudi; le abilità non ancora simulate non sono in vendita.
+- **Fase acquisti** di 10 s: nessun colpo, nessun danno, nessuna abilità, nessuna interazione con la
+  bomba e nessuna informazione sugli avversari. Barriere reali agli spawn (collisione della
+  simulazione, non un limite di UI) chiudono ogni uscita finché il countdown non scade; lo stesso
+  tick chiude il negozio, rimuove le barriere e avvia i 120 s di round. Il negozio vende armi e
+  scudi; le abilità non ancora simulate non sono in vendita.
 - **Economia**: 800 iniziali, 3.000 per round vinto, bonus sconfitta progressivo, 300 per
   eliminazione (assegnata una volta a chi mette KO), 300 per piantagione/disinnesco, tetto 9.000.
   Munizioni e ricarica sono legate all'arma: cambiarle in acquisto resetta caricatore e ricarica.

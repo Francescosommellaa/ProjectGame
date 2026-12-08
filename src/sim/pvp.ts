@@ -39,7 +39,7 @@ import {
   stepSkirmish,
   type Skirmish,
 } from './skirmish';
-import { type MoveIntent } from './sim';
+import { type Aabb, type MoveIntent, type SimWorld } from './sim';
 import { EMBERHOLD, type TacticalMap } from './map';
 import {
   otherTeam,
@@ -118,6 +118,23 @@ export interface CombatantStats {
   assists: number;
 }
 
+/**
+ * One slab of a spawn gate. The four slabs of a ring sit on the spawn bounds,
+ * so the whole spawn is closed: sprints and steps collide with them like walls.
+ */
+export interface SpawnBarrier {
+  /** Role that spawns behind this gate, so it follows the side swap. */
+  role: SideRole;
+  /** Centre of the slab, world metres. */
+  x: number;
+  z: number;
+  /** Half extents on the ground plane. */
+  hw: number;
+  hh: number;
+  /** World height, metres. */
+  h: number;
+}
+
 /** Final, immutable result of a decided match. */
 export interface MatchResult {
   winner: TeamId;
@@ -129,6 +146,13 @@ export interface MatchResult {
 
 export interface PvpMatch {
   skirmish: Skirmish;
+  /**
+   * Temporary buy-phase gates: one closed ring per spawn. Present in the
+   * collision world only while the round is in preparation.
+   */
+  barriers: SpawnBarrier[];
+  /** True while the gates are part of the collision world. */
+  barriersActive: boolean;
   /** Initial spawn anchors, restored on a full match reset. */
   initialAnchors: { x: number; z: number }[];
   /** 1-based number of the round being played (or about to be). */
@@ -253,6 +277,49 @@ function clearChannels(match: PvpMatch): void {
   for (const combatant of match.skirmish.combatants) combatant.holding = false;
 }
 
+/**
+ * The buy-phase gate ring, built from the spawn data so it can never drift from
+ * the map or from the side assignment: each role is fenced inside its own zone.
+ */
+function buildBarriers(map: TacticalMap): SpawnBarrier[] {
+  const thickness = PVP.spawnBarrierThickness;
+  const height = PVP.spawnBarrierHeight;
+  const barriers: SpawnBarrier[] = [];
+  for (const spawn of map.spawns) {
+    const halfW = spawn.w / 2 + thickness / 2;
+    const halfD = spawn.d / 2 + thickness / 2;
+    barriers.push(
+      { role: spawn.team, x: spawn.x, z: spawn.z - spawn.d / 2, hw: halfW, hh: thickness / 2, h: height },
+      { role: spawn.team, x: spawn.x, z: spawn.z + spawn.d / 2, hw: halfW, hh: thickness / 2, h: height },
+      { role: spawn.team, x: spawn.x - spawn.w / 2, z: spawn.z, hw: thickness / 2, hh: halfD, h: height },
+      { role: spawn.team, x: spawn.x + spawn.w / 2, z: spawn.z, hw: thickness / 2, hh: halfD, h: height },
+    );
+  }
+  return barriers;
+}
+
+/**
+ * Swaps the collision world atomically. With the gates active the simulation
+ * itself refuses every path out of the spawn; with them removed the same tick
+ * opens the map, so no body can be caught in an intermediate state.
+ */
+function setBarriers(match: PvpMatch, active: boolean): void {
+  match.barriersActive = active;
+  if (!active) {
+    match.skirmish.world = match.skirmish.map.world;
+    return;
+  }
+  const base: SimWorld = match.skirmish.map.world;
+  const gates: Aabb[] = match.barriers.map((barrier) => ({
+    x: barrier.x,
+    z: barrier.z,
+    hw: barrier.hw,
+    hh: barrier.hh,
+    h: barrier.h,
+  }));
+  match.skirmish.world = { ...base, obstacles: [...base.obstacles, ...gates] };
+}
+
 /* ------------------------------------------------------------- construction */
 
 export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
@@ -274,6 +341,8 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   }
   const match: PvpMatch = {
     skirmish,
+    barriers: buildBarriers(map),
+    barriersActive: false,
     initialAnchors,
     roundNumber: 1,
     roundsPlayed: 0,
@@ -303,6 +372,7 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   skirmish.armed = false;
   applyRoles(match);
   assignBombCarrier(match);
+  setBarriers(match, true);
   return match;
 }
 
@@ -381,6 +451,7 @@ function beginRound(match: PvpMatch): void {
   match.skirmish.armed = false;
   applyRoles(match);
   assignBombCarrier(match);
+  setBarriers(match, true);
 }
 
 export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
@@ -598,9 +669,30 @@ function endRound(match: PvpMatch, winner: TeamId, reason: string): void {
 }
 
 function beginCombat(match: PvpMatch): void {
+  // One atomic tick for every participant: the shop closes, the round clock
+  // starts, the gates drop and combat becomes legal. The order inside this
+  // function is invisible to the simulation because no step runs mid-way.
   match.buyRemaining = 0;
   match.phase = 'combat';
+  match.roundRemaining = PVP.roundDuration;
   match.skirmish.armed = true;
+  setBarriers(match, false);
+  // Any attack press buffered during the buy window dies here: nothing may fire
+  // on the first combat step because of an input made before the walls fell.
+  match.buffer = 0;
+  match.bufferAim = null;
+  match.skirmish.buffer = 0;
+  match.skirmish.bufferAim = null;
+  clearChannels(match);
+}
+
+/**
+ * Enemy intel gate: during preparation nobody may learn where the other roster
+ * is. Presentation and bot perception both consult this rule, which lives in the
+ * simulation so a server can enforce it without trusting a client.
+ */
+export function enemyIntelAllowed(match: PvpMatch): boolean {
+  return match.phase !== 'preparation';
 }
 
 /* -------------------------------------------------------------------- bomb */
@@ -1038,30 +1130,6 @@ function updateBomb(match: PvpMatch, intent: MoveIntent, dt: number): void {
   }
 }
 
-/** Keeps bodies inside their own spawn until the buy phase ends. */
-function confineToSpawn(match: PvpMatch): void {
-  const map = match.skirmish.map;
-  for (const combatant of match.skirmish.combatants) {
-    const role = roleOfTeam(match, combatant.team);
-    const zone = map.spawns.find((spawn) => spawn.team === role);
-    if (!zone) continue;
-    const radius = Math.max(0.3, combatant.actor.radius);
-    const minX = zone.x - zone.w / 2 + radius;
-    const maxX = zone.x + zone.w / 2 - radius;
-    const minZ = zone.z - zone.d / 2 + radius;
-    const maxZ = zone.z + zone.d / 2 - radius;
-    const actor = combatant.actor;
-    if (actor.pos.x < minX || actor.pos.x > maxX) {
-      actor.pos.x = clamp(actor.pos.x, minX, maxX);
-      actor.vel.x = 0;
-    }
-    if (actor.pos.z < minZ || actor.pos.z > maxZ) {
-      actor.pos.z = clamp(actor.pos.z, minZ, maxZ);
-      actor.vel.z = 0;
-    }
-  }
-}
-
 /* ---------------------------------------------------------------- the step */
 
 /** One simulation step. */
@@ -1103,8 +1171,6 @@ export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): v
     }
     helpers.add(hit.attackerId);
   }
-
-  if (match.phase === 'preparation') confineToSpawn(match);
 
   // No respawn in a competitive round: a downed body stays down.
   for (const combatant of skirmish.combatants) {
