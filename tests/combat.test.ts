@@ -12,6 +12,7 @@ import {
   type Faction,
 } from '../src/sim/combat';
 import { createDrill, playerOf, queuePlayerAttack, stepDrill } from '../src/sim/drill';
+import { weaponById } from '../src/sim/weapons';
 import { speedOf, type MoveIntent, type SimWorld } from '../src/sim/sim';
 
 const world: SimWorld = { halfWidth: 15, halfDepth: 10, obstacles: [] };
@@ -131,17 +132,19 @@ describe('attack area', () => {
   it('never roots the feet: a committed swing keeps most of the run speed', () => {
     const runner = make('a', 'player', 0, 0);
     const intent: MoveIntent = { x: 1, z: 0, sprint: false };
+    // The equipped weapon's mobility stat scales locomotion (armory contract).
+    const walkSpeed = MOVEMENT.runSpeed * weaponById(runner.weaponId).stats.moveSpeedMult;
     for (let i = 0; i < Math.round(0.5 / SIM_STEP); i += 1) {
       stepCombatant(runner, intent, SIM_STEP, world);
     }
-    expect(speedOf(runner.actor)).toBeCloseTo(MOVEMENT.runSpeed, 1);
+    expect(speedOf(runner.actor)).toBeCloseTo(walkSpeed, 1);
 
     requestAttack(runner, 0);
     for (let i = 0; i < Math.round(0.1 / SIM_STEP); i += 1) {
       stepCombatant(runner, intent, SIM_STEP, world);
     }
     expect(runner.attack.phase).toBe('windup');
-    expect(speedOf(runner.actor)).toBeGreaterThan(MOVEMENT.runSpeed * 0.7);
+    expect(speedOf(runner.actor)).toBeGreaterThan(walkSpeed * 0.7);
   });
 
   it('keeps the strike out of covered bodies but lets it pass over low crates', () => {

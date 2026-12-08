@@ -1069,6 +1069,7 @@ input[type="range"] {
 #stage[data-scene="hub"] .plates,
 #stage[data-scene="hub"] .sprint-btn,
 #stage[data-scene="hub"] .attack-btn,
+#stage[data-scene="hub"] .interact-btn,
 #stage[data-scene="hub"] .respawn,
 #stage[data-scene="hub"] .hurt,
 #stage[data-scene="hub"] .buy-shell,
@@ -2160,7 +2161,8 @@ input[type="range"] {
   left: 50%;
   top: calc(74px * var(--ui));
   transform: translateX(-50%);
-  z-index: 25;
+  /* Above the pause panel: opening the menu must not hide the AFK control. */
+  z-index: 45;
   display: flex;
   align-items: center;
   gap: calc(10px * var(--ui));
@@ -2310,4 +2312,107 @@ body { font-weight: 500; }
   .armory-body { grid-template-columns: 142px minmax(0, 1fr) 236px; }
   .armory-sheet-host { padding: 8px 10px; }
   .armory-details { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------- competitive bomb interaction */
+
+/*
+ * Contextual bomb action: pick up, plant or defuse. It is shown only when the
+ * simulation says the action is legal, and the action is a hold, so the player
+ * can always cancel by moving or releasing.
+ */
+.interact-btn {
+  position: absolute;
+  right: max(calc(38px * var(--ui)), calc(var(--safe-right) + 12px));
+  bottom: calc(210px * var(--ui));
+  min-width: calc(86px * var(--ui));
+  height: calc(46px * var(--ui));
+  padding: 0 calc(12px * var(--ui));
+  border-radius: 999px;
+  border: 1px solid rgba(255, 210, 74, 0.78);
+  background: radial-gradient(circle at 40% 30%, rgba(74, 62, 26, 0.96), rgba(18, 20, 16, 0.96));
+  color: var(--parchment);
+  font: inherit;
+  font-size: calc(10px * var(--ui));
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1px;
+  pointer-events: auto;
+  z-index: 6;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  animation: interact-in 160ms ease-out;
+}
+.interact-btn[hidden] { display: none; }
+.interact-btn small { font-size: calc(7px * var(--ui)); letter-spacing: 0.08em; color: var(--muted); }
+.interact-btn[data-action="defuse"] { border-color: rgba(74, 217, 232, 0.8); }
+.interact-btn:active { transform: scale(0.96); }
+.interact-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+@keyframes interact-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.sd-phase {
+  margin-left: auto;
+  font-size: calc(8.5px * var(--ui));
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------- installable app framing */
+
+/*
+ * Safe area. An installed fullscreen app draws under the notch and the home
+ * indicator; every HUD anchor that can sit there is pushed by max(base, inset).
+ * With zero insets nothing moves, so the competitive framing is unchanged.
+ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+#topbar {
+  padding-top: max(calc(14px * var(--ui)), var(--safe-top));
+  padding-left: max(calc(18px * var(--ui)), calc(var(--safe-left) + 10px * var(--ui)));
+  padding-right: max(calc(18px * var(--ui)), calc(var(--safe-right) + 10px * var(--ui)));
+}
+
+#playerPanel {
+  left: max(calc(16px * var(--ui)), calc(var(--safe-left) + 10px * var(--ui)));
+}
+
+.minimap {
+  right: max(calc(16px * var(--ui)), calc(var(--safe-right) + 10px * var(--ui)));
+}
+
+.attack-btn {
+  right: max(calc(34px * var(--ui)), calc(var(--safe-right) + 14px * var(--ui)));
+}
+
+.sprint-btn {
+  right: max(calc(26px * var(--ui)), calc(var(--safe-right) + 10px * var(--ui)));
+  bottom: max(calc(30px * var(--ui)), calc(var(--safe-bottom) + 8px * var(--ui)));
+}
+
+.buy-toggle {
+  right: max(calc(18px * var(--ui)), calc(var(--safe-right) + 8px * var(--ui)));
+}
+
+.touch-hint {
+  bottom: max(calc(16px * var(--ui)), calc(var(--safe-bottom) + 6px * var(--ui)));
+}
+
+.pause {
+  padding: calc(18px * var(--ui));
+  padding-top: max(calc(18px * var(--ui)), var(--safe-top));
+  padding-bottom: max(calc(18px * var(--ui)), var(--safe-bottom));
 }

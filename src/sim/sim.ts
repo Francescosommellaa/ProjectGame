@@ -69,6 +69,14 @@ export interface MoveIntent {
    * and bots use. Sim never invents a throttle of its own.
    */
   throttle?: number;
+  /**
+   * Locomotion scale from the equipped weapon (armory mobility stat). It scales
+   * run and sprint speed, never the step surge: the step is a body action, not
+   * a weapon property.
+   */
+  speedScale?: number;
+  /** Held interact action (plant / defuse / pick up). Voluntary, never automatic. */
+  interact?: boolean;
 }
 
 export interface Aabb {
@@ -159,6 +167,7 @@ function beginStep(actor: ActorState, angle: number): void {
 
 export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, world: SimWorld): void {
   const throttle = clamp(intent.throttle ?? 1, 0, 1);
+  const speedScale = clamp(intent.speedScale ?? 1, 0.1, 2);
   // Normalised inline: this runs for every actor on every step, so it must not
   // allocate a vector object per call.
   const length = Math.hypot(intent.x, intent.z);
@@ -218,7 +227,7 @@ export function stepActor(actor: ActorState, intent: MoveIntent, dt: number, wor
   } else {
     dirX = intentX;
     dirZ = intentZ;
-    targetSpeed = actor.sprinting ? MOVEMENT.sprintSpeed : MOVEMENT.runSpeed * throttle;
+    targetSpeed = (actor.sprinting ? MOVEMENT.sprintSpeed : MOVEMENT.runSpeed * throttle) * speedScale;
   }
 
   // Surface flow. The previous step touched a surface: remove the part of the

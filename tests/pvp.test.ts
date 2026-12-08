@@ -1,63 +1,420 @@
 import { describe, expect, it } from 'vitest';
-import { SIM_STEP } from '../src/core/config';
+import { PVP, SIM_STEP } from '../src/core/config';
+import { ECONOMY } from '../src/sim/weapons';
 import { EMBERHOLD } from '../src/sim/map';
+import { queuePlayerAttack } from '../src/sim/skirmish';
 import {
+  bombActionFor,
   createPvpMatch,
   plantBomb,
-  startDefuse,
-  stepPvpMatch,
   playerOf,
+  resetPvpMatch,
+  roleOfTeam,
+  startPlant,
+  stepPvpMatch,
+  teamOfRole,
+  type PvpMatch,
 } from '../src/sim/pvp';
+import type { SideRole } from '../src/sim/teams';
 
 const idle = { x: 0, z: 0, sprint: false };
 
-describe('pvp round', () => {
-  it('ends the round via bomb explosion within 2 minutes', () => {
-    const match = createPvpMatch(EMBERHOLD);
-    const steps = Math.round((136) / SIM_STEP);
-    for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
-    expect(match.roundOver).toBe(true);
-    expect(match.winner).toBe('attack');
-    expect(match.winner).toBe('attack');
-  });
+/** Ends the buy phase in one step. */
+function openCombat(match: PvpMatch): void {
+  match.buyRemaining = 0;
+  stepPvpMatch(match, idle, SIM_STEP);
+  expect(match.phase).toBe('combat');
+}
 
-  it('plants a bomb and explodes after 50 seconds', () => {
-    const match = createPvpMatch(EMBERHOLD);
-    const player = playerOf(match);
-    expect(plantBomb(match, player.id, 'A')).toBe(true);
-    expect(match.bomb.status).toBe('planted');
-    const steps = Math.round((50 + 1) / SIM_STEP);
-    for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
-    expect(match.bomb.status).toBe('exploded');
-    expect(match.roundOver).toBe(true);
-    expect(match.winner).toBe('attack');
-  });
+function siteCentre(id: 'A' | 'B'): { x: number; z: number } {
+  const site = EMBERHOLD.sites.find((entry) => entry.id === id);
+  if (!site) throw new Error(`missing site ${id}`);
+  return { x: site.x, z: site.z };
+}
 
-  it('defuse started at the last second still wins', () => {
-    const match = createPvpMatch(EMBERHOLD);
-    const player = playerOf(match);
-    plantBomb(match, player.id, 'A');
-    const steps = Math.round((49) / SIM_STEP);
-    for (let i = 0; i < steps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
-    expect(match.bomb.fuseRemaining).toBeLessThanOrEqual(1.5);
-    const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy' && c.actor.hp > 0)!;
-    expect(startDefuse(match, defender.id)).toBe(true);
-    const defuseSteps = Math.round((5 + 0.1) / SIM_STEP);
-    for (let i = 0; i < defuseSteps; i += 1) stepPvpMatch(match, idle, SIM_STEP);
-    expect(match.bomb.status).toBe('defused');
-    expect(match.winner).toBe('defend');
-  });
+/** Drops a whole side to zero health, then lets the simulation register it. */
+function downSide(match: PvpMatch, side: SideRole): void {
+  for (const combatant of match.skirmish.combatants) {
+    if (roleOfTeam(match, combatant.team) !== side) continue;
+    combatant.actor.hp = 0;
+  }
+  stepPvpMatch(match, idle, SIM_STEP);
+}
 
-  it('explosion kills nearby defenders', () => {
-    const match = createPvpMatch(EMBERHOLD);
-    const player = playerOf(match);
-    plantBomb(match, player.id, 'A');
-    const defender = match.skirmish.combatants.find((c) => c.faction === 'enemy')!;
-    match.bomb.pos = { x: defender.actor.pos.x + 3.0, z: defender.actor.pos.z };
-    // force fuse to 0 next step
-    match.bomb.fuseRemaining = SIM_STEP;
+/** Runs the freeze phases (round end and side swap) until the next round starts. */
+function runFreezes(match: PvpMatch): void {
+  for (let step = 0; step < 500; step += 1) {
+    if (match.phase !== 'roundEnd' && match.phase !== 'sideSwap') return;
     stepPvpMatch(match, idle, SIM_STEP);
-    // defender near origin should be dead
-    expect(match.dead.has(defender.id) || !match.skirmish.combatants.find((c)=>c.id===defender.id)!.actor.hp).toBeTruthy();
+  }
+  throw new Error('freeze phase never ended');
+}
+
+/** Plays one round by eliminating the losing roster. */
+function playRound(match: PvpMatch, winner: 'alpha' | 'bravo'): void {
+  let guard = 0;
+  while (match.phase === 'preparation') {
+    stepPvpMatch(match, idle, SIM_STEP);
+    guard += 1;
+    if (guard > 2000) throw new Error('buy phase never ended');
+  }
+  expect(match.phase).toBe('combat');
+  const loser = winner === 'alpha' ? 'bravo' : 'alpha';
+  downSide(match, roleOfTeam(match, loser));
+  expect(match.phase).toBe('roundEnd');
+  runFreezes(match);
+}
+
+describe('competitive round state machine', () => {
+  it('starts in preparation with the buy clock and the bomb in an attacker hand', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    expect(match.phase).toBe('preparation');
+    expect(match.buyRemaining).toBe(ECONOMY.buyPhaseSeconds);
+    expect(match.roundRemaining).toBe(PVP.roundDuration);
+    expect(match.roundNumber).toBe(1);
+    const player = playerOf(match);
+    expect(roleOfTeam(match, player.team)).toBe('attack');
+    expect(match.bomb.status).toBe('idle');
+    expect(match.bomb.carrierId).toBe(player.id);
+  });
+
+  it('refuses combat and bomb interactions during the buy phase', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+
+    queuePlayerAttack(match.skirmish, 0);
+    expect(startPlant(match, player.id)).toBe(false);
+    expect(plantBomb(match, player.id, 'A')).toBe(false);
+    for (let step = 0; step < 60; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+    expect(player.attack.phase).toBe('idle');
+    expect(match.bomb.status).toBe('idle');
+    expect(match.phase).toBe('preparation');
+  });
+
+  it('confines every body to its own spawn until the buy phase ends', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    const player = playerOf(match);
+    const startZ = player.actor.pos.z;
+    const push = { x: 0, z: -1, sprint: false, throttle: 1 };
+    for (let step = 0; step < 120; step += 1) stepPvpMatch(match, push, SIM_STEP);
+    expect(player.actor.pos.z).toBeLessThan(startZ);
+    // The attacker spawn finishes at z = 13; no body may step past it.
+    expect(player.actor.pos.z).toBeGreaterThan(12.5);
+    expect(match.phase).toBe('preparation');
+  });
+
+  it('opens the round after the buy clock and then accepts attacks', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    const player = playerOf(match);
+    const steps = Math.ceil(ECONOMY.buyPhaseSeconds / SIM_STEP) + 1;
+    for (let step = 0; step < steps; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.phase).toBe('combat');
+    expect(match.skirmish.armed).toBe(true);
+
+    queuePlayerAttack(match.skirmish, 0);
+    stepPvpMatch(match, idle, SIM_STEP);
+    expect(player.attack.phase).toBe('windup');
+  });
+
+  it('gives the round to the defenders when the attackers are eliminated before the plant', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    downSide(match, 'attack');
+    expect(match.phase).toBe('roundEnd');
+    expect(match.roundWinner).toBe(teamOfRole(match, 'defend'));
+    expect(match.winReason).toBe('attackers eliminated');
+  });
+
+  it('does not hand the round to the defenders when the attackers die after the plant', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    expect(plantBomb(match, player.id, 'A')).toBe(true);
+    expect(match.phase).toBe('postPlant');
+
+    downSide(match, 'attack');
+    for (let step = 0; step < 60; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+    // The fuse keeps burning: the elimination must not decide the round.
+    expect(match.phase).toBe('postPlant');
+    expect(match.roundWinner).toBeNull();
+    expect(match.bomb.status).toBe('planted');
+  });
+
+  it('detonates the bomb after the fuse and gives the round to the attackers', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    expect(plantBomb(match, player.id, 'A')).toBe(true);
+    expect(match.bomb.fuseRemaining).toBe(PVP.bombFuse);
+
+    match.bomb.fuseRemaining = 0.2;
+    for (let step = 0; step < 30; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.bomb.status).toBe('exploded');
+    expect(match.phase).toBe('roundEnd');
+    expect(match.roundWinner).toBe(teamOfRole(match, 'attack'));
+    expect(match.winReason).toBe('bomb exploded');
+  });
+
+  it('lets a defuse started at the last second still win the round', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    plantBomb(match, player.id, 'A');
+
+    // The attackers cannot interfere: after the plant their elimination is not
+    // a win condition, so the defuse is tested on its own.
+    downSide(match, 'attack');
+    const defender = match.skirmish.combatants.find(
+      (c) => roleOfTeam(match, c.team) === 'defend',
+    );
+    expect(defender).toBeTruthy();
+    if (!defender || !match.bomb.pos) throw new Error('missing defender or bomb');
+    defender.actor.pos.x = match.bomb.pos.x + 0.8;
+    defender.actor.pos.z = match.bomb.pos.z;
+    match.bomb.fuseRemaining = 0.5;
+
+    expect(bombActionFor(match, defender.id)).toBe('defuse');
+    const steps = Math.ceil((PVP.defuseTime + 0.2) / SIM_STEP);
+    for (let step = 0; step < steps; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+
+    expect(match.bomb.status).toBe('defused');
+    expect(match.phase).toBe('roundEnd');
+    expect(match.roundWinner).toBe(teamOfRole(match, 'defend'));
+    expect(match.winReason).toBe('bomb defused');
+  });
+
+  it('gives the round to the defenders when the round clock expires', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    match.roundRemaining = SIM_STEP / 2;
+    stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.phase).toBe('roundEnd');
+    expect(match.winReason).toBe('round time expired');
+    expect(match.roundWinner).toBe(teamOfRole(match, 'defend'));
+  });
+});
+
+describe('bomb ownership', () => {
+  it('requires the carrier and a bomb site to plant', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    // Outside a site: refused even with the bomb in hand.
+    expect(plantBomb(match, player.id, 'A')).toBe(false);
+
+    const site = siteCentre('A');
+    const ally = match.skirmish.combatants.find((c) => c.faction === 'ally');
+    expect(ally).toBeTruthy();
+    if (!ally) return;
+    ally.actor.pos.x = site.x;
+    ally.actor.pos.z = site.z;
+    // Inside the site but not carrying: refused.
+    expect(plantBomb(match, ally.id, 'A')).toBe(false);
+
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    expect(plantBomb(match, player.id, 'A')).toBe(true);
+    expect(match.bomb.planterId).toBe(player.id);
+    expect(match.bomb.carrierId).toBeNull();
+  });
+
+  it('refuses a plant from a defender even with the bomb at their feet', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const site = siteCentre('A');
+    const defender = match.skirmish.combatants.find(
+      (c) => roleOfTeam(match, c.team) === 'defend',
+    );
+    expect(defender).toBeTruthy();
+    if (!defender) return;
+    defender.actor.pos.x = site.x;
+    defender.actor.pos.z = site.z;
+    match.bomb.carrierId = defender.id;
+    expect(plantBomb(match, defender.id, 'A')).toBe(false);
+    match.bomb.carrierId = playerOf(match).id;
+  });
+
+  it('drops the bomb where the carrier falls and places it back in a hand on pickup', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    player.actor.pos.x = 3.0;
+    player.actor.pos.z = 18.0;
+    stepPvpMatch(match, idle, SIM_STEP);
+    const where = { x: player.actor.pos.x, z: player.actor.pos.z };
+    expect(match.bomb.carrierId).toBe(player.id);
+
+    downSide(match, 'attack');
+    expect(match.bomb.carrierId).toBeNull();
+    expect(match.bomb.pos).not.toBeNull();
+    const dropped = { ...(match.bomb.pos as { x: number; z: number }) };
+    expect(dropped.x).toBeCloseTo(where.x, 3);
+    expect(dropped.z).toBeCloseTo(where.z, 3);
+
+    // The player is out of the round here; a fresh round checks the pickup.
+    const next = createPvpMatch(EMBERHOLD);
+    openCombat(next);
+    const nextPlayer = playerOf(next);
+    next.bomb.carrierId = null;
+    next.bomb.pos = { x: nextPlayer.actor.pos.x + 0.5, z: nextPlayer.actor.pos.z };
+    stepPvpMatch(next, idle, SIM_STEP);
+    // Walking over it is not enough for the player: the pickup is voluntary.
+    expect(next.bomb.carrierId).toBeNull();
+
+    const grab = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
+    stepPvpMatch(next, grab, SIM_STEP);
+    expect(next.bomb.carrierId).toBe(nextPlayer.id);
+    expect(next.bomb.pos).toBeNull();
+  });
+
+  it('interrupts a plant when the planter moves, and keeps the bomb in hand', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('B');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+
+    const hold = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
+    stepPvpMatch(match, hold, SIM_STEP);
+    expect(match.bomb.status).toBe('planting');
+    expect(match.bomb.plantProgress).toBeGreaterThan(0);
+    expect(player.holding).toBe(true);
+
+    const move = { x: 1, z: 0, sprint: false, throttle: 1, interact: true };
+    stepPvpMatch(match, move, SIM_STEP);
+    expect(match.bomb.status).toBe('idle');
+    expect(match.bomb.plantProgress).toBe(0);
+    expect(match.bomb.carrierId).toBe(player.id);
+    expect(player.holding).toBe(false);
+  });
+
+  it('completes a held plant and pays the planter', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    const moneyBefore = player.money;
+
+    const hold = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
+    const steps = Math.ceil((PVP.plantTime + 0.1) / SIM_STEP);
+    for (let step = 0; step < steps; step += 1) stepPvpMatch(match, hold, SIM_STEP);
+    expect(match.bomb.status).toBe('planted');
+    expect(match.phase).toBe('postPlant');
+    expect(player.money).toBe(moneyBefore + ECONOMY.plant);
+  });
+});
+
+describe('side assignment and match format', () => {
+  it('keeps team identity separate from the attacking role', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    const player = playerOf(match);
+    expect(player.team).toBe('alpha');
+    expect(match.sides.alpha).toBe('attack');
+    expect(match.sides.bravo).toBe('defend');
+    expect(roleOfTeam(match, 'bravo')).toBe('defend');
+    // Identity never changes with the role.
+    expect(teamOfRole(match, 'attack')).toBe('alpha');
+    expect(teamOfRole(match, 'defend')).toBe('bravo');
+  });
+
+  it('swaps sides exactly at halftime, not after every round', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    for (let round = 0; round < 3; round += 1) {
+      playRound(match, 'bravo');
+      expect(match.sides.alpha).toBe('attack');
+      expect(match.sides.bravo).toBe('defend');
+    }
+
+    playRound(match, 'bravo');
+    // The fourth round is the first half: sides trade places for the second.
+    expect(match.phase).toBe('preparation');
+    expect(match.roundNumber).toBe(5);
+    expect(match.sides.alpha).toBe('defend');
+    expect(match.sides.bravo).toBe('attack');
+    expect(match.scores.alpha).toBe(0);
+    expect(match.scores.bravo).toBe(4);
+
+    // The player roster now defends; its spawn moved to the defender gate.
+    const player = playerOf(match);
+    expect(roleOfTeam(match, player.team)).toBe('defend');
+    expect(player.anchor.z).toBeLessThan(0);
+  });
+
+  it('restores identity, loadout and money on a full match reset', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    match.sides = { alpha: 'defend', bravo: 'attack' };
+    match.scores = { alpha: 2, bravo: 3 };
+    match.roundsPlayed = 5;
+    const player = playerOf(match);
+    player.money = 1200;
+    player.weaponId = 'mid-1';
+    player.actor.maxHp = 150;
+    player.actor.hp = 150;
+
+    resetPvpMatch(match, true);
+    expect(match.sides).toEqual({ alpha: 'attack', bravo: 'defend' });
+    expect(match.scores).toEqual({ alpha: 0, bravo: 0 });
+    expect(match.roundNumber).toBe(1);
+    expect(player.money).toBe(ECONOMY.startMoney);
+    expect(player.weaponId).toBe('sidearm-0');
+    expect(player.actor.maxHp).toBe(100);
+    expect(player.actor.hp).toBe(100);
+    expect(match.phase).toBe('preparation');
+  });
+
+  it('ends the match after regulation when a roster leads', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    for (let round = 0; round < PVP.regulationRounds; round += 1) {
+      playRound(match, 'bravo');
+    }
+    expect(match.phase).toBe('matchEnd');
+    expect(match.roundsPlayed).toBe(PVP.regulationRounds);
+    expect(match.scores.bravo).toBe(PVP.regulationRounds);
+    expect(match.winnerTeam).toBe('bravo');
+  });
+
+  it('plays overtime when regulation ends level, and decides it on a block', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    // Alternate the first four rounds, then let the defenders take the second
+    // half: 4-4 after regulation.
+    playRound(match, 'bravo');
+    playRound(match, 'alpha');
+    playRound(match, 'bravo');
+    playRound(match, 'alpha');
+    playRound(match, 'bravo');
+    playRound(match, 'alpha');
+    playRound(match, 'bravo');
+    playRound(match, 'alpha');
+
+    expect(match.period).toBe('overtime');
+    expect(match.roundsPlayed).toBe(PVP.regulationRounds);
+    expect(match.scores.alpha).toBe(4);
+    expect(match.scores.bravo).toBe(4);
+    expect(match.phase).not.toBe('matchEnd');
+
+    // One overtime block is six rounds; the side that leads at its end wins.
+    for (let round = 0; round < PVP.overtimeRounds; round += 1) {
+      playRound(match, 'alpha');
+    }
+    expect(match.phase).toBe('matchEnd');
+    expect(match.winnerTeam).toBe(
+      match.scores.alpha > match.scores.bravo ? 'alpha' : 'bravo',
+    );
+    expect(match.scores.alpha === match.scores.bravo).toBe(false);
   });
 });

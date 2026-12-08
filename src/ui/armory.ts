@@ -4,7 +4,15 @@
  */
 
 import * as THREE from 'three';
-import { WEAPONS, weaponById, type WeaponCategory, type WeaponDef } from '../sim/weapons';
+import {
+  WEAPONS,
+  damageAtRange,
+  fireCycleSeconds,
+  roundsPerMinute,
+  weaponById,
+  type WeaponCategory,
+  type WeaponDef,
+} from '../sim/weapons';
 import { materials } from '../render/materials';
 import { createFocusTrap, type FocusTrap } from './focusTrap';
 
@@ -380,7 +388,8 @@ const CATEGORY_TABS: readonly { id: WeaponCategory; label: string }[] = [
 
 const MAX_DAMAGE = Math.max(...WEAPONS.map((w) => w.stats.damage));
 const MAX_REACH = Math.max(...WEAPONS.map((w) => w.stats.reach));
-const MAX_RATE = Math.max(...WEAPONS.map((w) => 60 / w.stats.cooldown));
+// Fire rate is the whole shot cycle, exactly as the simulation runs it.
+const MAX_RATE = Math.max(...WEAPONS.map((w) => roundsPerMinute(w.stats)));
 const MIN_MOBILITY = Math.min(...WEAPONS.map((w) => w.stats.moveSpeedMult));
 const MAX_MOBILITY = Math.max(...WEAPONS.map((w) => w.stats.moveSpeedMult));
 
@@ -454,7 +463,7 @@ function statsBlock(w: WeaponDef): HTMLElement {
   bars.append(
     statBar('Danno', String(s.damage), s.damage / MAX_DAMAGE),
     statBar('Portata', `${s.reach.toFixed(1)} m`, s.reach / MAX_REACH),
-    statBar('Cadenza', `${Math.round(60 / s.cooldown)}/min`, 60 / s.cooldown / MAX_RATE),
+    statBar('Cadenza', `${Math.round(roundsPerMinute(s))}/min`, roundsPerMinute(s) / MAX_RATE),
     statBar(
       'Mobilità',
       `${s.moveSpeedMult >= 1 ? '+' : ''}${Math.round((s.moveSpeedMult - 1) * 100)}%`,
@@ -462,8 +471,8 @@ function statsBlock(w: WeaponDef): HTMLElement {
     ),
   );
 
-  const midDamage = Math.max(1, Math.round(s.damage * (s.damageFalloff + (1 - s.damageFalloff) * 0.25)));
-  const longDamage = Math.max(1, Math.round(s.damage * s.damageFalloff));
+  const midDamage = damageAtRange(s, 0.5);
+  const longDamage = damageAtRange(s, 1);
 
   const ballistics = node('div', 'armory-details');
   ballistics.append(
@@ -480,7 +489,8 @@ function statsBlock(w: WeaponDef): HTMLElement {
     detailRow('Carica', `${s.windup.toFixed(2)} s`),
     detailRow('Colpo', `${s.active.toFixed(2)} s`),
     detailRow('Recupero', `${s.recovery.toFixed(2)} s`),
-    detailRow('Ricarica', `${s.cooldown.toFixed(2)} s`),
+    detailRow('Ciclo colpo', `${fireCycleSeconds(s).toFixed(2)} s`),
+    detailRow('Ricarica caricatore', `${s.reloadTime.toFixed(2)} s`),
     detailRow('Mobilità in carica', `${Math.round(s.windupMobility * 100)}%`),
     detailRow('Mobilità in colpo', `${Math.round(s.activeMobility * 100)}%`),
   );

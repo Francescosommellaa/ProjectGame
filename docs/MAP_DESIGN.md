@@ -88,7 +88,11 @@ Prova 4v4: il giocatore + 3 alleati contro 4 difensori (`src/sim/skirmish.ts`).
   portata, memoria breve dell'ultimo bersaglio, reagibilità ritardata (0,32 s + spread).
 - **Rotazioni**: quando un sito ha più nemici visibili dell'altro, i lurker ruotano dopo un ritardo;
   non attraversano il mid allo scoperto per magia.
-- **Respawn 3 s**: espediente della prova mappa, non la regola competitiva.
+- **Respawn 3 s**: solo nel drill della mappa. La partita competitiva è a una vita per round, senza
+  respawn.
+- **Round e bomba**: usano gli stessi dati della mappa — `SITES` con raggio di piantagione e zona di
+  disinnesco, `SPAWNS` come zona chiusa della fase acquisti, `lineClear` per interrompere piantagione
+  e disinnesco quando un muro si frappone.
 
 Test dedicati: `tests/skirmish.test.ts` verifica roster, nessun nemico visibile dagli spawn,
 determinismo, assenza di clipping, raggiungimento di A e B, almeno un combattimento reale e

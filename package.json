@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "ProjectGame — action RPG competitivo 3D browser-first",
+  "description": "ProjectGame — shooter tattico 3D mobile-first, Cerca e Distruggi 4v4",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

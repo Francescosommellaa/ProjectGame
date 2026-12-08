@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="application-name" content="ProjectGame" />
   <link rel="preload" href="/fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
   <meta name="description" content="ProjectGame — action RPG competitivo 3D, browser-first." />
@@ -42,7 +44,10 @@
         </header>
 
         <div id="sdHud" class="sd-hud" aria-live="off">
-          <div class="sd-head">Round <b id="sdRound">1</b></div>
+          <div class="sd-head">
+            <span>Round <b id="sdRound">1</b></span>
+            <span class="sd-phase" id="phaseChip">Preparazione</span>
+          </div>
           <div class="sd-row sd-score">
             <span>ATK <b id="sdScoreAtk">0</b></span>
             <span class="sd-sep">-</span>
@@ -110,7 +115,12 @@
           <small id="sprintHint">Tieni: scatto</small>
         </button>
 
-        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa · i cespugli nascondono</p>
+        <button id="interactBtn" class="interact-btn" type="button" aria-label="Azione bomba" hidden>
+          <span id="interactLabel">Pianta</span>
+          <small id="interactHint">Tieni · E</small>
+        </button>
+
+        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa · E pianta o disinnesca</p>
 
         <div id="respawn" class="respawn" role="timer" hidden>
           <span class="respawn-label">Rientro in arena</span>

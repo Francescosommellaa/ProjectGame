@@ -1,16 +1,13 @@
 # ProjectGame
 
-Action RPG competitivo 3D, browser-first e mobile-first. Visuale dall'alto inclinata, ambientazione
-fantasy originale, Cerca e Distruggi 4v4 come nucleo competitivo.
+**Shooter tattico 3D competitivo, browser-first e mobile-first.** Visuale dall'alto inclinata, mira
+manuale, Cerca e Distruggi 4v4 su Emberhold come nucleo competitivo. Il fantasy resta solo
+nell'ambientazione: il combattimento è a armi da fuoco, non più a fendenti.
 
-**Stato: I1 + prima verticale di mappa.** C'è un gioco 3D giocabile con movimento, sprint a stamina,
-collisioni, un fendente con telegraph, camera competitiva, personaggio parametrico e **Emberhold**:
-una mappa 4v4 completa con due siti, mid, corsie, cespugli, linea di vista e sette bot (tre alleati
-e quattro avversari).
-La bomba/artefatto, il round e il multiplayer non esistono ancora: non sono simulati e non vengono
-mostrati.
-
-Il brief del founder è l'unica fonte di verità: [`docs/BRIEF.md`](docs/BRIEF.md).
+Il brief del founder è l'unica fonte di verità: [`docs/BRIEF.md`](docs/BRIEF.md) (con la nota di
+aggiornamento dell'8 dicembre 2026 in testa). Lo stato operativo è in
+[`docs/ROADMAP.md`](docs/ROADMAP.md); le regole competitive in
+[`docs/COMPETITIVE_RULEBOOK.md`](docs/COMPETITIVE_RULEBOOK.md).
 
 ## Comandi
 
@@ -22,79 +19,95 @@ npm test
 npm run build
 ```
 
-La presentazione è **PvP** (leggibilità competitiva); non esiste più un profilo PvE.
+## Cosa c'è oggi
 
-## Cosa c'è
+**Implementato e verificato**
 
-- Renderer Three.js con tone mapping ACES, ombre PCFSoft e materiali condivisi.
-- **Emberhold**, mappa originale 60 × 46 m su griglia autoriale 2 m: spawn attaccanti a sud,
-  difensori a nord, sito A a ovest, sito B a est, mid conteso, A lunga, B tunnel, A short, B finestra,
-  link difensori e hold point. Collisioni, occlusori e griglia di navigazione derivano dagli stessi
-  dati.
-- **Cespugli**: un corpo dentro un cespuglio non viene disegnato né conosciuto dai bot; si rivela
-  stando entro 2,1 m, attaccando (0,85 s) o subendo danno (1,3 s).
-- **Visibilità**: la linea di vista è bloccata solo da geometria alta almeno 1,7 m; i muri bassi
-  fermano il corpo, non lo sguardo. La minimappa mostra solo attori visibili.
-- **Prova bot 4v4**: il giocatore + 3 alleati contro 4 difensori. I bot percorrono le corsie,
-  tengono gli angoli, si nascondono nei cespugli, ruotano quando un sito è sotto pressione e
-  reagiscono con ritardo; non vedono attraverso i muri.
-- Camera fissa: fov 42°, distanza costante, stage 16:9. Ogni dispositivo vede lo stesso campo.
-- Movimento con accelerazione, cambio direzione, flusso tangenziale su muri e spigoli, sprint a
-  raffica con stamina e recupero, passo direzionale sterzabile su ogni attore.
-- Fendente che non radica: si attacca in corsa; i muri alti fermano i colpi, i bot vedono solo con
-  linea di vista e con un tempo di reazione, quindi cover e peek sono reali.
-- Input: due stick touch (sinistro movimento, destro mira + attacco), dinamici o fissi,
-  invertibili e riposizionabili dal pannello Controlli; WASD, mouse, Shift. L'attacco si ripete in
-  tenuta; sul controllo di traversata la pressione è il passo e la tenuta lo scatto. **Nessuna mira
-  automatica.**
-- Personaggio: due basi anatomiche indipendenti, tre volti per sesso, tre acconciature per sesso,
-  capelli a masse e ciocche, tre blend shape facciali, rig a 19 ossa, skinning pesato, tre clip
-  blendate per velocità.
-- Banco personaggio (pulsante "Personaggio" o `C`): sesso, corporatura, volto, capelli, carnagione,
-  colori, blend shape, rotazione, casuale, reset, readout geometrico.
-- Pannello Controlli (topbar o hub): modalità stick, inversione, posizioni trascinabili, reset;
-  layout persistente nel browser.
+- **Round competitivo completo in locale**: macchina a stati esplicita (`preparation`, `combat`,
+  `postPlant`, `roundEnd`, `sideSwap`, `matchEnd`), timer, punteggio, cambio lato a metà partita,
+  overtime a blocchi, fine partita con esito.
+- **Bomba**: portatore reale, caduta alla morte, raccolta volontaria, piantagione di 4 s solo nei
+  siti e solo dal portatore, disinnesco di 5 s, interruzioni per movimento/morte/rilascio.
+- **Fase acquisti** di 10 s: nessun colpo, nessuna interazione con la bomba, corpi confinati nel
+  proprio spawn. Il negozio vende armi e scudi; le abilità non ancora simulate non sono in vendita.
+- **Economia**: 800 iniziali, 3.000 per round vinto, bonus sconfitta progressivo, 300 per
+  eliminazione (assegnata una volta a chi mette KO), 300 per piantagione/disinnesco, tetto 9.000.
+  Munizioni e ricarica sono legate all'arma: cambiarle in acquisto resetta caricatore e ricarica.
+- **Squadre**: identità (`alpha`/`bravo`) separata dal ruolo (`attack`/`defend`); roster e spawn si
+  scambiano al cambio lato, la rosta no.
+- **PWA installabile**: manifest fullscreen con icone 192/512 + maskable, `display_override`,
+  service worker dell'app shell, `apple-touch-icon`, viewport `cover` e safe area su notch e
+  indicatore home. Il rilevamento accetta `fullscreen`, `standalone` e
+  `window-controls-overlay`.
+- **AFK**: avviso reale a 60 s e uscita a 80 s; il menu di pausa **non** azzera il cronometro.
+- **Cerca e distruggi 4v4 contro 7 bot** che usano solo informazione visibile.
+- **Emberhold** 60 × 46 m: A/B/mid, corsie, cespugli, linea di vista, navigazione e collisioni dagli
+  stessi dati.
+- **Movimento** con accelerazione, sprint a stamina, passo sterzabile, flusso sulle superfici.
+- **Combattimento** a tre fasi (`windup`/`active`/`recovery`), cono di mira manuale, falloff per
+  distanza, munizioni e ricarica, copertura che ferma i colpi, knockback.
+- **Personaggio** parametrico: due basi anatomiche indipendenti, capelli a masse, tre blend shape,
+  rig a 19 ossa, skinning pesato, tre clip di locomozione mixate.
+- **Hub, armeria e banco personaggio** con camera dedicata e azioni reali.
+- **Controlli**: due stick touch (sinistro movimento, destro mira + attacco), inversione, layout
+  persistente; WASD, mouse, Spazio/J in tenuta, Shift per passo/scatto, **E** per l'azione bomba.
+
+**Parziale o pianificato**
+
+- Multiplayer online, lobby, account e match server: **non implementati**. Nessun bot viene
+  presentato come giocatore.
+- Autorità server su visibilità, danni e round: non implementata; la simulazione è pronta a girarci
+  (`src/sim/` non dipende da DOM, Three.js o tempo reale).
+- Abilità acquistabili: **contenuto pianificato, non simulato**; il negozio le mostra come «In
+  arrivo» e non le vende.
+- PvE, mondi, creature, crafting, progressione, shop, Battle Pass: pianificati, non presenti.
+- Audio: non implementato.
 
 ## Controlli
 
 | Azione | Touch | Desktop |
 | --- | --- | --- |
 | Movimento | stick sinistro (destro se invertiti) | WASD / frecce |
-| Mira + attacco | stick destro (sinistro se invertiti), puntalo e tienilo così | mouse, Spazio o J in tenuta |
+| Mira + attacco | stick destro, puntalo e tienilo | mouse, Spazio o J in tenuta |
 | Passo / Scatto | pulsante Passo: tocca = passo, tieni = scatto | Shift: tocca = passo, tieni = scatto |
-| Controlli | pulsante Controlli o azione hub | pulsante Controlli o azione hub |
-| Banco personaggio | pulsante Personaggio | `C` |
-| Debug | — | `F3` o `?debug=1` |
+| Azione bomba (raccogli / pianta / disinnesca) | pulsante contestuale, tieni premuto | E in tenuta |
+| Negozio | pulsante Acquisto | B |
+| Menu partita | pulsante Menu | Esc |
+| Banco personaggio | pulsante Personaggio | C |
+| Debug | — | F3 o `?debug=1` |
+
+La mira è sempre manuale: nessun codice seleziona un bersaglio.
 
 ## Struttura
 
 ```
-src/core/        matematica, configurazione, viewport competitivo
-src/sim/         simulazione pura (movimento, stamina, combattimento, mappa, visibilità, bot)
+src/core/        matematica, configurazione, viewport, penalità, AFK
+src/sim/         simulazione pura: movimento, combattimento, armi, mappa, visibilità, round, bomba
 src/render/      renderer, materiali, mondo, mappa, telegraph e camera
 src/character/   geometria scultorea, rig, animazione, blend shape
-src/input/       layout stick, tastiera, mouse, touch
-src/ui/          HUD, minimappa, pannello controlli e banco personaggio
+src/input/       layout stick, tastiera, mouse, touch, azione contestuale
+src/ui/          HUD, minimappa, negozio, armeria, menu partita, hub, banco personaggio
 tests/           contratti e simulazione
-docs/            brief, decisioni, architettura, arte, personaggio, roadmap
+docs/            brief, decisioni, architettura, arte, personaggio, roadmap, regolamento
 ```
 
-## Verifiche
+## Verifiche eseguite (8 dicembre 2026)
 
-- `npm run typecheck` pulito.
-- `npm test`: 84 test (viewport su 10 formati, movimento/passo/stamina/collisioni/determinismo,
-  combattimento e ripetizione in tenuta, mobilità in attacco, copertura e linea di vista, layout
-  stick, percezione e reazione dei bot, connettività mappa, spawn, LoS, cespugli, corsie e skirmish
-  bot, contratti materiali e personaggio).
-- `npm run build`: build di produzione riuscita (warning chunk >500 kB noto).
+- `npm run typecheck` → 0 errori.
+- `npm test` → **146 test verdi, 15 file** (viewport, movimento, stamina, combattimento, armi e
+  munizioni, economia, macchina del round, bomba, cambio lato, overtime, penalità, AFK, PWA,
+  mappa, visibilità, bot, contratti materiali/personaggio).
+- `npm run build` → build di produzione riuscita (warning noto: chunk > 500 kB).
+- Verifica funzionale in browser con viewport mobile simulata e modalità app simulata; nessun
+  dispositivo fisico disponibile.
 
 ## Limiti dichiarati
 
-- Nessun benchmark su smartphone fisico: i 60 FPS mobile non sono verificati. La prova visiva in
-  questo ambiente gira su rendering software e non è una misura di performance.
-- Nessun server, nessun account, nessuna partita online. La visibilità è applicata nel client di
-  prova; l'autorità server arriva con il multiplayer.
-- Bomba/artefatto, timer di round, cambio lato e condizioni di vittoria **non implementati**: la
-  prova bot usa respawn a 3 s per testare la mappa.
+- **Nessun test su smartphone fisico**: i 60 FPS mobile non sono verificati. Le misure di questo
+  ambiente non sono una misura di performance.
+- **Nessun server, nessun account, nessuna partita online.** Visibilità, danni e round sono simulati
+  nel client di prova.
+- **Nessuna verifica su iOS/Android reali** di safe area, orientamento e installazione: il
+  comportamento è coperto da contratto (manifest, CSS, service worker) e da viewport simulate.
 - Il personaggio è parametrico: non è una scultura manuale e non viene presentato come tale.
-- L'audio non è ancora implementato.
+- Le abilità sono visibili ma non vendibili finché non hanno un effetto reale.

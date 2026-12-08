@@ -242,19 +242,23 @@ export const SKIRMISH = {
 
 /**
  * PvP round / bomb (Cerca e Distruggi) logic. Numbers are the founder's targets:
- * 2 minute round, 50 second fuse, 5 second defuse.
+ * 2 minute round, 50 second fuse, 5 second defuse. The match format (halves,
+ * overtime) is the default reading of the rulebook; it is data, so changing it
+ * never touches the engine.
  */
 export const PVP = {
   /** Round duration without a planted bomb, seconds. */
   roundDuration: 120,
   /** Bomb fuse after planting, seconds. */
   bombFuse: 50,
-  /** Planting time, seconds (hold). */
+  /** Planting time, seconds (hold, interrupted by movement or leaving the site). */
   plantTime: 4,
-  /** Defusing time, seconds (hold). */
+  /** Defusing time, seconds (hold, interrupted by movement or leaving the bomb). */
   defuseTime: 5,
-  /** Planting requires being inside a site radius, metres. */
-  siteRadius: 3.2,
+  /** Defusing reach from the planted bomb, metres. */
+  defuseRadius: 2.5,
+  /** Dropped-bomb pickup reach, metres. */
+  pickupRadius: 2.0,
   /** Inner explosion radius: instant death. */
   explosionKillRadius: 3.5,
   /** Outer explosion radius: progressive damage. */
@@ -263,9 +267,21 @@ export const PVP = {
   explosionMaxDamage: 60,
   /** Seconds over which the explosion wave expands. */
   explosionWaveDuration: 1.0,
-  /** Burn is not used; kept for future tuning. */
-  attackerTeam: 'attack',
-  defenderTeam: 'defend',
+  /** Freeze after a round is decided, seconds. */
+  roundEndSeconds: 3,
+  /** Side-swap freeze at halftime and at every overtime half, seconds. */
+  sideSwapSeconds: 2.5,
+  /** End-of-match freeze before the hub, seconds. */
+  matchEndSeconds: 6,
+  /**
+   * Competitive format: 8 regulation rounds in two halves of 4, sides swap at
+   * halftime. A level regulation goes to overtime blocks of 6 rounds (halves of
+   * 3); a block decides the match, a level block starts another one.
+   */
+  regulationRounds: 8,
+  halftimeAfterRound: 4,
+  overtimeRounds: 6,
+  overtimeHalfRounds: 3,
 } as const;
 
 export const MINIMAP = {

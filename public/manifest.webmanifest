@@ -1,11 +1,35 @@
 {
+  "id": "/",
   "name": "ProjectGame",
   "short_name": "ProjectGame",
-  "description": "Action RPG competitivo 3D, browser-first.",
+  "description": "Shooter tattico 3D competitivo, browser-first e mobile-first. Cerca e Distruggi 4v4 con mira manuale.",
+  "lang": "it",
   "start_url": "/",
+  "scope": "/",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
   "background_color": "#0b1210",
   "theme_color": "#0b1210",
-  "icons": []
+  "categories": ["games"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
