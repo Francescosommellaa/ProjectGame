@@ -292,6 +292,33 @@ perché Emberhold ha più uscite laterali. Restano coerenti con l'arte (pietra, 
 emissivo oro) e non modificano il layout della mappa: sono temporanee e scompaiono al primo tick di
 combattimento.
 
+## D17 — Carta dell'Eco, talismani e canali automatici · 8 dic 2026 · implementata
+
+L'obiettivo era ancora una "bomba" con pulsante contestuale, timer da 120/50 s e un piantaggio a
+trattenuta. La nuova direzione lo rende un oggetto originale e toglie i comandi dedicati.
+
+1. **Identità.** La carta `Scheggia dell'Eco` (`src/sim/bomb.ts`) è unica, visibile sul portatore e
+   nell'HUD, cade alla morte del portatore, si raccoglie in automatico (solo attaccanti) e non si
+   duplica. Ogni sito ha un talismano permanente con modello proprio e sei stati visivi.
+2. **Canali automatici.** Stare nell'area è l'intera azione: 3 s di inserimento, 5 s di disinnesco,
+   movimento e combattimento consentiti dentro l'area. Uscita, morte o **contesa** (un nemico vivo
+   nell'area) azzerano il progresso, che riparte da zero; più difensori non accelerano. Il fusibile
+   resta sospeso durante un disinnesco valido (regola precedente preservata).
+3. **Tempi.** 10 s acquisti, 90 s round, 3 s inserimento, 0,5 s handoff, 40 s fusibile, 5 s
+   disinnesco. Tutti in `PVP`; `ECONOMY.buyPhaseSeconds` è un alias verificato da test.
+4. **Feedback.** Bande 40–25 / 25–10 / ultimi 10 s con luce, tono e cadenza crescenti, poi
+   detonazione con accumulo, flash, onda, schegge e dissolvenza. Audio spaziale con attenuazione.
+   Luce, suono e HUD leggono la stessa funzione (`bombFeedback`).
+5. **TTK.** Letalità per classe vicina a CS/Valorant ma adattata alla visuale dall'alto: ciclo di
+   fuoco reale, banda ottimale al 35% della portata, scudi ridotti a +15/+25. Tabella prima/dopo in
+   `BALANCING.md` §5ter, verificata contro la simulazione in `tests/balance.test.ts`.
+
+Conseguenza: il tasto E e il pulsante contestuale sono stati rimossi da input, HUD, HTML e CSS.
+Nuovi moduli: `src/sim/bomb.ts`, `src/sim/ttk.ts`, `src/render/talisman.ts`, `src/render/card.ts`,
+`src/render/bombFx.ts`, `src/render/bombAudio.ts`. Limite dichiarato: il volume reale del beacon su
+un telefono non è stato ascoltato; l'audio nasce solo dopo il primo gesto utente, come impone il
+browser.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (round per vittoria, blocchi overtime) — implementati come in D13, da

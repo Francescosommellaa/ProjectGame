@@ -79,13 +79,14 @@ describe('buy phase', () => {
     player.money = 5000;
     expect(buyShield(match, player.id, 'light')).toBe(true);
     expect(player.shieldId).toBe('light');
-    expect(player.actor.maxHp).toBe(150);
+    // A shield is a small buffer under the new lethality, not a second health bar.
+    expect(player.actor.maxHp).toBe(100 + SHIELDS.find((shield) => shield.id === 'light')!.hp);
     const afterLight = player.money;
 
     // A second shield would charge twice for overlapping hit points.
     expect(buyShield(match, player.id, 'heavy')).toBe(false);
     expect(player.shieldId).toBe('light');
-    expect(player.actor.maxHp).toBe(150);
+    expect(player.actor.maxHp).toBe(100 + SHIELDS.find((shield) => shield.id === 'light')!.hp);
     expect(player.money).toBe(afterLight);
     expect(buyShield(match, player.id, 'none')).toBe(false);
   });
@@ -216,6 +217,12 @@ describe('buy phase', () => {
     if (!defender || !match.bomb.pos) return;
     defender.actor.pos.x = match.bomb.pos.x + 0.6;
     defender.actor.pos.z = match.bomb.pos.z;
+    // No living attacker may stand in the defuse zone: contest resets the channel.
+    for (const combatant of match.skirmish.combatants) {
+      if (combatant.team !== 'alpha') continue;
+      combatant.actor.pos.x = 0;
+      combatant.actor.pos.z = 16;
+    }
     const before = defender.money;
     expect(startDefuse(match, defender.id)).toBe(true);
     const steps = Math.ceil((match.bomb.defuseDuration + 0.2) / SIM_STEP);

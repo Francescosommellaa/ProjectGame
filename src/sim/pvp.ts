@@ -97,6 +97,12 @@ export interface BombState {
   explosionKillRadius: number;
   explosionDamageRadius: number;
   explosionMaxDamage: number;
+  /** Seconds left of the card handoff into the talisman; the fuse waits for it. */
+  insertRemaining: number;
+  /** True while a living defender stands in the plant site. */
+  plantContested: boolean;
+  /** True while a living attacker stands in the defuse zone. */
+  defuseContested: boolean;
 }
 
 export interface ExplosionState {
@@ -260,6 +266,9 @@ function createBomb(): BombState {
     explosionKillRadius: PVP.explosionKillRadius,
     explosionDamageRadius: PVP.explosionDamageRadius,
     explosionMaxDamage: PVP.explosionMaxDamage,
+    insertRemaining: 0,
+    plantContested: false,
+    defuseContested: false,
   };
 }
 
@@ -373,6 +382,9 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   applyRoles(match);
   assignBombCarrier(match);
   setBarriers(match, true);
+  // Bots read the objective through this live reference: the card state is
+  // team knowledge, and it is read, never written, by the skirmish step.
+  skirmish.objective = match.bomb;
   return match;
 }
 
@@ -452,6 +464,7 @@ function beginRound(match: PvpMatch): void {
   applyRoles(match);
   assignBombCarrier(match);
   setBarriers(match, true);
+  match.skirmish.objective = match.bomb;
 }
 
 export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
@@ -730,6 +743,9 @@ export function plantBomb(
   bomb.plantProgress = 1;
   bomb.defuseProgress = 0;
   bomb.defusingById = null;
+  bomb.insertRemaining = 0;
+  bomb.plantContested = false;
+  bomb.defuseContested = false;
   planter.holding = false;
   planter.money = moneyCap(planter.money + ECONOMY.plant);
   match.phase = 'postPlant';
@@ -752,6 +768,7 @@ export function startPlant(match: PvpMatch, planterId: string): boolean {
   if (!site) return false;
 
   match.bomb.status = 'planting';
+  match.bomb.plantContested = false;
   match.bomb.planterId = planterId;
   match.bomb.site = site;
   match.bomb.pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
@@ -775,9 +792,10 @@ export function cancelPlant(match: PvpMatch, planterId?: string): void {
   // The carrier keeps the bomb: cancelling a plant is not losing it.
   if (planter && isAlive(planter)) match.bomb.pos = null;
   match.bomb.plantProgress = 0;
+  match.bomb.plantContested = false;
 }
 
-/** Begin defusing (hold). Returns true if started. */
+/** Begin defusing (automatic). Returns true if started. */
 export function startDefuse(match: PvpMatch, defuserId: string): boolean {
   if (match.phase !== 'postPlant') return false;
   if (match.bomb.status !== 'planted') return false;
@@ -789,6 +807,7 @@ export function startDefuse(match: PvpMatch, defuserId: string): boolean {
   match.bomb.status = 'defusing';
   match.bomb.defusingById = defuserId;
   match.bomb.defuseProgress = 0;
+  match.bomb.defuseContested = false;
   defuser.holding = true;
   return true;
 }
@@ -809,6 +828,7 @@ export function cancelDefuse(match: PvpMatch, defuserId?: string): void {
   match.bomb.status = 'planted';
   match.bomb.defusingById = null;
   match.bomb.defuseProgress = 0;
+  match.bomb.defuseContested = false;
 }
 
 export function interruptDefuse(match: PvpMatch, defuserId?: string): void {
@@ -1015,6 +1035,38 @@ export function bombActionFor(match: PvpMatch, id: string): BombAction | null {
 
 /* ------------------------------------------------------------ bomb runtime */
 
+/** A living body of the given role inside the site circle. */
+function roleInsideSite(match: PvpMatch, site: 'A' | 'B', side: SideRole): boolean {
+  const zone = match.skirmish.map.sites.find((entry) => entry.id === site);
+  if (!zone) return false;
+  for (const combatant of match.skirmish.combatants) {
+    if (!isAlive(combatant)) continue;
+    if (roleOfTeam(match, combatant.team) !== side) continue;
+    if (distance(combatant.actor.pos, zone) <= zone.r) return true;
+  }
+  return false;
+}
+
+/** A living body of the given role inside the defuse zone of the talisman. */
+function roleInsideDefuseZone(match: PvpMatch, pos: { x: number; z: number }, side: SideRole): boolean {
+  for (const combatant of match.skirmish.combatants) {
+    if (!isAlive(combatant)) continue;
+    if (roleOfTeam(match, combatant.team) !== side) continue;
+    if (distance(combatant.actor.pos, pos) <= PVP.defuseRadius) return true;
+  }
+  return false;
+}
+
+/** First living defender inside the defuse zone, in roster order (deterministic). */
+function defenderInDefuseZone(match: PvpMatch, pos: { x: number; z: number }): Combatant | null {
+  for (const combatant of match.skirmish.combatants) {
+    if (!isAlive(combatant)) continue;
+    if (roleOfTeam(match, combatant.team) !== 'defend') continue;
+    if (distance(combatant.actor.pos, pos) <= PVP.defuseRadius) return combatant;
+  }
+  return null;
+}
+
 function dropBombIfCarrierLost(match: PvpMatch): void {
   const bomb = match.bomb;
   if (!bomb.carrierId) return;
@@ -1027,51 +1079,63 @@ function dropBombIfCarrierLost(match: PvpMatch): void {
   }
 }
 
-function updateBomb(match: PvpMatch, intent: MoveIntent, dt: number): void {
+function updateBomb(match: PvpMatch, _intent: MoveIntent, dt: number): void {
   const bomb = match.bomb;
-  const player = playerOf(match);
-  const playerId = player.id;
-  const interacts = intent.interact === true;
-  const playerMoving = Math.hypot(intent.x, intent.z) > 0.12;
 
   dropBombIfCarrierLost(match);
 
-  // Pick up the dropped bomb. Bots pick it up by walking over it; the player
-  // picks it up only while holding the action control, so the bomb is never
-  // taken out of the player's hands by a stray touch.
+  // Pick up the dropped card. Recovery is automatic for every attacker: walking
+  // over it is the whole action. Defenders cannot take it, and it can never be
+  // duplicated.
   if (bomb.status === 'idle' && !bomb.carrierId && bomb.pos) {
     for (const combatant of match.skirmish.combatants) {
       if (!isAlive(combatant)) continue;
       if (roleOfTeam(match, combatant.team) !== 'attack') continue;
-      if (combatant.id === playerId && !interacts) continue;
       if (distance(combatant.actor.pos, bomb.pos) > PVP.pickupRadius) continue;
       bomb.carrierId = combatant.id;
       bomb.pos = null;
+      bomb.plantProgress = 0;
       break;
     }
   }
 
-  // Start a plant: the carrier, standing inside a site, pressing the action.
+  // Automatic plant: the carrier standing inside a site starts the channel by
+  // itself. Moving inside the site is allowed; leaving, dying or an enemy inside
+  // the site resets the progress to zero.
   if (bomb.status === 'idle' && bomb.carrierId && match.phase === 'combat') {
     const carrier = combatantById(match, bomb.carrierId);
-    if (carrier && isAlive(carrier) && siteOf(match, carrier)) {
-      const voluntary = carrier.id === playerId ? interacts : true;
-      if (voluntary) startPlant(match, carrier.id);
+    const site = carrier ? siteOf(match, carrier) : null;
+    if (!carrier || !isAlive(carrier) || !site) {
+      bomb.plantProgress = 0;
+      bomb.plantContested = false;
+      if (carrier) carrier.holding = false;
+    } else if (roleInsideSite(match, site, 'defend')) {
+      // Contested: an enemy inside the site blocks the insertion.
+      bomb.plantContested = true;
+      bomb.plantProgress = 0;
+      carrier.holding = false;
+    } else {
+      bomb.plantContested = false;
+      startPlant(match, carrier.id);
     }
   }
 
   if (bomb.status === 'planting') {
     const planter = bomb.planterId ? combatantById(match, bomb.planterId) : null;
     const site = planter ? siteOf(match, planter) : null;
-    const isPlayer = planter !== null && planter.id === playerId;
+    const contested = site ? roleInsideSite(match, site, 'defend') : false;
+    bomb.plantContested = contested;
     if (
       !planter ||
       !isAlive(planter) ||
       !site ||
       site !== bomb.site ||
-      (isPlayer && (playerMoving || !interacts))
+      match.phase !== 'combat' ||
+      contested
     ) {
       cancelPlant(match);
+      // Keep the reason visible to the HUD for this tick.
+      bomb.plantContested = contested;
     } else {
       planter.holding = true;
       bomb.plantProgress = clamp(
@@ -1082,31 +1146,31 @@ function updateBomb(match: PvpMatch, intent: MoveIntent, dt: number): void {
       bomb.pos = { x: planter.actor.pos.x, z: planter.actor.pos.z };
       if (bomb.plantProgress >= 1) {
         plantBomb(match, planter.id, bomb.site);
+        // The card is inserted through the talisman: the fuse waits for the handoff.
+        bomb.insertRemaining = PVP.cardInsert;
       }
     }
   }
 
-  if (bomb.status === 'planted' && match.phase === 'postPlant') {
-    for (const combatant of match.skirmish.combatants) {
-      if (!isAlive(combatant)) continue;
-      if (roleOfTeam(match, combatant.team) !== 'defend') continue;
-      if (!bomb.pos) continue;
-      if (distance(combatant.actor.pos, bomb.pos) > PVP.defuseRadius) continue;
-      const voluntary = combatant.id === playerId ? interacts : true;
-      if (voluntary) {
-        startDefuse(match, combatant.id);
-        break;
-      }
+  // Automatic defuse: a defender inside the talisman zone starts the channel by
+  // itself. Only one defuser runs at a time, so more defenders never speed it up.
+  if (bomb.status === 'planted' && match.phase === 'postPlant' && bomb.pos) {
+    bomb.defuseContested = roleInsideDefuseZone(match, bomb.pos, 'attack');
+    if (!bomb.defuseContested) {
+      const defender = defenderInDefuseZone(match, bomb.pos);
+      if (defender) startDefuse(match, defender.id);
     }
   }
 
   if (bomb.status === 'defusing') {
     const defuser = bomb.defusingById ? combatantById(match, bomb.defusingById) : null;
-    const isPlayer = defuser !== null && defuser.id === playerId;
     const outOfReach =
       !defuser || !bomb.pos || distance(defuser.actor.pos, bomb.pos) > PVP.defuseRadius;
-    if (!defuser || !isAlive(defuser) || outOfReach || (isPlayer && (playerMoving || !interacts))) {
+    const contested = bomb.pos ? roleInsideDefuseZone(match, bomb.pos, 'attack') : false;
+    bomb.defuseContested = contested;
+    if (!defuser || !isAlive(defuser) || outOfReach || contested) {
       cancelDefuse(match);
+      bomb.defuseContested = contested;
     } else {
       defuser.holding = true;
       bomb.defuseProgress = clamp(
@@ -1124,9 +1188,15 @@ function updateBomb(match: PvpMatch, intent: MoveIntent, dt: number): void {
     }
   }
 
+  // The fuse burns only on an inserted card and is suspended while a valid
+  // defuse runs (the rulebook rule is preserved).
   if (bomb.status === 'planted') {
-    bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
-    if (bomb.fuseRemaining <= 0) detonate(match);
+    if (bomb.insertRemaining > 0) {
+      bomb.insertRemaining = Math.max(0, bomb.insertRemaining - dt);
+    } else {
+      bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
+      if (bomb.fuseRemaining <= 0) detonate(match);
+    }
   }
 }
 

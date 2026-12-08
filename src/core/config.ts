@@ -132,6 +132,17 @@ export const ATTACK = {
    * block the hit, so they are real cover.
    */
   coverHeight: 1.2,
+  /**
+   * Share of reach that deals full damage. Falloff starts after it, so a weapon
+   * has a real optimal band instead of losing damage from the first metre.
+   */
+  optimalRangeShare: 0.35,
+  /**
+   * Angular radius a target presents to a spread weapon at 1 m. Shotgun pellets
+   * are counted against this circle, so a point-blank blast lands its full
+   * payload and a long shot lands only the pellets that still cover the body.
+   */
+  bodyRadius: 0.45,
 } as const;
 
 /** Training drill: bots and respawn rules. */
@@ -241,21 +252,26 @@ export const SKIRMISH = {
 } as const;
 
 /**
- * PvP round / bomb (Cerca e Distruggi) logic. Numbers are the founder's targets:
- * 2 minute round, 50 second fuse, 5 second defuse. The match format (halves,
- * overtime) is the default reading of the rulebook; it is data, so changing it
+ * PvP round / card (Cerca e Distruggi) logic. These are the founder's timings
+ * and they live only here: buy 10 s, round 90 s, plant 3 s, fuse 40 s,
+ * defuse 5 s. Plant and defuse are automatic: standing in the zone is the
+ * whole action. The match format (halves, overtime) is data, so changing it
  * never touches the engine.
  */
 export const PVP = {
-  /** Round duration without a planted bomb, seconds. */
-  roundDuration: 120,
-  /** Bomb fuse after planting, seconds. */
-  bombFuse: 50,
-  /** Planting time, seconds (hold, interrupted by movement or leaving the site). */
-  plantTime: 4,
-  /** Defusing time, seconds (hold, interrupted by movement or leaving the bomb). */
+  /** Buy phase, seconds. The only source of the preparation clock. */
+  buyPhase: 10,
+  /** Round duration without a planted card, seconds. */
+  roundDuration: 90,
+  /** Card fuse after planting, seconds. */
+  bombFuse: 40,
+  /** Planting time, seconds (automatic, interrupted by leaving or contest). */
+  plantTime: 3,
+  /** Card handoff into the talisman, seconds: the fuse waits for it. */
+  cardInsert: 0.5,
+  /** Defusing time, seconds (automatic, interrupted by leaving or contest). */
   defuseTime: 5,
-  /** Defusing reach from the planted bomb, metres. */
+  /** Defusing reach from the active talisman, metres. */
   defuseRadius: 2.5,
   /**
    * Buy-phase spawn gate: slab thickness and height, metres. The gate is a real

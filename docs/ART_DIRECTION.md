@@ -154,6 +154,32 @@ dello schermo.
 - **Niente trasparenza additiva** — il telegraph è geometria emissiva opaca: resta leggibile anche
   con bloom, particelle o sfondi chiari, e non dipende dal blending.
 
+## 12. Carta dell'Eco e talismani dei siti
+
+L'obiettivo è vestito come oggetto arcano, non come una bomba: una lastra tecnologica con cornice
+metallica scura, banda runica dorata e una scheggia luminosa che ruota. In mano al portatore resta
+piccola e leggibile dall'alto; a terra ruota lentamente sul piano.
+
+- **Talismano A — del Sole:** plinto a gradoni, disco metallico sostenuto da tre artigli, dodici
+  denti di corona e un anello emissivo. Palette calda (oro), coerente con il sito A.
+- **Talismano B — della Luna:** due corna crescenti in metallo attorno a una scheggia sospesa, con
+  placca lunare sul plinto. Palette fredda (viola/blu), coerente con il sito B.
+- **Sei stati, una sola lettura:** inattivo (luce bassa, respiro lento), inserimento (ambra che accelera
+  con il progresso), attivato (oro che pulsa), imminente (rosso, pulsazione rapida), disinnescato
+  (menta stabile), detonato (corpo spento, bagliore collassato).
+- **Anello del sito = stato del talismano:** l'anello a terra dell'area prende la stessa tinta e la
+  stessa cadenza del dispositivo (`TALISMAN_TINT`, condivisa), così l'urgenza si legge anche da
+  lontano, senza guardare l'HUD. La lettera A/B è un badge traslucido sul bordo dell'area, mai sopra
+  il talismano: due marcatori sovrapposti nascondevano il dispositivo (era il cristallo flottante del
+  sito, ora rimosso).
+- **Camera inclinata:** i volumi verticali si leggono, quelli orizzontali diventano righe. Il disco
+  solare è quindi un sigillo in piedi (asse Z), non una piastra appoggiata; le corna lunari sono archi
+  in piedi attorno alla scheggia.
+- **Regola di leggibilità:** luce e particelle non coprono mai il telegraph di un colpo né il corpo di
+  un combattente. L'onda d'urto è geometria emissiva bassa e larga, non un muro di fumo.
+- **Suono:** spaziale, attenuato con la distanza e pannato rispetto alla visuale; le bande e la
+  cadenza vengono dalla stessa funzione della luce (40–25 s, 25–10 s, ultimi 10 s, detonazione).
+
 ## 10. Criteri di qualità e limite dichiarato
 
 La pipeline è procedurale e parametrica: volumi loft, volti a piani, capelli a masse, skinning e

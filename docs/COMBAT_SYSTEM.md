@@ -48,8 +48,13 @@ Ogni colpo attraversa tre fasi dichiarate, con tempi per arma:
 
 ## 3. Classi e compensazioni
 
-Tutte le armi sono da fuoco (hitscan). Il danno scala con la distanza (falloff per arma); il cono
-d'aim (`halfAngle`) decide se il bersaglio è colpito. Lo shotgun risolve per pallini con spread.
+Tutte le armi sono da fuoco (hitscan). Il danno resta pieno fino al 35% della portata e poi scende
+(falloff per arma); il cono d'aim (`halfAngle`) decide se il bersaglio è colpito. Lo shotgun risolve
+per pallini con spread, contati contro il raggio del corpo (`ATTACK.bodyRadius`, 0,45 m): a bruciapelo
+entra tutto il carico, a distanza solo i pallini che coprono la sagoma. La letalità è tarata per
+classe (3–4 colpi pistola, 4–5 SMG, 1–2 shotgun, 2–3 fucile, 2 tiratore, 1–2 cecchino) e verificata
+contro la simulazione in `tests/balance.test.ts`, con e senza scudo. Lo scudo è un buffer di 15 o 25
+punti, non una seconda barra di vita: non deve allungare un duello oltre 1,25 s dal primo colpo.
 
 | Classe | Ottiene | Paga |
 | --- | --- | --- |
@@ -102,8 +107,16 @@ nel modello per quando saranno implementate. Vedi `DECISIONS.md` D14 (decisione 
   proprio spawn, dietro le stesse barriere collidibili del giocatore, senza ricevere alcuna
   informazione sulla posizione degli avversari.
 - Un bot che sta piantando o disinnescando è fermo (`holding`) e non spara: la canalizzazione possiede
-  il corpo, esattamente come per il giocatore.
-- Difficoltà = qualità delle decisioni, non bonus di statistiche.
+  il corpo, esattamente come per il giocatore. Il giocatore, invece, può muoversi e combattere dentro
+  l'area: il canale si azzera solo uscendo, morendo o sotto contesa.
+- **Obiettivo:** i bot leggono una vista in sola lettura della carta e del talismano
+  (`Skirmish.objective`). Il portatore cammina verso il sito; gli attaccanti scortano il portatore,
+  presidiano il talismano attivo e convergono sul difensore che sta disinnescando; i difensori
+  convergono sul talismano attivo per disinnescarlo. Le posizioni sono conoscenza di squadra, non
+  intel nemico: nessun bot vede un avversario dietro un muro.
+- Difficoltà = qualità delle decisioni, non bonus di statistiche. La maggiore letalità non è
+  compensata con mira o onniscienza: i bot usano gli stessi tempi, la stessa carica e la stessa
+  copertura del giocatore.
 
 ## 8. Duello 1v1 (banco di prova, pianificato)
 

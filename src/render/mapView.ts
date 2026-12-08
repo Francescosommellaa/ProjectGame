@@ -269,16 +269,8 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
     inner.translate(site.x, 0.085, site.z);
     put('emissive', tint, inner, tint);
 
-    /* floating objective crystal: the site landmark visible over the walls */
-    const gem = new THREE.OctahedronGeometry(0.42, 0);
-    gem.scale(1, 1.55, 1);
-    gem.translate(site.x, 2.55, site.z);
-    put('emissive', tint, gem, tint);
-
-    const halo = new THREE.TorusGeometry(0.72, 0.035, 4, 6);
-    halo.rotateX(Math.PI / 2);
-    halo.translate(site.x, 2.12, site.z);
-    put('emissive', tint, halo, tint);
+    /* The objective landmark is the site talisman (render/talisman.ts), not a
+       floating crystal: two emissive markers on one point hid each other. */
 
     /* two banners on the site edge, so the zone reads from any approach */
     const bannerX = site.x + (site.id === 'A' ? 3.6 : -3.6);

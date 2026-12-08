@@ -16,6 +16,7 @@ import {
   stepCombatant,
   type Combatant,
 } from '../src/sim/combat';
+import { DEFAULT_WEAPON_ID, weaponById } from '../src/sim/weapons';
 import {
   createDrill,
   playerOf,
@@ -35,6 +36,8 @@ const intent = (x: number, z: number, patch: Partial<MoveIntent> = {}): MoveInte
 });
 
 const idle: MoveIntent = { x: 0, z: 0, sprint: false };
+/** The equipped weapon owns the swing clock. */
+const W = weaponById(DEFAULT_WEAPON_ID).stats;
 
 /** A long, thin wall across x at z = 0, for surface-flow contracts. */
 const wallWorld: SimWorld = {
@@ -201,7 +204,7 @@ describe('step', () => {
     stepCombatant(attacker, intent(1, 0, { step: true }), SIM_STEP, open);
     expect(attacker.actor.stepTime).toBe(0);
 
-    const steps = Math.round((ATTACK.windup + ATTACK.active + 0.01) / SIM_STEP);
+    const steps = Math.round((W.windup + W.active + 0.01) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepCombatant(attacker, idle, SIM_STEP, open);
     expect(attacker.attack.phase).toBe('recovery');
 
@@ -237,11 +240,11 @@ describe('step readiness', () => {
     expect(combatant.attack.phase).toBe('windup');
     expect(canStepNow(combatant)).toBe(false);
 
-    run(combatant, ATTACK.windup + 0.01);
+    run(combatant, W.windup + 0.01);
     expect(combatant.attack.phase).toBe('active');
     expect(canStepNow(combatant)).toBe(false);
 
-    run(combatant, ATTACK.active + 0.01);
+    run(combatant, W.active + 0.01);
     expect(combatant.attack.phase).toBe('recovery');
     expect(canStepNow(combatant)).toBe(true);
   });
@@ -282,7 +285,7 @@ describe('step readiness', () => {
     queuePlayerStep(drill);
     expect(drill.stepBuffer).toBe(0);
 
-    const steps = Math.round((ATTACK.windup + ATTACK.active + 0.01) / SIM_STEP);
+    const steps = Math.round((W.windup + W.active + 0.01) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepDrill(drill, idle, SIM_STEP, open);
     expect(player.attack.phase).toBe('recovery');
 
@@ -358,7 +361,7 @@ describe('drill bots use the step', () => {
     // The gate the bot reads before it ever requests a step.
     expect(canStepNow(enemy)).toBe(false);
 
-    const committed = Math.round((ATTACK.windup + ATTACK.active - SIM_STEP) / SIM_STEP);
+    const committed = Math.round((W.windup + W.active - SIM_STEP) / SIM_STEP);
     for (let i = 0; i < committed; i += 1) stepDrill(drill, idle, SIM_STEP, open);
     expect(enemy.attack.phase).toBe('active');
     expect(canStepNow(enemy)).toBe(false);

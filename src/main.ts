@@ -1,6 +1,6 @@
 import './styles.css';
 import * as THREE from 'three';
-import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, SIM_STEP } from './core/config';
+import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, PVP, SIM_STEP } from './core/config';
 import { angleDelta, clamp, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
@@ -33,6 +33,11 @@ import { materials } from './render/materials';
 import { createConstruct, type Construct } from './render/construct';
 import { createTelegraph, type Telegraph } from './render/telegraph';
 import { createSpawnBarriers } from './render/spawnBarriers';
+import { createTalisman, TALISMAN_TINT, type Talisman } from './render/talisman';
+import { createCardView, type CardMode } from './render/card';
+import { createBombFx } from './render/bombFx';
+import { createBombAudio } from './render/bombAudio';
+import { CARD, bombFeedback, spatialPan, talismanState, type TalismanState } from './sim/bomb';
 import { InputController } from './input/input';
 import { createHud } from './ui/hud';
 import { createMinimap, type MinimapCombatant } from './ui/minimap';
@@ -113,20 +118,11 @@ let settingsFromPause = false;
 const afkState = createAfkState();
 
 const menuToggle = document.getElementById('menuToggle');
-const interactButton = document.getElementById('interactBtn') as HTMLButtonElement | null;
-const interactLabel = document.getElementById('interactLabel');
-const interactHint = document.getElementById('interactHint');
-
-const BOMB_ACTION_LABEL = Object.freeze({
-  grab: 'Raccogli',
-  plant: 'Pianta',
-  defuse: 'Disinnesca',
-});
 
 const PHASE_LABEL: Readonly<Record<RoundPhase, string>> = Object.freeze({
   preparation: 'Acquisti',
   combat: 'Combattimento',
-  postPlant: 'Bomba piantata',
+  postPlant: 'Carta attivata',
   roundEnd: 'Fine round',
   sideSwap: 'Cambio lato',
   matchEnd: 'Fine partita',
@@ -136,8 +132,8 @@ const WIN_REASON_LABEL: Readonly<Record<string, string>> = Object.freeze({
   'attackers eliminated': 'attaccanti eliminati',
   'defenders eliminated': 'difensori eliminati',
   'round time expired': 'tempo scaduto',
-  'bomb defused': 'bomba disinnescata',
-  'bomb exploded': 'bomba esplosa',
+  'bomb defused': 'carta disinnescata',
+  'bomb exploded': 'carta detonata',
 });
 
 /** Clock the top bar shows for the current phase. */
@@ -319,14 +315,19 @@ facingMarker.rotation.x = Math.PI / 2;
 facingMarker.castShadow = false;
 world.scene.add(facingMarker);
 
-/* Site markers for A/B bomb sites. */
+/* Site markers for A/B card sites, each with its permanent talisman. */
+const talismans = new Map<'A' | 'B', Talisman>();
+const siteRings = new Map<'A' | 'B', THREE.MeshStandardMaterial>();
 for (const site of map.sites) {
   const group = new THREE.Group();
   group.position.set(site.x, 0, site.z);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(site.r - 0.35, site.r, 48),
-    materials.get('emissive', site.id === 'A' ? 0x4ad9e8 : 0xff7a5a, site.id === 'A' ? 0x4ad9e8 : 0xff7a5a),
-  );
+  // Own material: the zone ring follows its device state, so the sites cannot
+  // share one colour through the material cache.
+  const ringMat = materials
+    .get('emissive', site.id === 'A' ? 0x4ad9e8 : 0xff7a5a, site.id === 'A' ? 0x4ad9e8 : 0xff7a5a)
+    .clone();
+  siteRings.set(site.id, ringMat);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(site.r - 0.35, site.r, 48), ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.03;
   group.add(ring);
@@ -335,19 +336,24 @@ for (const site of map.sites) {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillStyle = 'rgba(9, 14, 24, 0.34)';
     ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 40px sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.font = 'bold 38px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(site.id, 32, 32);
   }
   const texture = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
-  sprite.scale.set(2.2, 2.2, 1);
-  sprite.position.set(0, 2.6, 0);
+  sprite.scale.set(1.5, 1.5, 1);
+  // Off the plinth: the letter marks the site zone, it must not hide the device.
+  sprite.position.set(site.r * 0.72, 2.1, site.r * 0.72);
   group.add(sprite);
+  // The permanent site device: the only thing that can activate the card.
+  const talisman = createTalisman(site.id);
+  group.add(talisman.root);
+  talismans.set(site.id, talisman);
   world.scene.add(group);
 }
 
@@ -374,14 +380,12 @@ world.scene.add(concealRing);
 const spawnBarriers = createSpawnBarriers(match.barriers);
 world.scene.add(spawnBarriers.group);
 
-/* Bomb carrier icon + planting progress bar (world-space). */
-const bombIcon = new THREE.Mesh(
-  new THREE.SphereGeometry(0.16, 12, 12),
-  materials.get('emissive', 0xff3b3b, 0xff3b3b),
-);
-bombIcon.position.y = 2.0;
-bombIcon.visible = false;
-world.scene.add(bombIcon);
+/* The objective card in the world: carried, dropped or inserted. */
+const cardView = createCardView();
+world.scene.add(cardView.root);
+const bombFx = createBombFx();
+world.scene.add(bombFx.group);
+const bombAudio = createBombAudio();
 
 const plantBarBg = new THREE.Mesh(
   new THREE.PlaneGeometry(0.9, 0.12),
@@ -415,11 +419,19 @@ const input = new InputController(
   },
   document.getElementById('sprintBtn') as HTMLElement,
   document.getElementById('attackBtn') as HTMLElement,
-  document.getElementById('interactBtn') as HTMLElement,
   controls,
 );
 input.setEnabled(false);
 hud.setControls(controls.inverted);
+
+let audioUnlocked = false;
+function unlockAudio(): void {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  bombAudio.unlock();
+}
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
 
 let saveTimer = 0;
 function persistControls(): void {
@@ -687,6 +699,7 @@ function startPlay(): void {
   input.cancel();
   input.setEnabled(true);
   resetPvpMatch(match, true);
+  blastRound = -1;
   matchEnd.setOpen(false);
   sceneState = 'play';
   stageElement.dataset.scene = 'play';
@@ -709,6 +722,7 @@ function startPlay(): void {
 function startNewMatch(): void {
   if (sceneState !== 'play') return;
   resetPvpMatch(match, true);
+  blastRound = -1;
   matchEnd.setOpen(false);
   pause.setOpen(false);
   buyPanel.close();
@@ -763,6 +777,7 @@ function backToHub(): void {
   input.cancel();
   input.setEnabled(false);
   resetPvpMatch(match, true);
+  blastRound = -1;
   sceneState = 'hub';
   stageElement.dataset.scene = 'hub';
   actor.pos.x = map.hub.x;
@@ -1026,6 +1041,117 @@ function readout(current: Character): string {
 
 lab.setReadout(readout(character));
 
+/* ------------------------------------------------------- objective feedback */
+
+let bombClock = 0;
+let blastRound = -1;
+
+/**
+ * One frame of objective presentation: talisman state, the card, the beacon
+ * sound and the blast. Every beat is read from the simulation state of this
+ * frame, and the light pulse interval is the same value the audio uses.
+ */
+function updateBombPresentation(dt: number, playable: boolean): void {
+  bombClock += dt;
+  const bomb = match.bomb;
+  const planted = bomb.status === 'planted' || bomb.status === 'defusing';
+  const inserting = bomb.status === 'planted' && bomb.insertRemaining > 0;
+  const state = talismanState(bomb);
+  const feedback = bombFeedback(bomb.fuseRemaining);
+  const inPlay = sceneState === 'play';
+
+  for (const [id, talisman] of talismans) {
+    const siteState: TalismanState = inPlay && bomb.site === id ? state : 'inactive';
+    const interval =
+      bomb.site === id && planted
+        ? feedback.pulseInterval
+        : bomb.site === id && bomb.status === 'planting'
+          ? 0.9
+          : 1.4;
+    talisman.update(siteState, bombClock, interval, bomb.plantProgress);
+    const ringMat = siteRings.get(id);
+    if (ringMat) {
+      const urgent = siteState === 'activated' || siteState === 'imminent';
+      ringMat.color.setHex(TALISMAN_TINT[siteState]);
+      ringMat.emissive.setHex(TALISMAN_TINT[siteState]);
+      ringMat.emissiveIntensity = urgent
+        ? 0.5 + 0.8 * (0.5 + 0.5 * Math.cos((bombClock / interval) * Math.PI * 2))
+        : 0.3;
+    }
+  }
+
+  const carrier = bomb.carrierId
+    ? (match.skirmish.combatants.find((combatant) => combatant.id === bomb.carrierId) ?? null)
+    : null;
+  let mode: CardMode = 'held';
+  let visible = inPlay;
+  let insertProgress = 0;
+
+  if (!inPlay || bomb.status === 'exploded' || bomb.status === 'defused') {
+    visible = false;
+  } else if (inserting && bomb.pos) {
+    mode = 'inserting';
+    insertProgress = 1 - bomb.insertRemaining / Math.max(0.01, PVP.cardInsert);
+    cardView.root.position.set(bomb.pos.x, 1.2, bomb.pos.z);
+  } else if (bomb.status === 'planted' || bomb.status === 'defusing') {
+    visible = false;
+  } else if (bomb.status === 'planting') {
+    const planter = bomb.planterId
+      ? (match.skirmish.combatants.find((combatant) => combatant.id === bomb.planterId) ?? null)
+      : null;
+    const shown = planter ? visual.get(planter.id) : null;
+    const hidden = planter?.faction === 'enemy' && !visibleEnemyIds.has(planter.id);
+    if (planter && shown && !hidden) {
+      cardView.root.position.set(shown.x, 2.05, shown.z);
+    } else {
+      visible = false;
+    }
+  } else if (carrier) {
+    const shown = visual.get(carrier.id);
+    const hidden = carrier.faction === 'enemy' && !visibleEnemyIds.has(carrier.id);
+    if (shown && !hidden) {
+      cardView.root.position.set(shown.x, 2.05, shown.z);
+    } else {
+      visible = false;
+    }
+  } else if (bomb.pos) {
+    mode = 'ground';
+    cardView.root.position.set(bomb.pos.x, 0.42, bomb.pos.z);
+  } else {
+    visible = false;
+  }
+
+  cardView.root.visible = visible;
+  if (visible) cardView.update(bombClock, mode, insertProgress);
+
+  // Charge is a tightening glow in the last seconds, so the blast is announced.
+  if (planted && !inserting && bomb.pos) {
+    bombFx.charge(bomb.pos.x, bomb.pos.z, Math.max(0, Math.min(1, (2.6 - bomb.fuseRemaining) / 2.6)));
+  } else {
+    bombFx.charge(0, 0, 0);
+  }
+
+  if (match.explosion && blastRound !== match.roundNumber) {
+    blastRound = match.roundNumber;
+    bombFx.boom(match.explosion.origin.x, match.explosion.origin.z);
+    const distance = Math.hypot(
+      match.explosion.origin.x - actor.pos.x,
+      match.explosion.origin.z - actor.pos.z,
+    );
+    bombAudio.detonate(
+      distance,
+      spatialPan(actor.pos.x, actor.pos.z, actor.facing, match.explosion.origin.x, match.explosion.origin.z),
+    );
+  }
+  bombFx.update(dt);
+
+  // Spatial beacon: distance attenuation plus a pan that follows the camera.
+  const source = bomb.pos;
+  const distance = source ? Math.hypot(source.x - actor.pos.x, source.z - actor.pos.z) : 999;
+  const pan = source ? spatialPan(actor.pos.x, actor.pos.z, actor.facing, source.x, source.z) : 0;
+  bombAudio.update(dt, feedback, distance, pan, inPlay && planted && playable);
+}
+
 function frame(now: number): void {
   const rawDelta = (now - lastTime) / 1000;
   lastTime = now;
@@ -1065,8 +1191,7 @@ function frame(now: number): void {
     snapshot.attackPressed ||
     snapshot.step ||
     snapshot.sprint ||
-    snapshot.aim !== null ||
-    snapshot.interact;
+    snapshot.aim !== null;
   stepAfk(afkState, dt, activeInput, sceneState === 'play' && !isMatchOver(match));
   afk.setRemaining(afkState.warned ? afkState.secondsLeft : null);
 
@@ -1100,7 +1225,6 @@ function frame(now: number): void {
   intent.sprint = playable ? snapshot.sprint : false;
   intent.step = playable ? snapshot.step : false;
   intent.throttle = snapshot.throttle;
-  intent.interact = playable ? snapshot.interact : false;
 
   if (playable) {
     accumulator += dt;
@@ -1200,27 +1324,18 @@ function frame(now: number): void {
   playerRing.position.set(playerShown.x, 0.025, playerShown.z);
   concealRing.position.set(playerShown.x, 0.05, playerShown.z);
 
-  // Bomb carrier icon + planting progress (PvP).
-  const isCarrier =
-    playable &&
-    playerAlive &&
-    match !== null &&
-    ((match.bomb.status === 'planting' && match.bomb.planterId === player.id) ||
-      (match.bomb.status === 'idle' && match.bomb.carrierId === player.id));
-  bombIcon.visible = isCarrier;
-  if (isCarrier) {
-    bombIcon.position.set(playerShown.x, 2.0, playerShown.z);
-  }
-  const planting =
-    playable &&
-    playerAlive &&
-    match !== null &&
-    match.bomb.status === 'planting' &&
-    match.bomb.planterId === player.id;
-  plantBarBg.visible = planting;
-  plantBarFill.visible = planting;
-  if (planting) {
-    const p = Math.max(0, Math.min(1, match!.bomb.plantProgress));
+  // The card rides the carrier, lies where it fell or sits in the talisman.
+  updateBombPresentation(dt, playable);
+  const planter = match.bomb.planterId
+    ? match.skirmish.combatants.find((combatant) => combatant.id === match.bomb.planterId) ?? null
+    : null;
+  const plantingBar =
+    playable && playerAlive && planter !== null && planter.id === player.id &&
+    match.bomb.status === 'planting';
+  plantBarBg.visible = plantingBar;
+  plantBarFill.visible = plantingBar;
+  if (plantingBar) {
+    const p = Math.max(0, Math.min(1, match.bomb.plantProgress));
     plantBarBg.position.set(playerShown.x, 2.35, playerShown.z);
     plantBarFill.position.set(playerShown.x - (1 - p) * 0.45, 2.35, playerShown.z);
     plantBarFill.scale.x = p;
@@ -1341,19 +1456,6 @@ function frame(now: number): void {
     walking: Math.hypot(snapshot.moveX, snapshot.moveZ) > 0.2,
   });
 
-  // Contextual bomb action. The button exists only when the simulation says the
-  // action is legal; the action itself is a hold, so it can always be cancelled.
-  const bombAction = playable ? bombActionFor(match, player.id) : null;
-  if (interactButton) {
-    interactButton.hidden = bombAction === null;
-    if (bombAction) {
-      interactButton.dataset.action = bombAction;
-      const label = BOMB_ACTION_LABEL[bombAction];
-      if (interactLabel && interactLabel.textContent !== label) interactLabel.textContent = label;
-      interactButton.setAttribute('aria-label', `${label} la bomba`);
-    }
-  }
-  if (interactHint) interactHint.textContent = 'Tieni · E';
   // Readiness is a per-frame contract: the recovery window is shorter than the
   // vitals cadence, and a throttled indicator would lag the input it describes.
   // The setter only touches the DOM when a flag changes.
@@ -1378,6 +1480,11 @@ function frame(now: number): void {
       phaseChip.textContent = `${overtime}${PHASE_LABEL[match.phase]}`;
     }
     if (inHub) refreshHubPenalty();
+    if (match.bomb.status === 'planting' || match.bomb.status === 'defusing') {
+      const contested = match.bomb.status === 'planting' ? match.bomb.plantContested : match.bomb.defuseContested;
+      const sdPlant = document.getElementById('sdPlant');
+      if (sdPlant) sdPlant.dataset.contested = contested ? 'yes' : 'no';
+    }
     if (pauseOpen) {
       const sideLabel = roleOfFaction(match, 'player') === 'attack' ? 'Attaccanti' : 'Difensori';
       pause.setInfo(`Round ${match.roundNumber} · ${clockText} · ${sideLabel}`);
@@ -1405,15 +1512,18 @@ function frame(now: number): void {
         match.bomb.status === 'idle'
           ? 'in gioco'
           : match.bomb.status === 'planting'
-            ? 'piazzamento'
+            ? 'inserimento'
             : match.bomb.status === 'planted'
-              ? 'piantata'
+              ? 'attivata'
               : match.bomb.status === 'defusing'
                 ? 'disinnesco'
                 : match.bomb.status === 'defused'
                   ? 'disinnescata'
-                  : 'esplosa';
-      sdBomb.textContent = `Bomba: ${statusLabel}${match.bomb.site ? ' ' + match.bomb.site : ''}`;
+                  : 'detonata';
+      const fuse = match.bomb.status === 'planted' || match.bomb.status === 'defusing'
+        ? ` · ${Math.ceil(match.bomb.fuseRemaining)}s`
+        : '';
+      sdBomb.textContent = `${CARD.short}: ${statusLabel}${match.bomb.site ? ' ' + match.bomb.site : ''}${fuse}`;
     }
 
     const sdCarrier = document.getElementById('sdCarrier');
@@ -1445,7 +1555,7 @@ function frame(now: number): void {
         sdPlantFill.style.transform = `scaleX(${clamped.toFixed(3)})`;
         sdPlantPct.textContent = `${Math.round(clamped * 100)}%`;
         const label = sdPlant.querySelector<HTMLElement>('.sd-plant-label');
-        if (label) label.textContent = planting ? 'Piantamento' : 'Disinnesto';
+        if (label) label.textContent = planting ? 'Inserimento' : 'Disinnesco';
       }
     }
   }
@@ -1490,7 +1600,6 @@ function frame(now: number): void {
       menuToggle?.setAttribute('aria-expanded', 'false');
     }
     if (buyPanel.isOpen()) buyPanel.close();
-    if (interactButton) interactButton.hidden = true;
     matchEnd.show(matchEndView());
     matchEnd.setOpen(true);
   }
@@ -1532,6 +1641,7 @@ const debugApi = {
   sides: () => ({ ...match.sides }),
   scores: () => ({ ...match.scores }),
   bombAction: () => bombActionFor(match, player.id),
+  bombState: () => ({ ...match.bomb }),
   controls: () => controls,
   settings: () => settings.isOpen(),
   enterArena: () => startPlay(),

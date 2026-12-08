@@ -131,16 +131,19 @@ le armi specializzano.
 
 | Parametro | Valore |
 | --- | --- |
-| Carica | 0,28 s (per arma) |
-| Finestra attiva | 0,10 s (per arma) |
-| Recupero | 0,36 s (per arma) |
-| Cooldown | 0,12 s (per arma) |
+| Carica | per arma, 0,05–0,72 s |
+| Finestra attiva | per arma, 0,03–0,08 s |
+| Recupero | per arma, 0,06–0,42 s |
+| Cooldown | per arma, 0,04–0,40 s |
 | Buffer input | 0,20 s |
-| Portata | per arma, 4,5–22 m |
+| Banda ottimale (danno pieno) | 35% della portata (`ATTACK.optimalRangeShare`) |
+| Falloff dopo la banda | fino a `damageFalloff`, quadratico |
+| Portata | per arma, 5,5–22 m |
 | Cono | per arma, halfAngle 0,009–0,16 rad |
-| Danno | per arma, 12–70, con falloff a distanza |
-| Mobilità in carica/colpo/recupero | per arma (`moveSpeedMult`), ~0,82–1,0 |
+| Danno | per arma, 20–130, con falloff a distanza |
+| Mobilità in carica/colpo/recupero | per arma (`moveSpeedMult`), 0,82–1,06 |
 | Knockback | per arma, con decadimento |
+| Raggio del corpo per lo spread | 0,45 m (`ATTACK.bodyRadius`) |
 
 Il modello a fendente in mischia è stato ritirato con l'identità da shooter tattico. Le statistiche
 dell'armeria (danno, portata, cadenza, mobilità, munizioni, ricarica) sono le stesse che la
@@ -168,28 +171,65 @@ completo** di fuoco, non il solo cooldown.
 Corsia B più lunga e rotazione B più corta: B è leggermente difensiva, A leggermente offensiva.
 Lo scarto è asserito nei test (< 20% attaccanti, < 25% difensori), non solo dichiarato.
 
-## 5bis. Roster armi (firearms)
+## 5bis. Roster armi (firearms, 8 dic 2026)
 
-| Arma | Classe | Danno | Portata | Cono | Cadenza | Munizioni | Falloff |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Guardiana | Pistola | 20 | 8.0 | 0.04° | 0.28 s | 10 | 0.55 |
-| Vipera | Pistola | 15 | 6.5 | 0.07° | 0.24 s | 12 | 0.40 |
-| Mangusta | Pistola | 24 | 7.5 | 0.045° | 0.40 s | 6 | 0.65 |
-| Fiamma | SMG | 12 | 5.5 | 0.10° | 0.11 s | 26 | 0.30 |
-| Tempesta | SMG | 14 | 6.2 | 0.075° | 0.13 s | 22 | 0.40 |
-| Pompa | Shotgun | 18 | 4.5 | 0.16° | 0.65 s | 8 | 0.20 |
-| Venti | Fucile | 22 | 9.5 | 0.04° | 0.42 s | 14 | 0.50 |
-| Lunare | Tiratore | 28 | 11.0 | 0.03° | 0.50 s | 10 | 0.65 |
-| Boia | Fucile | 36 | 9.0 | 0.045° | 0.60 s | 8 | 0.55 |
-| Gheppio | Cecchino | 42 | 17.0 | 0.012° | 0.95 s | 5 | 0.88 |
-| Falco | Cecchino | 50 | 18.5 | 0.014° | 0.85 s | 6 | 0.85 |
-| Ciclone | Cecchino | 70 | 22.0 | 0.009° | 1.25 s | 3 | 0.92 |
+| Arma | Classe | Danno | Portata | Cono | Ciclo | Munizioni | Falloff | Colpi @100 | Movimento |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Guardiana | Pistola | 26 | 8,0 | 0,040 | 0,30 s | 12 | 0,55 | 4 | 1,03 |
+| Vipera | Pistola | 25 | 6,5 | 0,070 | 0,26 s | 14 | 0,40 | 4 | 1,06 |
+| Mangusta | Pistola | 34 | 7,5 | 0,045 | 0,40 s | 7 | 0,65 | 3 | 0,95 |
+| Fiamma | SMG | 20 | 6,0 | 0,100 | 0,20 s | 30 | 0,30 | 5 | 1,00 |
+| Tempesta | SMG | 25 | 6,8 | 0,075 | 0,18 s | 26 | 0,40 | 4 | 0,97 |
+| Pompa | Shotgun | 110 (5×22) | 5,5 | 0,160 | 0,85 s | 6 | 0,50 | 1 | 0,92 |
+| Venti | Fucile | 52 | 9,5 | 0,040 | 0,42 s | 16 | 0,55 | 2 | 0,94 |
+| Lunare | Fucile | 44 | 11,0 | 0,030 | 0,44 s | 12 | 0,65 | 3 | 0,91 |
+| Boia | Tiratore | 62 | 12,0 | 0,025 | 0,62 s | 8 | 0,70 | 2 | 0,86 |
+| Gheppio | Cecchino | 63 | 17,0 | 0,012 | 0,75 s | 6 | 0,92 | 2 | 0,90 |
+| Falco | Cecchino | 100 | 18,5 | 0,011 | 1,15 s | 5 | 0,90 | 1 | 0,89 |
+| Ciclone | Cecchino | 130 | 22,0 | 0,009 | 1,44 s | 4 | 0,95 | 1 | 0,82 |
 
-Il danno scala con la distanza (falloff). Il cono d'aim (halfAngle) definisce la dispersione.
-Lo shotgun risolve per-pellet (5 proiettili, spread 0.22). Il ciclo reale tra due colpi è
-`windup + active + recovery + cooldown`; la cadenza mostrata in armeria e negozio è questo valore, non
-il cooldown da solo. La mobilità dell'arma (`moveSpeedMult`) è applicata alla locomozione del
-giocatore e dei bot.
+Il danno resta pieno fino al 35% della portata e poi scende fino a `damageFalloff` alla portata
+massima. Il cono d'aim (halfAngle) decide se il bersaglio è colpito; lo shotgun risolve per pallini
+(5 proiettili, spread 0,22) contati contro il raggio del corpo (0,45 m), quindi a bruciapelo entra
+tutto il carico e a distanza entrano solo i pallini che coprono ancora la sagoma. Il ciclo reale tra
+due colpi è `windup + active + recovery + cooldown`; è il valore pubblicato da armeria e negozio.
+La mobilità dell'arma (`moveSpeedMult`) è applicata alla locomozione di giocatore e bot.
+
+## 5ter. Time to Kill — prima / dopo (8 dic 2026)
+
+Obiettivi iniziali, avversario senza scudo, distanza ottimale: pistole 3–4 colpi e 0,7–1,3 s;
+SMG 4–5 e 0,5–0,9 s; shotgun 1–2 e 0–0,9 s; fucili 2–3 e 0,4–0,9 s; tiratore 2 e 0,6–1,0 s;
+cecchini 1–2 e 0–1,2 s. La colonna TTK è dal **primo colpo**; `input` aggiunge la carica, cioè il
+tempo dal primo input offensivo all'eliminazione. Prima = dati precedenti (danno e ciclo vecchi)
+applicati allo stesso modello.
+
+| Arma | Danno prima → dopo | Colpi prima → dopo | Ciclo prima → dopo | TTK prima → dopo | Input dopo |
+| --- | --- | --- | --- | --- | --- |
+| Guardiana | 20 → 26 | 5 → 4 | 0,64 → 0,30 s | 2,56 → 0,90 s | 1,00 s |
+| Vipera | 15 → 25 | 7 → 4 | 0,56 → 0,26 s | 3,36 → 0,78 s | 0,87 s |
+| Mangusta | 24 → 34 | 5 → 3 | 0,95 → 0,40 s | 3,80 → 0,80 s | 1,00 s |
+| Fiamma | 12 → 20 | 9 → 5 | 0,35 → 0,20 s | 2,80 → 0,80 s | 0,86 s |
+| Tempesta | 14 → 25 | 8 → 4 | 0,41 → 0,18 s | 2,87 → 0,54 s | 0,59 s |
+| Pompa | 18 → 110 | 2 → 1 | 1,24 → 0,85 s | 1,24 → 0 s | 0,16 s |
+| Venti | 22 → 52 | 5 → 2 | 0,95 → 0,42 s | 3,80 → 0,42 s | 0,56 s |
+| Lunare | 28 → 44 | 4 → 3 | 1,11 → 0,44 s | 3,33 → 0,88 s | 1,03 s |
+| Boia | 36 → 62 | 3 → 2 | 1,33 → 0,62 s | 2,66 → 0,62 s | 0,88 s |
+| Gheppio | 42 → 63 | 3 → 2 | 1,98 → 0,75 s | 3,96 → 0,75 s | 1,05 s |
+| Falco | 50 → 100 | 2 → 1 | 1,77 → 1,15 s | 1,77 → 0 s | 0,55 s |
+| Ciclone | 70 → 130 | 2 → 1 | 2,57 → 1,44 s | 2,57 → 0 s | 0,72 s |
+
+Un colpo letale resta solo su armi che lo pagano con prezzo (Falco 1.500, Ciclone 2.500), carica
+lenta (0,55–0,72 s), portata estrema e cono strettissimo; la Pompa lo ottiene solo a bruciapelo, dove
+il cono e la ricarica da 2,2 s la puniscono appena manca il bersaglio.
+
+**Scudi.** Scudo leggero 15 punti, pesante 25 (prima 50/100). Con il nuovo TTK uno scudo da 50–100
+punti raddoppiava ogni scontro. Verifica automatica: uno scudo pesante costa al massimo due colpi e
+1,25 s in più, e nessuna arma supera 1,25 s dal primo colpo (`tests/balance.test.ts`).
+
+**Metodo.** `src/sim/ttk.ts` calcola colpi e due orologi dai dati pubblicati; `tests/balance.test.ts`
+riproduce un ingaggio reale con `stepCombatant` + `resolveSwings` per tutte e 12 le armi e confronta
+simulazione e tabella, con e senza scudo pesante, a 2 m. Lo stesso test verifica che la cadenza
+dell'armeria coincida con il ciclo eseguito.
 
 ## 6. Cosa non è stato misurato
 
@@ -197,10 +237,13 @@ giocatore e dei bot.
 - Sensazione del joystick con pollici reali: richiede playtest.
 - Tempi di rotazione percepiti da giocatori umani: la griglia dà 24 m, ma non c'è playtest.
 - Bilanciamento tra classi: 12 armi da fuoco (hitscan) in 6 classi (pistola, SMG, shotgun, fucile,
-  tiratore, cecchino). Roster e statistiche in `src/sim/weapons.ts`.
+  tiratore, cecchino). Roster e statistiche in `src/sim/weapons.ts`; TTK misurato in
+  `tests/balance.test.ts`.
 - Qualità delle decisioni dei bot fuori dalla prova 4v4: nessun dato oltre i test headless.
-- Round, artefatto e cambio lato: implementati e coperti da test, ma senza playtest umano sui tempi
-  (120 s di round, 50 s di fusibile, 10 s di acquisti).
+- Round, carta e cambio lato: implementati e coperti da test, ma senza playtest umano sui tempi
+  (90 s di round, 40 s di fusibile, 10 s di acquisti, 3 s di inserimento).
+- Feedback del talismano: le bande sonore e luminose sono sincronizzate per costruzione (stessa
+  funzione `bombFeedback`), ma intensità e volume non sono stati ascoltati su un telefono vero.
 - Economia: i numeri sono quelli del regolamento, non il risultato di una simulazione economica. Non
   esiste ancora una misura di quanto spesso una squadra possa "forzare" senza soldi.
 - Abilità: nessun dato, perché nessuna è simulata.
@@ -216,11 +259,13 @@ sensazioni: il playtest dei tempi resta da fare.
 
 | Parametro | Valore |
 | --- | --- |
-| Durata round | 120 s |
+| Durata round | 90 s |
 | Acquisti | 10 s |
-| Piantagione / disinnesco | 4,0 s / 5,0 s |
-| Raggio di disinnesco / raccolta | 2,5 m / 1,2 m |
-| Fusibile | 50 s |
+| Piantagione / disinnesco | 3,0 s / 5,0 s, automatici |
+| Inserimento carta nel talismano | 0,5 s |
+| Raggio di disinnesco / raccolta | 2,5 m / 2,0 m |
+| Fusibile | 40 s |
+| Scudo leggero / pesante | +15 / +25 punti vita |
 | Freeze fine round / cambio lato / fine partita | 3 s / 2,5 s / 6 s |
 | Round per vincere | 7 |
 | Cambio lato | dopo 6 round complessivi; economia e loadout azzerati |

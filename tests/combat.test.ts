@@ -12,10 +12,12 @@ import {
   type Faction,
 } from '../src/sim/combat';
 import { createDrill, playerOf, queuePlayerAttack, stepDrill } from '../src/sim/drill';
-import { weaponById } from '../src/sim/weapons';
+import { DEFAULT_WEAPON_ID, rangeFalloff, weaponById } from '../src/sim/weapons';
 import { speedOf, type MoveIntent, type SimWorld } from '../src/sim/sim';
 
 const world: SimWorld = { halfWidth: 15, halfDepth: 10, obstacles: [] };
+/** The equipped weapon owns the swing clock; ATTACK only carries the buffer. */
+const W = weaponById(DEFAULT_WEAPON_ID).stats;
 const idle: MoveIntent = { x: 0, z: 0, sprint: false };
 
 const make = (id: string, faction: Faction, x: number, z: number, hp = 100): Combatant =>
@@ -32,17 +34,17 @@ describe('attack state machine', () => {
     expect(requestAttack(attacker)).toBe(true);
     expect(attacker.attack.phase).toBe('windup');
 
-    run(attacker, ATTACK.windup - 0.05);
+    run(attacker, W.windup - 0.05);
     expect(attacker.attack.phase).toBe('windup');
 
     run(attacker, 0.06);
     expect(attacker.attack.phase).toBe('active');
     expect(attackMobility('active')).toBeLessThan(attackMobility('idle'));
 
-    run(attacker, ATTACK.active + 0.02);
+    run(attacker, W.active + 0.02);
     expect(attacker.attack.phase).toBe('recovery');
 
-    run(attacker, ATTACK.recovery + 0.02);
+    run(attacker, W.recovery + 0.02);
     expect(attacker.attack.phase).toBe('idle');
   });
 
@@ -51,11 +53,11 @@ describe('attack state machine', () => {
     requestAttack(attacker);
     expect(requestAttack(attacker, 1)).toBe(false);
 
-    run(attacker, ATTACK.windup + ATTACK.active + ATTACK.recovery + 0.02);
+    run(attacker, W.windup + W.active + W.recovery + 0.02);
     expect(attacker.attack.phase).toBe('idle');
     expect(canSwing(attacker)).toBe(false);
 
-    run(attacker, ATTACK.cooldown + 0.08);
+    run(attacker, W.cooldown + 0.08);
     expect(canSwing(attacker)).toBe(true);
   });
 
@@ -70,10 +72,10 @@ describe('attack state machine', () => {
   it('reports a monotonic progress inside the windup for the HUD', () => {
     const attacker = make('a', 'player', 0, 0);
     requestAttack(attacker);
-    const steps = Math.round((ATTACK.windup / 2) / SIM_STEP);
+    const steps = Math.round((W.windup / 2) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) stepCombatant(attacker, idle, SIM_STEP, world);
-    expect(attacker.attack.time / ATTACK.windup).toBeGreaterThan(0.3);
-    expect(attacker.attack.time / ATTACK.windup).toBeLessThan(0.7);
+    expect(attacker.attack.time / W.windup).toBeGreaterThan(0.3);
+    expect(attacker.attack.time / W.windup).toBeLessThan(0.7);
   });
 });
 
@@ -82,16 +84,16 @@ describe('attack area', () => {
     const attacker = make('a', 'player', 0, 0);
     const front = make('front', 'enemy', 0, 1.8);
     const behind = make('behind', 'enemy', 0, -1.8);
-    const far = make('far', 'enemy', 0, ATTACK.reach + 0.5);
+    const far = make('far', 'enemy', 0, W.reach + 0.5);
     const friend = make('friend', 'ally', 0.3, 1.2);
 
     requestAttack(attacker, 0);
-    run(attacker, ATTACK.windup + 0.01);
+    run(attacker, W.windup + 0.01);
     expect(attacker.attack.phase).toBe('active');
 
     const hits = resolveSwings([attacker, front, behind, far, friend], DRILL.respawn, world);
     expect(hits.map((hit) => hit.targetId)).toEqual(['front']);
-    const dealt = Math.max(1, Math.round(ATTACK.damage * (ATTACK.damageFalloff + (1 - ATTACK.damageFalloff) * Math.pow(1 - 1.8 / ATTACK.reach, 2))));
+    const dealt = Math.max(1, Math.round(W.damage * rangeFalloff(W, 1.8 / W.reach)));
     expect(front.actor.hp).toBe(100 - dealt);
     expect(behind.actor.hp).toBe(100);
     expect(far.actor.hp).toBe(100);
@@ -106,7 +108,7 @@ describe('attack area', () => {
     const inside = make('inside', 'enemy', 0, 1.6);
     const outside = make('outside', 'enemy', 0.5, 1.6);
     requestAttack(attacker, 0);
-    run(attacker, ATTACK.windup + 0.01);
+    run(attacker, W.windup + 0.01);
     const hits = resolveSwings([attacker, inside, outside], DRILL.respawn, world);
     expect(hits.map((hit) => hit.targetId)).toEqual(['inside']);
   });
@@ -116,7 +118,7 @@ describe('attack area', () => {
     const target = make('target', 'enemy', 0, 1.6, 1);
 
     requestAttack(attacker, 0);
-    run(attacker, ATTACK.windup + 0.01);
+    run(attacker, W.windup + 0.01);
     const hits = resolveSwings([attacker, target], DRILL.respawn, world);
     expect(hits).toHaveLength(1);
     expect(isAlive(target)).toBe(false);
@@ -152,7 +154,7 @@ describe('attack area', () => {
       const attacker = createCombatant('a', 'a', 'player', 0, 0, 100, cover);
       const target = createCombatant('t', 't', 'enemy', 0, 2.2, 100, cover);
       requestAttack(attacker, 0);
-      for (let i = 0; i < Math.round((ATTACK.windup + 0.01) / SIM_STEP); i += 1) {
+      for (let i = 0; i < Math.round((W.windup + 0.01) / SIM_STEP); i += 1) {
         stepCombatant(attacker, idle, SIM_STEP, cover);
       }
       return resolveSwings([attacker, target], DRILL.respawn, cover).length;
@@ -161,14 +163,14 @@ describe('attack area', () => {
     const wall: SimWorld = {
       halfWidth: 15,
       halfDepth: 10,
-      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: ATTACK.coverHeight + 0.2 }],
+      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: W.coverHeight + 0.2 }],
     };
     expect(strike(wall)).toBe(0);
 
     const crate: SimWorld = {
       halfWidth: 15,
       halfDepth: 10,
-      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: ATTACK.coverHeight - 0.2 }],
+      obstacles: [{ x: 0, z: 1.25, hw: 1.2, hh: 0.2, h: W.coverHeight - 0.2 }],
     };
     expect(strike(crate)).toBe(1);
   });
@@ -180,7 +182,7 @@ describe('attack area', () => {
 
     requestAttack(attacker, 0);
     // Stop one step short of the active window so the sample is the swing, not recovery.
-    const steps = Math.round((ATTACK.windup + ATTACK.active - SIM_STEP) / SIM_STEP);
+    const steps = Math.round((W.windup + W.active - SIM_STEP) / SIM_STEP);
     for (let i = 0; i < steps; i += 1) {
       stepCombatant(attacker, intent, SIM_STEP, world);
       stepCombatant(control, intent, SIM_STEP, world);
@@ -190,7 +192,7 @@ describe('attack area', () => {
     expect(speedOf(attacker.actor)).toBeLessThan(speedOf(control.actor) * 0.9);
 
     // Halfway through recovery: the punish window is a window, not a root.
-    const halfRecovery = Math.round((ATTACK.recovery * 0.5) / SIM_STEP);
+    const halfRecovery = Math.round((W.recovery * 0.5) / SIM_STEP);
     for (let i = 0; i < halfRecovery; i += 1) stepCombatant(attacker, intent, SIM_STEP, world);
     expect(attacker.attack.phase).toBe('recovery');
     expect(speedOf(attacker.actor)).toBeGreaterThan(speedOf(control.actor) * 0.9);

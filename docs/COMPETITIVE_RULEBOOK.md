@@ -5,10 +5,12 @@ formato vivono in `src/sim/pvp.ts`; i numeri in `PVP` e `ECONOMY`
 (`src/core/config.ts`, `src/sim/weapons.ts`). Non esiste ancora il match server: la stessa
 simulazione è scritta per girarci senza modifiche, ma l'autorità resta locale al client di prova.
 
-Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, bomba, lati, overtime),
+Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, carta, lati, overtime),
 `tests/buy.test.ts` (economia e finestra acquisti), `tests/buyPhase.test.ts` (isolamento della
-preparazione: danni, barriere, bomba, bot, timer, transizione, acquisti, ripetizione, input
-accodato). Ogni condizione di vittoria ha un test dedicato.
+preparazione: danni, barriere, carta, bot, timer, transizione, acquisti, ripetizione, input
+accodato), `tests/bomb.test.ts` (inserimento e disinnesco automatici, contesa, proprietà, bande di
+feedback, spazialità dell'audio) e `tests/balance.test.ts` (TTK). Ogni condizione di vittoria ha un
+test dedicato.
 
 ## 1. Formato
 
@@ -31,13 +33,14 @@ accodato). Ogni condizione di vittoria ha un test dedicato.
 | Cambio lato in regolamentari | dopo 6 round complessivi | `PVP.sideSwitchAfterRounds` |
 | Regolamentari massimi | 12 round (6-6 compreso) | `PVP.regulationRounds` |
 | Vantaggio che chiude l'overtime | 2 round | `PVP.overtimeWinBy` |
-| Durata round | 120 s | `PVP.roundDuration` |
-| Preparazione/acquisti | 10 s | `ECONOMY.buyPhaseSeconds` |
+| Durata round | 90 s | `PVP.roundDuration` |
+| Preparazione/acquisti | 10 s | `PVP.buyPhase` (`ECONOMY.buyPhaseSeconds`) |
 | Barriere di spawn: spessore | 0,6 m | `PVP.spawnBarrierThickness` |
 | Barriere di spawn: altezza | 3,2 m | `PVP.spawnBarrierHeight` |
-| Piantagione | 4,0 s | `PVP.plantTime` |
-| Disattivazione | 5,0 s | `PVP.defuseTime` |
-| Fusibile | 50 s | `PVP.bombFuse` |
+| Inserimento della carta (piantagione) | 3,0 s, automatico | `PVP.plantTime` |
+| Inserimento nel talismano | 0,5 s, fusibile fermo | `PVP.cardInsert` |
+| Disattivazione (disinnesco) | 5,0 s, automatico | `PVP.defuseTime` |
+| Fusibile | 40 s | `PVP.bombFuse` |
 | Congelamento fine round | 3 s | `PVP.roundEndSeconds` |
 | Congelamento cambio lato | 2,5 s | `PVP.sideSwapSeconds` |
 | Fine partita | schermata conclusiva, nessun ritorno automatico | `matchEnd` |
@@ -103,21 +106,45 @@ riga sostituisce la formulazione precedente del §2, che era ambigua.
 
 Disinnesco: può iniziare all'ultimo secondo; mentre è in corso il fusibile è congelato, quindi un
 disinnesco avviato in tempo vince il round anche se si completa oltre il tempo nominale del
-fusibile.
+fusibile. Il disinnesco è automatico: basta restare nell'area per 5 s consecutivi.
 
-## 4. Bomba
+**Contesa:** la presenza di un nemico vivo nell'area interrompe il canale e lo riporta a zero. Un
+difensore dentro il sito blocca l'inserimento della carta; un attaccante entro il raggio del
+talismano blocca il disinnesco.
 
-- A inizio round la bomba è in mano a un attaccante (il giocatore, se il suo roster attacca).
-- **Proprietà reale:** solo il portatore può piantare, e solo dentro il raggio di un sito.
-- **Caduta:** se il portatore muore, la bomba cade dove è caduto e il round continua.
-- **Raccolta:** i bot la raccolgono attraversandola; il giocatore deve tenere premuta l'azione
-  contestuale. Nessuna interazione automatica viene eseguita al posto del giocatore.
-- **Piantagione:** 4 s, interrotta da movimento, morte, uscita dal sito o rilascio dell'azione.
-  Interromperla non fa perdere la bomba.
-- **Disinnesco:** 5 s entro 2,5 m dalla bomba, interrotto da morte, allontanamento, movimento o
-  rilascio.
-- La bomba non è un inventario e non viene mostrata come tale: lo stato è leggibile nell'HUD
-  (`Bomba: …`, portatore, progresso di piantagione/disinnesco).
+## 4. La carta dell'Eco e i talismani
+
+L'obiettivo non è un esplosivo convenzionale: è la **Scheggia dell'Eco**, una carta arcano-tecnica
+originale in `src/sim/bomb.ts` (`CARD`). Ogni sito ha un talismano permanente, diverso per forma e
+colore (`TALISMANS`), che è l'unico dispositivo capace di attivarla.
+
+- A inizio round la carta è in mano a un attaccante (il giocatore, se il suo roster attacca).
+- **Visibile:** la carta è sulla figura del portatore (sopra la testa) e nominata nell'HUD.
+- **Proprietà reale e unica:** non si duplica; solo il portatore può inserirla, e solo dentro il
+  raggio di un sito.
+- **Caduta:** se il portatore muore, la carta cade dove è caduto e il round continua.
+- **Raccolta:** automatica per qualunque attaccante vivo che le passi vicino (2 m). I difensori non
+  possono raccoglierla.
+- **Inserimento (piantagione):** automatico, 3 s consecutivi dentro il sito. Il portatore può muoversi
+  e combattere dentro l'area. Uscire, morire o un difensore vivo nel sito azzera l'avanzamento, che
+  riparte da zero; la carta resta al portatore se è ancora vivo.
+- **Handoff:** al completamento la carta entra nel talismano con una breve animazione (0,5 s) e solo
+  dopo parte il fusibile da 40 s.
+- **Disinnesco:** automatico, 5 s consecutivi entro 2,5 m dal talismano attivo. Il difensore può
+  muoversi e combattere nell'area. Morte, uscita o un attaccante vivo nell'area azzerano
+  l'avanzamento. Più difensori presenti non accelerano il disinnesco: un solo canale alla volta. Il
+  fusibile resta sospeso durante un canale valido.
+- **Nessun pulsante dedicato:** piantagione, raccolta e disinnesco non hanno un comando. Il pulsante
+  contestuale e il tasto E sono stati rimossi.
+- **Talismano a sei stati** — inattivo, inserimento in corso, attivato, detonazione imminente,
+  disinnescato, detonato — con luce pulsante, bagliore del corpo e audio spaziale in
+  `src/render/talisman.ts`, `src/render/bombFx.ts`, `src/render/bombAudio.ts`.
+- **Bande di feedback** (`src/sim/bomb.ts`): 40–25 s pulsazione moderata e segnale periodico; 25–10 s
+  cadenza e tono progressivamente crescenti; ultimi 10 s segnale diverso, più frequente e intenso;
+  detonazione con accumulo, flash, onda d'urto, schegge e dissolvenza. Luce, suono e timer leggono la
+  stessa funzione, quindi non possono divergere.
+- L'HUD mostra nome della carta, stato, portatore e avanzamento del canale; la barra segnala il
+  canale contestato.
 
 ## 5. Economia
 

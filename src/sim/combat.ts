@@ -8,6 +8,7 @@
 import { ATTACK, BUSH, DRILL, STAMINA } from '../core/config';
 import {
   DEFAULT_WEAPON_ID,
+  rangeFalloff,
   weaponById,
   type WeaponDef,
   type WeaponStats,
@@ -409,7 +410,7 @@ export function resolveSwings(
       const dist = Math.hypot(dx, dz);
       const reach = weapon.stats.reach;
       const t = Math.min(1, dist / Math.max(1e-4, reach));
-      const factor = weapon.stats.damageFalloff + (1 - weapon.stats.damageFalloff) * Math.pow(1 - t, 2);
+      const factor = rangeFalloff(weapon.stats, t);
 
       let dmg = 0;
       if (weapon.stats.pellets <= 1) {
@@ -423,11 +424,14 @@ export function resolveSwings(
         while (angDelta < -Math.PI) angDelta += Math.PI * 2;
         const spread = Math.max(0.01, weapon.stats.spread);
         const halfSpread = Math.min(spread, weapon.stats.halfAngle);
+        // The body has a real angular size: at close range every pellet covers
+        // it, at long range only the ones whose cone still meets the silhouette.
+        const bodyAngle = Math.atan2(ATTACK.bodyRadius, Math.max(0.6, dist));
         let hits = 0;
         const n = weapon.stats.pellets;
         for (let k = 0; k < n; k += 1) {
           const pelletAng = n === 1 ? 0 : -halfSpread + (2 * halfSpread * k) / (n - 1);
-          if (Math.abs(angDelta - pelletAng) <= (halfSpread / n) + 0.02) hits += 1;
+          if (Math.abs(angDelta - pelletAng) <= bodyAngle + 0.01) hits += 1;
         }
         if (hits === 0 && Math.abs(angDelta) <= weapon.stats.halfAngle) hits = 1;
         dmg = Math.max(1, hits * perPellet);

@@ -39,12 +39,6 @@ export interface InputSnapshot {
   attackHeld: boolean;
   /** One-frame latch: taps that end between frames still swing once. */
   attackPressed: boolean;
-  /**
-   * Hold of the contextual bomb action (pick up / plant / defuse). It is a
-   * voluntary control: no automatic interaction is ever performed for the
-   * player, only for bots inside the simulation.
-   */
-  interact: boolean;
 }
 
 export interface StickElements {
@@ -86,7 +80,6 @@ export class InputController {
   private readonly aimStick: StickElements;
   private readonly sprintButton: HTMLElement;
   private readonly attackButton: HTMLElement;
-  private readonly interactButton: HTMLElement;
 
   private layout: ControlLayout;
   private enabled = false;
@@ -99,8 +92,6 @@ export class InputController {
   private attackKeyHeld = false;
   private attackMouseHeld = false;
   private attackButtonHeld = false;
-  private interactKeyHeld = false;
-  private interactButtonHeld = false;
   private stickAimHeld = false;
   private attackPressed = false;
   private aimActive = false;
@@ -119,7 +110,6 @@ export class InputController {
     pointer: null,
     attackHeld: false,
     attackPressed: false,
-    interact: false,
   };
 
   constructor(
@@ -127,7 +117,6 @@ export class InputController {
     sticks: { move: StickElements; aim: StickElements },
     sprintButton: HTMLElement,
     attackButton: HTMLElement,
-    interactButton: HTMLElement,
     layout: ControlLayout,
   ) {
     this.stage = stage;
@@ -135,7 +124,6 @@ export class InputController {
     this.aimStick = sticks.aim;
     this.sprintButton = sprintButton;
     this.attackButton = attackButton;
-    this.interactButton = interactButton;
     this.layout = cloneLayout(layout);
 
     window.addEventListener('keydown', this.onKeyDown, { passive: false });
@@ -159,10 +147,6 @@ export class InputController {
     this.sprintButton.addEventListener('pointerup', this.onSprintUp);
     this.sprintButton.addEventListener('pointercancel', this.onSprintUp);
     this.sprintButton.addEventListener('pointerleave', this.onSprintUp);
-    this.interactButton.addEventListener('pointerdown', this.onInteractDown, { passive: false });
-    this.interactButton.addEventListener('pointerup', this.onInteractUp);
-    this.interactButton.addEventListener('pointercancel', this.onInteractUp);
-    this.interactButton.addEventListener('pointerleave', this.onInteractUp);
 
     this.applyLayout();
   }
@@ -188,8 +172,6 @@ export class InputController {
     this.attackMouseHeld = false;
     this.attackButtonHeld = false;
     this.attackPressed = false;
-    this.interactKeyHeld = false;
-    this.interactButtonHeld = false;
     this.stepQueued = false;
     this.pointer = null;
     this.cancelSticks();
@@ -222,7 +204,6 @@ export class InputController {
     shot.attackHeld =
       this.attackKeyHeld || this.attackMouseHeld || this.attackButtonHeld || this.stickAimHeld;
     shot.attackPressed = this.attackPressed;
-    shot.interact = this.interactKeyHeld || this.interactButtonHeld;
     if (this.aimActive) {
       this.aimSample.x = this.aimVector.x;
       this.aimSample.z = this.aimVector.z;
@@ -256,10 +237,6 @@ export class InputController {
     this.sprintButton.removeEventListener('pointerup', this.onSprintUp);
     this.sprintButton.removeEventListener('pointercancel', this.onSprintUp);
     this.sprintButton.removeEventListener('pointerleave', this.onSprintUp);
-    this.interactButton.removeEventListener('pointerdown', this.onInteractDown);
-    this.interactButton.removeEventListener('pointerup', this.onInteractUp);
-    this.interactButton.removeEventListener('pointercancel', this.onInteractUp);
-    this.interactButton.removeEventListener('pointerleave', this.onInteractUp);
   }
 
   private readonly preventDefault = (event: Event): void => {
@@ -501,11 +478,6 @@ export class InputController {
         this.stepQueued = true;
         event.preventDefault();
       }
-      if (event.code === 'KeyE') {
-        // Hold to plant or defuse: the action is voluntary and cancellable.
-        this.interactKeyHeld = true;
-        event.preventDefault();
-      }
     }
   };
 
@@ -513,7 +485,6 @@ export class InputController {
     const mapped = MOVE_KEYS[event.code];
     if (mapped) this.keys.delete(mapped);
     if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') this.sprintKeyHeld = false;
-    if (event.code === 'KeyE') this.interactKeyHeld = false;
     if (event.code === 'Space' || event.key === ' ' || event.code === 'KeyJ' || event.key.toLowerCase() === 'j') {
       this.attackKeyHeld = false;
     }
@@ -544,14 +515,4 @@ export class InputController {
     this.sprintButtonHeld = false;
   };
 
-  private readonly onInteractDown = (event: PointerEvent): void => {
-    if (!this.enabled) return;
-    this.interactButtonHeld = true;
-    this.interactButton.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  };
-
-  private readonly onInteractUp = (): void => {
-    this.interactButtonHeld = false;
-  };
 }

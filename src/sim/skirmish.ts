@@ -89,6 +89,21 @@ export interface BotBrain {
   lastZ: number;
 }
 
+/**
+ * Read-only view of the objective (the carried card and the active talisman).
+ * The PvP layer keeps one live reference on the skirmish, so a bot can protect
+ * a carrier, hold an active talisman or interrupt a defuse without owning bomb
+ * state itself. Positions here are team knowledge, never enemy intel.
+ */
+export interface SkirmishObjective {
+  status: 'idle' | 'planting' | 'planted' | 'defusing' | 'defused' | 'exploded';
+  carrierId: string | null;
+  planterId: string | null;
+  defusingById: string | null;
+  site: 'A' | 'B' | null;
+  pos: { x: number; z: number } | null;
+}
+
 export interface Skirmish {
   map: TacticalMap;
   /**
@@ -109,6 +124,8 @@ export interface Skirmish {
    * armed at all times.
    */
   armed: boolean;
+  /** Objective view for bot decisions; null in a plain map skirmish. */
+  objective: SkirmishObjective | null;
 }
 
 const IDLE: MoveIntent = Object.freeze({ x: 0, z: 0, sprint: false, throttle: 1 });
@@ -188,7 +205,17 @@ function resetBrain(brain: BotBrain, combatant: Combatant): void {
 export function createSkirmish(map: TacticalMap): Skirmish {
   const combatants = spawnRoster(map);
   const brains = BOT_SPECS.map((spec, index) => createBrain(spec, combatants[index + 1], index + 1));
-  return { map, world: map.world, combatants, brains, elapsed: 0, buffer: 0, bufferAim: null, armed: true };
+  return {
+    map,
+    world: map.world,
+    combatants,
+    brains,
+    elapsed: 0,
+    buffer: 0,
+    bufferAim: null,
+    armed: true,
+    objective: null,
+  };
 }
 
 export function playerOf(match: Skirmish): Combatant {
@@ -358,6 +385,50 @@ function followPath(
   return { x: dx / distance, z: dz / distance };
 }
 
+/**
+ * Objective-driven goal for a bot, or null when the objective asks nothing.
+ * Attackers keep the carrier moving to its site and guard the inserted card;
+ * they converge on a defender that is defusing. Defenders approach an active
+ * talisman to defuse it. Nothing here reveals an enemy the bot cannot see.
+ */
+function objectiveGoal(
+  match: Skirmish,
+  brain: BotBrain,
+  self: Combatant,
+  objective: SkirmishObjective,
+): Vec2 | null {
+  const attack = brain.team === 'attack';
+  const planted = objective.status === 'planted' || objective.status === 'defusing';
+
+  if (attack) {
+    if (planted) {
+      if (!objective.pos) return null;
+      if (objective.defusingById) {
+        const defuser = match.combatants.find((combatant) => combatant.id === objective.defusingById);
+        if (defuser && isAlive(defuser)) {
+          return { x: defuser.actor.pos.x, z: defuser.actor.pos.z };
+        }
+      }
+      // Guard ring around the talisman, not a stack on the card.
+      return {
+        x: objective.pos.x + Math.cos(brain.seed) * 1.7,
+        z: objective.pos.z + Math.sin(brain.seed) * 1.7,
+      };
+    }
+    if (objective.carrierId === self.id) {
+      const site = match.map.sites.find((entry) => entry.id === brain.site);
+      return site ? { x: site.x, z: site.z } : null;
+    }
+    if (objective.status === 'planting' && objective.pos) {
+      return { x: objective.pos.x, z: objective.pos.z };
+    }
+    return null;
+  }
+
+  if (planted && objective.pos) return { x: objective.pos.x, z: objective.pos.z };
+  return null;
+}
+
 function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
   const self = match.combatants[brain.combatantIndex];
   if (!isAlive(self)) {
@@ -452,6 +523,22 @@ function stepBot(match: Skirmish, brain: BotBrain, dt: number): void {
       brain.path = [];
       brain.repath = 0;
       goal = holdPointOf(brain);
+    }
+  }
+
+  // The objective outranks a hold point: a carrier walks its site, a planted
+  // talisman is retaken or defended, and a defuser is interrupted. Combat above
+  // still owns the body while a target is in reach.
+  const objective = match.objective;
+  if (objective) {
+    const planned = objectiveGoal(match, brain, self, objective);
+    if (planned) {
+      goal = planned;
+      direct = false;
+      wantSprint =
+        brain.role !== 'lurk' &&
+        Math.hypot(planned.x - self.actor.pos.x, planned.z - self.actor.pos.z) >
+          SKIRMISH.sprintDistance;
     }
   }
 

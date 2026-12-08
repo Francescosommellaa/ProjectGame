@@ -45,6 +45,17 @@ function downSide(match: PvpMatch, side: SideRole): void {
   stepPvpMatch(match, idle, SIM_STEP);
 }
 
+/** Moves a whole side far from both sites, so a channel is never contested by accident. */
+function parkSide(match: PvpMatch, side: SideRole): void {
+  for (const combatant of match.skirmish.combatants) {
+    if (roleOfTeam(match, combatant.team) !== side) continue;
+    combatant.actor.pos.x = 0;
+    combatant.actor.pos.z = side === 'defend' ? 21 : 22;
+    combatant.actor.vel.x = 0;
+    combatant.actor.vel.z = 0;
+  }
+}
+
 /** Runs the freeze phases (round end and side swap) until the next round starts. */
 function runFreezes(match: PvpMatch): void {
   for (let step = 0; step < 500; step += 1) {
@@ -299,35 +310,98 @@ describe('bomb ownership', () => {
     next.bomb.carrierId = null;
     next.bomb.pos = { x: nextPlayer.actor.pos.x + 0.5, z: nextPlayer.actor.pos.z };
     stepPvpMatch(next, idle, SIM_STEP);
-    // Walking over it is not enough for the player: the pickup is voluntary.
-    expect(next.bomb.carrierId).toBeNull();
-
-    const grab = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
-    stepPvpMatch(next, grab, SIM_STEP);
+    // Recovery is automatic for an attacker: one step over the card is enough.
     expect(next.bomb.carrierId).toBe(nextPlayer.id);
     expect(next.bomb.pos).toBeNull();
   });
 
-  it('interrupts a plant when the planter moves, and keeps the bomb in hand', () => {
+  it('never lets a defender recover the card', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const defender = match.skirmish.combatants.find(
+      (c) => roleOfTeam(match, c.team) === 'defend',
+    );
+    expect(defender).toBeTruthy();
+    if (!defender) return;
+    match.bomb.carrierId = null;
+    match.bomb.pos = { x: defender.actor.pos.x, z: defender.actor.pos.z };
+    stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.bomb.carrierId).toBeNull();
+    expect(match.bomb.pos).not.toBeNull();
+  });
+
+  it('starts the plant automatically, allows movement inside the site and resets on leaving', () => {
     const match = createPvpMatch(EMBERHOLD);
     openCombat(match);
     const player = playerOf(match);
     const site = siteCentre('B');
     player.actor.pos.x = site.x;
     player.actor.pos.z = site.z;
+    parkSide(match, 'defend');
 
-    const hold = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
-    stepPvpMatch(match, hold, SIM_STEP);
+    stepPvpMatch(match, idle, SIM_STEP);
     expect(match.bomb.status).toBe('planting');
     expect(match.bomb.plantProgress).toBeGreaterThan(0);
-    expect(player.holding).toBe(true);
 
-    const move = { x: 1, z: 0, sprint: false, throttle: 1, interact: true };
-    stepPvpMatch(match, move, SIM_STEP);
+    // Moving and fighting inside the site does not stop the channel.
+    const before = match.bomb.plantProgress;
+    stepPvpMatch(match, { x: 0.4, z: 0, sprint: false, throttle: 0.4 }, SIM_STEP);
+    expect(match.bomb.status).toBe('planting');
+    expect(match.bomb.plantProgress).toBeGreaterThan(before);
+
+    // Leaving the site resets the progress to zero and keeps the card in hand.
+    player.actor.pos.x = site.x + 9;
+    stepPvpMatch(match, idle, SIM_STEP);
     expect(match.bomb.status).toBe('idle');
     expect(match.bomb.plantProgress).toBe(0);
     expect(match.bomb.carrierId).toBe(player.id);
-    expect(player.holding).toBe(false);
+  });
+
+  it('resets a contested plant when an enemy stands in the site', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    parkSide(match, 'defend');
+    stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.bomb.status).toBe('planting');
+
+    const defender = match.skirmish.combatants.find(
+      (c) => roleOfTeam(match, c.team) === 'defend',
+    );
+    if (!defender) throw new Error('missing defender');
+    defender.actor.pos.x = site.x + 0.5;
+    defender.actor.pos.z = site.z;
+    stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.bomb.status).toBe('idle');
+    expect(match.bomb.plantProgress).toBe(0);
+    expect(match.bomb.carrierId).toBe(player.id);
+  });
+
+  it('hands the card to the talisman before the fuse starts', () => {
+    const match = createPvpMatch(EMBERHOLD);
+    openCombat(match);
+    const player = playerOf(match);
+    const site = siteCentre('A');
+    player.actor.pos.x = site.x;
+    player.actor.pos.z = site.z;
+    parkSide(match, 'defend');
+
+    const steps = Math.ceil((PVP.plantTime + 0.1) / SIM_STEP);
+    for (let step = 0; step < steps; step += 1) stepPvpMatch(match, idle, SIM_STEP);
+    expect(match.bomb.status).toBe('planted');
+    expect(match.phase).toBe('postPlant');
+    expect(match.bomb.insertRemaining).toBeGreaterThan(0);
+    // The card is in the device: the fuse cannot burn yet.
+    expect(match.bomb.fuseRemaining).toBe(PVP.bombFuse);
+    const handoff = match.bomb.insertRemaining;
+    for (let step = 0; step < Math.ceil((handoff + 0.1) / SIM_STEP); step += 1) {
+      stepPvpMatch(match, idle, SIM_STEP);
+    }
+    expect(match.bomb.insertRemaining).toBe(0);
+    expect(match.bomb.fuseRemaining).toBeLessThan(PVP.bombFuse);
   });
 
   it('completes a held plant and pays the planter', () => {
@@ -337,9 +411,10 @@ describe('bomb ownership', () => {
     const site = siteCentre('A');
     player.actor.pos.x = site.x;
     player.actor.pos.z = site.z;
+    parkSide(match, 'defend');
     const moneyBefore = player.money;
 
-    const hold = { x: 0, z: 0, sprint: false, throttle: 1, interact: true };
+    const hold = { x: 0, z: 0, sprint: false, throttle: 1 };
     const steps = Math.ceil((PVP.plantTime + 0.1) / SIM_STEP);
     for (let step = 0; step < steps; step += 1) stepPvpMatch(match, hold, SIM_STEP);
     expect(match.bomb.status).toBe('planted');
