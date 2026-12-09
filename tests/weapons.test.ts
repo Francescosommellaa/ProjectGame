@@ -33,11 +33,29 @@ describe('weapon roster', () => {
     }
   });
 
-  it('prices short blades by strength', () => {
-    const blades = WEAPONS.filter((w) => w.category === 'shortBlade').sort((a, b) => a.price - b.price);
-    for (let i = 1; i < blades.length; i += 1) {
-      expect(blades[i].stats.damage).toBeGreaterThanOrEqual(blades[i - 1].stats.damage);
-    }
+  it('prices founder tiers by strength inside a comparable class', () => {
+    // A shotgun is not a stronger SMG: compare guns that answer the same job.
+    const vipera = weaponById('sidearm-1');
+    const mangusta = weaponById('sidearm-2');
+    expect(mangusta.price).toBeGreaterThan(vipera.price);
+    expect(mangusta.stats.damage).toBeGreaterThan(vipera.stats.damage);
+
+    const fiamma = weaponById('short-1');
+    const tempesta = weaponById('short-2');
+    expect(tempesta.price).toBeGreaterThan(fiamma.price);
+    expect(tempesta.stats.damage).toBeGreaterThan(fiamma.stats.damage);
+
+    const gheppio = weaponById('sniper-1');
+    const falco = weaponById('sniper-2');
+    const ciclone = weaponById('sniper-3');
+    expect(falco.price).toBeGreaterThan(gheppio.price);
+    expect(ciclone.price).toBeGreaterThan(falco.price);
+    expect(falco.stats.damage).toBeGreaterThan(gheppio.stats.damage);
+    expect(ciclone.stats.damage).toBeGreaterThan(falco.stats.damage);
+
+    // The long rifle costs more range and precision, never less.
+    expect(weaponById('mid-2').price).toBeGreaterThan(weaponById('mid-1').price);
+    expect(weaponById('mid-2').stats.reach).toBeGreaterThan(weaponById('mid-1').stats.reach);
   });
 
   it('exposes shields and abilities within the agreed limits', () => {

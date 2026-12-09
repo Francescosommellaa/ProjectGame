@@ -1,9 +1,12 @@
 import {
   ABILITIES,
+  DEFAULT_WEAPON_ID,
   ECONOMY,
   SHIELDS,
   WEAPONS,
   fireCycleSeconds,
+  shieldById,
+  weaponById,
   type AbilityDef,
   type ShieldDef,
   type WeaponDef,
@@ -173,6 +176,7 @@ export function createBuyPanel(): BuyPanel {
   let matchRef: PvpMatch | null = null;
   let playerRef: Combatant | null = null;
   let lastSignature = '';
+  let lastRosterSignature = '';
 
   const shell = document.createElement('div');
   shell.id = 'buyPanel';
@@ -230,6 +234,10 @@ export function createBuyPanel(): BuyPanel {
 
   head.append(heading, timer, money, close);
 
+  const roster = document.createElement('div');
+  roster.className = 'buy-roster';
+  roster.setAttribute('aria-label', 'Crediti e dotazione della squadra');
+
   const tabs = document.createElement('div');
   tabs.className = 'buy-tabs';
   tabs.setAttribute('role', 'tablist');
@@ -263,7 +271,7 @@ export function createBuyPanel(): BuyPanel {
   footPhase.textContent = 'Acquisti attivi solo in preparazione';
   foot.append(footHint, footPhase);
 
-  menu.append(head, tabs, grid, foot);
+  menu.append(head, roster, tabs, grid, foot);
   overlay.append(menu);
   shell.append(toggle, overlay);
 
@@ -277,6 +285,58 @@ export function createBuyPanel(): BuyPanel {
     ].join('|');
   }
 
+  /** Shield refund is prorated on the protection still standing. */
+  function shieldRefund(player: Combatant, shield: ShieldDef): number {
+    const left = Math.max(0, Math.min(shield.hp, player.actor.hp - 100));
+    return Math.round((shield.price * left) / Math.max(1, shield.hp));
+  }
+
+  function gearLabel(combatant: Combatant): string {
+    const weapon = weaponById(combatant.weaponId).name;
+    const shield = combatant.shieldId === 'none' ? 'No scudo' : shieldById(combatant.shieldId).name;
+    return `${weapon} · ${shield}`;
+  }
+
+  function rosterSignature(match: PvpMatch, player: Combatant): string {
+    return match.skirmish.combatants
+      .filter((combatant) => combatant.team === player.team)
+      .map((combatant) => `${combatant.id}:${combatant.money}:${combatant.weaponId}:${combatant.shieldId}`)
+      .join('|');
+  }
+
+  /** Personal credits, teammate credits, what each body is carrying. */
+  function renderRoster(match: PvpMatch, player: Combatant): void {
+    roster.replaceChildren();
+    for (const combatant of match.skirmish.combatants) {
+      if (combatant.team !== player.team) continue;
+      const row = document.createElement('span');
+      row.className = 'buy-roster-row';
+      row.dataset.self = String(combatant.id === player.id);
+
+      const name = document.createElement('span');
+      name.className = 'buy-roster-name';
+      name.textContent = combatant.id === player.id ? 'Tu' : combatant.name;
+      const moneyLabel = document.createElement('span');
+      moneyLabel.className = 'buy-roster-money';
+      moneyLabel.textContent = `${combatant.money} $`;
+      const gear = document.createElement('span');
+      gear.className = 'buy-roster-gear';
+      gear.textContent = gearLabel(combatant);
+      row.append(name, moneyLabel, gear);
+      roster.append(row);
+    }
+  }
+
+  /** Minimum next-round income and the loss bonus, from the live economy. */
+  function nextRoundText(match: PvpMatch, player: Combatant): string {
+    if (match.period === 'overtime') {
+      return `Prossimo round: ${ECONOMY.overtimeMoney} $ (overtime)`;
+    }
+    const streak = match.lossStreak[player.team];
+    const loss = streak === 0 ? ECONOMY.lossFirst : ECONOMY.lossRepeat;
+    return `Prossimo round: min ${ECONOMY.survivorReduced} $ · sconfitta ${loss} $`;
+  }
+
   function weaponCard(
     w: WeaponDef,
     match: PvpMatch,
@@ -286,6 +346,8 @@ export function createBuyPanel(): BuyPanel {
     const equipped = player.weaponId === w.id;
     const allowed = w.side === 'both' || w.side === side;
     const affordable = player.money >= w.price;
+    // One gun at a time: the held weapon must be sold first.
+    const holdingOther = player.weaponId !== DEFAULT_WEAPON_ID && !equipped;
 
     const root = document.createElement('div');
     root.className = 'buy-card';
@@ -295,7 +357,7 @@ export function createBuyPanel(): BuyPanel {
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'buy-card-main';
-    main.disabled = equipped || !affordable || !allowed;
+    main.disabled = equipped || !affordable || !allowed || holdingOther;
     main.setAttribute(
       'aria-label',
       `${w.name}, ${priceLabel(w.price)}${equipped ? ', in uso' : ''}`,
@@ -324,9 +386,11 @@ export function createBuyPanel(): BuyPanel {
       ? 'In uso'
       : !allowed
         ? 'Non disp.'
-        : !affordable
-          ? 'Fondi insuff.'
-          : '';
+        : holdingOther
+          ? 'Vendi prima'
+          : !affordable
+            ? 'Fondi insuff.'
+            : '';
     cardFoot.append(price, state);
 
     main.append(icon, name, meta, cardFoot);
@@ -337,11 +401,11 @@ export function createBuyPanel(): BuyPanel {
     });
     root.append(main);
 
-    if (equipped && w.id !== 'sidearm-0') {
+    if (equipped && w.id !== DEFAULT_WEAPON_ID) {
       const sell = document.createElement('button');
       sell.type = 'button';
       sell.className = 'buy-sell';
-      sell.textContent = 'Vendi';
+      sell.textContent = `Vendi +${w.price} $`;
       sell.setAttribute('aria-label', `Vendi ${w.name}`);
       sell.addEventListener('click', () => {
         if (!sellWeapon(match, player.id)) return;
@@ -400,10 +464,11 @@ export function createBuyPanel(): BuyPanel {
     root.append(main);
 
     if (equipped && sh.id !== 'none') {
+      const refund = shieldRefund(player, sh);
       const sell = document.createElement('button');
       sell.type = 'button';
       sell.className = 'buy-sell';
-      sell.textContent = 'Vendi';
+      sell.textContent = `Vendi +${refund} $`;
       sell.setAttribute('aria-label', `Vendi ${sh.name}`);
       sell.addEventListener('click', () => {
         if (!sellShield(match, player.id)) return;
@@ -482,7 +547,7 @@ export function createBuyPanel(): BuyPanel {
       const sell = document.createElement('button');
       sell.type = 'button';
       sell.className = 'buy-sell';
-      sell.textContent = 'Vendi';
+      sell.textContent = `Vendi +${ab.price} $`;
       sell.setAttribute('aria-label', `Vendi ${ab.name}`);
       sell.addEventListener('click', () => {
         if (!sellAbility(match, player.id, ab.id)) return;
@@ -528,6 +593,8 @@ export function createBuyPanel(): BuyPanel {
       button.setAttribute('aria-selected', String(id === activeTab));
     }
     lastSignature = signature(player);
+    lastRosterSignature = rosterSignature(match, player);
+    renderRoster(match, player);
   }
 
   function setOpen(next: boolean): void {
@@ -553,6 +620,8 @@ export function createBuyPanel(): BuyPanel {
     if (timer.textContent !== timerText) timer.textContent = timerText;
     const moneyText = `${player.money} $`;
     if (money.textContent !== moneyText) money.textContent = moneyText;
+    const nextText = nextRoundText(match, player);
+    if (footPhase.textContent !== nextText) footPhase.textContent = nextText;
   }
 
   function update(match: PvpMatch, player: Combatant, state: BuyPanelState): void {
@@ -584,7 +653,8 @@ export function createBuyPanel(): BuyPanel {
     toggle.hidden = open;
 
     const nextSignature = signature(player);
-    if (nextSignature !== lastSignature) {
+    const nextRoster = rosterSignature(match, player);
+    if (nextSignature !== lastSignature || nextRoster !== lastRosterSignature) {
       lastSignature = nextSignature;
       rebuild();
     }

@@ -136,20 +136,20 @@ export const WEAPONS: readonly WeaponDef[] = Object.freeze([
   { id: 'sidearm-2', name: 'Mangusta', category: 'sidearm', weaponClass: 'pistol', side: 'both', price: 800, ranged: true, stats: { ...S, damage: 34, damageFalloff: 0.65, reach: 7.5, halfAngle: 0.045, cooldown: 0.07, ammo: 7, reloadTime: 1.5, windup: 0.20, active: 0.03, recovery: 0.10, knockbackForce: 0.9, moveSpeedMult: 0.95 }, visual: { silhouette: 'pistol', accent: 0xff6a58, length: 0.62 } },
 
   // SMG: high fire rate, close range, spread. Four to five hits.
-  { id: 'short-1', name: 'Fiamma', category: 'shortBlade', weaponClass: 'smg', side: 'both', price: 500, ranged: true, stats: { ...S, damage: 20, damageFalloff: 0.3, reach: 6.0, halfAngle: 0.10, cooldown: 0.05, ammo: 30, reloadTime: 1.5, windup: 0.06, active: 0.03, recovery: 0.06, knockbackForce: 0.3, moveSpeedMult: 1.0, pellets: 1, spread: 0.05 }, visual: { silhouette: 'smg', accent: 0xffa040, length: 0.7 } },
-  { id: 'short-2', name: 'Tempesta', category: 'shortBlade', weaponClass: 'smg', side: 'both', price: 800, ranged: true, stats: { ...S, damage: 25, damageFalloff: 0.4, reach: 6.8, halfAngle: 0.075, cooldown: 0.04, ammo: 26, reloadTime: 1.6, windup: 0.05, active: 0.03, recovery: 0.06, knockbackForce: 0.35, moveSpeedMult: 0.97, pellets: 1, spread: 0.03 }, visual: { silhouette: 'smg', accent: 0xc084fc, length: 0.75 } },
-  { id: 'short-3', name: 'Pompa', category: 'shortBlade', weaponClass: 'shotgun', side: 'both', price: 1100, ranged: true, stats: { ...S, damage: 110, damageFalloff: 0.5, reach: 5.5, halfAngle: 0.16, cooldown: 0.40, ammo: 6, reloadTime: 2.2, windup: 0.16, active: 0.05, recovery: 0.24, knockbackForce: 1.2, moveSpeedMult: 0.92, pellets: 5, spread: 0.22 }, visual: { silhouette: 'smg', accent: 0xf472b6, length: 0.8 } },
+  { id: 'short-1', name: 'Fiamma', category: 'shortBlade', weaponClass: 'smg', side: 'both', price: 950, ranged: true, stats: { ...S, damage: 20, damageFalloff: 0.3, reach: 6.0, halfAngle: 0.10, cooldown: 0.05, ammo: 30, reloadTime: 1.5, windup: 0.06, active: 0.03, recovery: 0.06, knockbackForce: 0.3, moveSpeedMult: 1.0, pellets: 1, spread: 0.05 }, visual: { silhouette: 'smg', accent: 0xffa040, length: 0.7 } },
+  { id: 'short-2', name: 'Tempesta', category: 'shortBlade', weaponClass: 'smg', side: 'both', price: 1400, ranged: true, stats: { ...S, damage: 25, damageFalloff: 0.4, reach: 6.8, halfAngle: 0.075, cooldown: 0.04, ammo: 26, reloadTime: 1.6, windup: 0.05, active: 0.03, recovery: 0.06, knockbackForce: 0.35, moveSpeedMult: 0.97, pellets: 1, spread: 0.03 }, visual: { silhouette: 'smg', accent: 0xc084fc, length: 0.75 } },
+  { id: 'short-3', name: 'Pompa', category: 'shortBlade', weaponClass: 'shotgun', side: 'both', price: 850, ranged: true, stats: { ...S, damage: 110, damageFalloff: 0.5, reach: 5.5, halfAngle: 0.16, cooldown: 0.40, ammo: 6, reloadTime: 2.2, windup: 0.16, active: 0.05, recovery: 0.24, knockbackForce: 1.2, moveSpeedMult: 0.92, pellets: 5, spread: 0.22 }, visual: { silhouette: 'smg', accent: 0xf472b6, length: 0.8 } },
 
   // Rifles: balanced, medium range. Two to three hits.
-  { id: 'mid-1', name: 'Venti', category: 'midBlade', weaponClass: 'rifle', side: 'both', price: 900, ranged: true, stats: { ...S, damage: 52, damageFalloff: 0.55, reach: 9.5, halfAngle: 0.04, cooldown: 0.08, ammo: 16, reloadTime: 1.7, windup: 0.14, active: 0.04, recovery: 0.16, knockbackForce: 0.5, moveSpeedMult: 0.94 }, visual: { silhouette: 'rifle', accent: 0x4ad9e8, length: 1.1 } },
-  { id: 'mid-2', name: 'Lunare', category: 'midBlade', weaponClass: 'rifle', side: 'both', price: 1400, ranged: true, stats: { ...S, damage: 44, damageFalloff: 0.65, reach: 11.0, halfAngle: 0.03, cooldown: 0.09, ammo: 12, reloadTime: 1.9, windup: 0.15, active: 0.04, recovery: 0.16, knockbackForce: 0.7, moveSpeedMult: 0.91 }, visual: { silhouette: 'rifle', accent: 0x60a5fa, length: 1.25 } },
+  { id: 'mid-1', name: 'Venti', category: 'midBlade', weaponClass: 'rifle', side: 'both', price: 1800, ranged: true, stats: { ...S, damage: 52, damageFalloff: 0.55, reach: 9.5, halfAngle: 0.04, cooldown: 0.08, ammo: 16, reloadTime: 1.7, windup: 0.14, active: 0.04, recovery: 0.16, knockbackForce: 0.5, moveSpeedMult: 0.94 }, visual: { silhouette: 'rifle', accent: 0x4ad9e8, length: 1.1 } },
+  { id: 'mid-2', name: 'Lunare', category: 'midBlade', weaponClass: 'rifle', side: 'both', price: 2500, ranged: true, stats: { ...S, damage: 44, damageFalloff: 0.65, reach: 11.0, halfAngle: 0.03, cooldown: 0.09, ammo: 12, reloadTime: 1.9, windup: 0.15, active: 0.04, recovery: 0.16, knockbackForce: 0.7, moveSpeedMult: 0.91 }, visual: { silhouette: 'rifle', accent: 0x60a5fa, length: 1.25 } },
   // Marksman: two hits, slow, precise. The high-damage rifle.
-  { id: 'mid-3', name: 'Boia', category: 'midBlade', weaponClass: 'marksman', side: 'both', price: 2000, ranged: true, stats: { ...S, damage: 62, damageFalloff: 0.7, reach: 12.0, halfAngle: 0.025, cooldown: 0.11, ammo: 8, reloadTime: 2.0, windup: 0.26, active: 0.05, recovery: 0.20, knockbackForce: 1.0, moveSpeedMult: 0.86 }, visual: { silhouette: 'rifle', accent: 0xa78bfa, length: 1.35 } },
+  { id: 'mid-3', name: 'Boia', category: 'midBlade', weaponClass: 'marksman', side: 'both', price: 2700, ranged: true, stats: { ...S, damage: 62, damageFalloff: 0.7, reach: 12.0, halfAngle: 0.025, cooldown: 0.11, ammo: 8, reloadTime: 2.0, windup: 0.26, active: 0.05, recovery: 0.20, knockbackForce: 1.0, moveSpeedMult: 0.86 }, visual: { silhouette: 'rifle', accent: 0xa78bfa, length: 1.35 } },
 
   // Snipers: long range, high damage, slow, narrow. One to two hits.
   { id: 'sniper-1', name: 'Gheppio', category: 'sniper', weaponClass: 'sniper', side: 'both', price: 1000, ranged: true, stats: { ...S, damage: 63, damageFalloff: 0.92, reach: 17.0, halfAngle: 0.012, cooldown: 0.15, ammo: 6, reloadTime: 2.2, windup: 0.30, active: 0.06, recovery: 0.24, knockbackForce: 1.3, moveSpeedMult: 0.90 }, visual: { silhouette: 'sniper', accent: 0x34d399, length: 1.5 } },
-  { id: 'sniper-2', name: 'Falco', category: 'sniper', weaponClass: 'sniper', side: 'both', price: 1500, ranged: true, stats: { ...S, damage: 100, damageFalloff: 0.9, reach: 18.5, halfAngle: 0.011, cooldown: 0.18, ammo: 5, reloadTime: 2.4, windup: 0.55, active: 0.07, recovery: 0.35, knockbackForce: 1.1, moveSpeedMult: 0.89 }, visual: { silhouette: 'sniper', accent: 0x22d3ee, length: 1.7 } },
-  { id: 'sniper-3', name: 'Ciclone', category: 'sniper', weaponClass: 'sniper', side: 'both', price: 2500, ranged: true, stats: { ...S, damage: 130, damageFalloff: 0.95, reach: 22.0, halfAngle: 0.009, cooldown: 0.22, ammo: 4, reloadTime: 2.7, windup: 0.72, active: 0.08, recovery: 0.42, knockbackForce: 2.0, moveSpeedMult: 0.82 }, visual: { silhouette: 'sniper', accent: 0xfbbf24, length: 1.9 } },
+  { id: 'sniper-2', name: 'Falco', category: 'sniper', weaponClass: 'sniper', side: 'both', price: 2200, ranged: true, stats: { ...S, damage: 100, damageFalloff: 0.9, reach: 18.5, halfAngle: 0.011, cooldown: 0.18, ammo: 5, reloadTime: 2.4, windup: 0.55, active: 0.07, recovery: 0.35, knockbackForce: 1.1, moveSpeedMult: 0.89 }, visual: { silhouette: 'sniper', accent: 0x22d3ee, length: 1.7 } },
+  { id: 'sniper-3', name: 'Ciclone', category: 'sniper', weaponClass: 'sniper', side: 'both', price: 3900, ranged: true, stats: { ...S, damage: 130, damageFalloff: 0.95, reach: 22.0, halfAngle: 0.009, cooldown: 0.22, ammo: 4, reloadTime: 2.7, windup: 0.72, active: 0.08, recovery: 0.42, knockbackForce: 2.0, moveSpeedMult: 0.82 }, visual: { silhouette: 'sniper', accent: 0xfbbf24, length: 1.9 } },
 ]);
 
 /**
@@ -172,16 +172,36 @@ export const ABILITIES: readonly AbilityDef[] = Object.freeze([
   { id: 'def-heal', name: 'Cura', side: 'defense', family: 'supporto', price: 300, description: 'Recupera 40 punti vita in 2 secondi.', implemented: false },
 ]);
 
+/**
+ * Mobile-first economy. Credits are accelerated so a short match still grows
+ * pistol, eco, force, half and full buys. The loss bonus is flat at the second
+ * and later defeats: a team that loses the pistol round can force round two or
+ * save for a full buy on round three. Overtime pays a fixed 4.500 every round.
+ */
 export const ECONOMY = {
+  /** Credits at match start, after halftime and after a full reset. */
   startMoney: 800,
-  maxMoney: 9000,
+  /** Hard cap, credits never grow past it. */
+  maxMoney: 7000,
   winRound: 3000,
-  lossBase: 1400,
-  lossStep: 500,
-  lossMax: 3400,
-  kill: 300,
+  /** First consecutive defeat. */
+  lossFirst: 2400,
+  /** Second and later consecutive defeats. */
+  lossRepeat: 2900,
+  /**
+   * Reduced reward for a survivor whose roster lost without reaching its
+   * objective: attackers who did not plant, defenders who took a detonation.
+   * It replaces the loss bonus for that body, it is not added to it.
+   */
+  survivorReduced: 1000,
+  /** Downing hit credit, once per victim per round. */
+  kill: 200,
+  /** Plant credit, every attacker, once per round. */
   plant: 300,
-  defuse: 300,
+  /** Defusing pays nothing: the round win is the reward. */
+  defuse: 0,
+  /** Fixed credits for every overtime round; the loadout is fresh too. */
+  overtimeMoney: 4500,
   maxAbilities: 3,
   /** Preparation clock, seconds. Mirrors PVP.buyPhase; checked by a test. */
   buyPhaseSeconds: 10,

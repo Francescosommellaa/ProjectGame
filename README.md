@@ -24,23 +24,27 @@ npm run build
 **Implementato e verificato**
 
 - **Round competitivo completo in locale**: macchina a stati esplicita (`preparation`, `combat`,
-  `postPlant`, `roundEnd`, `sideSwap`, `matchEnd`), timer, punteggio per squadra, **prima a 7**,
-  cambio lato dopo 6 round, **overtime sul 6-6 con cambio lato a ogni round e vittoria a +2**.
+  `postPlant`, `roundEnd`, `sideSwap`, `matchEnd`), timer, punteggio per squadra, **prima a 5**,
+  cambio lato dopo 4 round, **overtime sul 4-4 con cambio lato a ogni round e vittoria a +2**.
 - **Schermata di fine partita**: vittoria/sconfitta, punteggio, eliminazioni/morti/assist per
   giocatore, totali di squadra, «Nuova partita» e «Torna all'hub». La simulazione si ferma
   definitivamente: nessun round riparte da solo e nessuna penalità viene applicata.
-- **Bomba**: portatore reale, caduta alla morte, raccolta volontaria, piantagione di 4 s solo nei
-  siti e solo dal portatore, disinnesco di 5 s, interruzioni per movimento/morte/rilascio.
-- **Cambio lato e overtime**: al round 6 si invertono lati, economia ed equipaggiamento; sul 6-6
-  entrambe le squadre ripartono con la stessa disponibilità economica.
+- **Carta dell'Eco**: portatore reale, caduta alla morte, raccolta automatica da parte degli
+  attaccanti, inserimento automatico di 3 s nei siti, handoff di 0,5 s, disinnesco automatico di
+  5 s. Nessun pulsante dedicato: stare nell'area è l'intera azione.
+- **Cambio lato e overtime**: al round 4 si invertono lati, economia ed equipaggiamento; sul 4-4
+  l'overtime dà 4.500 crediti e un loadout pulito a ogni round, con cambio lato a ogni round.
 - **Fase acquisti** di 10 s: nessun colpo, nessun danno, nessuna abilità, nessuna interazione con la
   bomba e nessuna informazione sugli avversari. Barriere reali agli spawn (collisione della
   simulazione, non un limite di UI) chiudono ogni uscita finché il countdown non scade; lo stesso
-  tick chiude il negozio, rimuove le barriere e avvia i 120 s di round. Il negozio vende armi e
+  tick chiude il negozio, rimuove le barriere e avvia i 90 s di round. Il negozio vende armi e
   scudi; le abilità non ancora simulate non sono in vendita.
-- **Economia**: 800 iniziali, 3.000 per round vinto, bonus sconfitta progressivo, 300 per
-  eliminazione (assegnata una volta a chi mette KO), 300 per piantagione/disinnesco, tetto 9.000.
-  Munizioni e ricarica sono legate all'arma: cambiarle in acquisto resetta caricatore e ricarica.
+- **Economia mobile**: 800 iniziali, tetto 7.000, 3.000 per round vinto, 2.400 alla prima sconfitta
+  e 2.900 dalla seconda, 1.000 ai sopravvissuti che non raggiungono l'obiettivo. Eliminazione 200;
+  piantagione 300 a ogni attaccante; disinnesco 0. Il negozio mostra crediti dei compagni,
+  dotazione, rimborsi e il minimo del round successivo. I bot comprano con gli stessi prezzi e
+  crediti, con un piano di squadra (pistol, eco, half, force, full). Munizioni e ricarica sono
+  legate all'arma; un'arma tenuta va venduta prima di comprarne un'altra.
 - **Squadre**: identità (`alpha`/`bravo`) separata dal ruolo (`attack`/`defend`); roster e spawn si
   scambiano al cambio lato, la rosta no.
 - **PWA installabile**: manifest fullscreen con icone 192/512 + maskable, `display_override`,
@@ -78,7 +82,6 @@ npm run build
 | Movimento | stick sinistro (destro se invertiti) | WASD / frecce |
 | Mira + attacco | stick destro, puntalo e tienilo | mouse, Spazio o J in tenuta |
 | Passo / Scatto | pulsante Passo: tocca = passo, tieni = scatto | Shift: tocca = passo, tieni = scatto |
-| Azione bomba (raccogli / pianta / disinnesca) | pulsante contestuale, tieni premuto | E in tenuta |
 | Negozio | pulsante Acquisto | B |
 | Menu partita | pulsante Menu | Esc |
 | Banco personaggio | pulsante Personaggio | C |
@@ -99,12 +102,12 @@ tests/           contratti e simulazione
 docs/            brief, decisioni, architettura, arte, personaggio, roadmap, regolamento
 ```
 
-## Verifiche eseguite (8 dicembre 2026)
+## Verifiche eseguite (9 dicembre 2026)
 
 - `npm run typecheck` → 0 errori.
-- `npm test` → **156 test verdi, 15 file** (viewport, movimento, stamina, combattimento, armi e
-  munizioni, economia, macchina del round, bomba, cambio lato, overtime, statistiche, penalità,
-  AFK, PWA, mappa, visibilità, bot, contratti materiali/personaggio).
+- `npm test` → **213 test verdi, 19 file** (viewport, movimento, stamina, combattimento, armi e
+  munizioni, prezzi founder, economia e scenari di partita, macchina del round, bomba, cambio lato,
+  overtime, statistiche, penalità, AFK, PWA, mappa, visibilità, bot, contratti materiali/personaggio).
 - `npm run build` → build di produzione riuscita (warning noto: chunk > 500 kB).
 - Verifica funzionale in browser con viewport mobile simulata e modalità app simulata; nessun
   dispositivo fisico disponibile.

@@ -244,8 +244,10 @@ dell'armeria coincida con il ciclo eseguito.
   (90 s di round, 40 s di fusibile, 10 s di acquisti, 3 s di inserimento).
 - Feedback del talismano: le bande sonore e luminose sono sincronizzate per costruzione (stessa
   funzione `bombFeedback`), ma intensità e volume non sono stati ascoltati su un telefono vero.
-- Economia: i numeri sono quelli del regolamento, non il risultato di una simulazione economica. Non
-  esiste ancora una misura di quanto spesso una squadra possa "forzare" senza soldi.
+- Economia: gli scenari headless coprono 5-0, 5-3, rimonta da 0-3, quattro sconfitte, overtime,
+  force buy riuscito e fallito, conservazione dell'equipaggiamento e acquisti coordinati dei bot
+  (`tests/economy.test.ts`). Manca il playtest umano: la sensazione di "poter forzare" con pochi
+  crediti non è stata giocata da persone.
 - Abilità: nessun dato, perché nessuna è simulata.
 - Passo: durata, costo 18, cooldown 0,52 s e sterzata 9 rad/s sono tarati a ragionamento e verificati
   solo headless. La curva reale va provata con un pollice vero prima di dichiararla definitiva.
@@ -266,18 +268,41 @@ sensazioni: il playtest dei tempi resta da fare.
 | Raggio di disinnesco / raccolta | 2,5 m / 2,0 m |
 | Fusibile | 40 s |
 | Scudo leggero / pesante | +15 / +25 punti vita |
-| Freeze fine round / cambio lato / fine partita | 3 s / 2,5 s / 6 s |
-| Round per vincere | 7 |
-| Cambio lato | dopo 6 round complessivi; economia e loadout azzerati |
-| Regolamentari massimi | 12 round (6-6 compreso) |
+| Freeze fine round / cambio lato / fine partita | 3 s / 2,5 s / nessun ritorno automatico |
+| Round per vincere | 5 |
+| Cambio lato | dopo 4 round complessivi; economia e loadout azzerati |
+| Regolamentari massimi | 8 round (4-4 compreso) |
 | Overtime | cambio lato a ogni round; vince chi ha +2 |
-| Economia all'ingresso in overtime | entrambe le squadre a 800 |
-| Denaro iniziale / tetto | 800 / 9.000 |
-| Vittoria round / sconfitta | 3.000 / 1.400 + 500 per sconfitta consecutiva (max 3.400) |
-| Eliminazione / piantagione / disinnesco | 300 / 300 / 300 |
+| Economia overtime | 4.500 crediti e loadout pulito a ogni round |
+| Denaro iniziale / tetto | 800 / 7.000 |
+| Vittoria round / sconfitta | 3.000 / 2.400 alla prima, 2.900 dalla seconda |
+| Eliminazione / piantagione / disinnesco | 200 / 300 a ogni attaccante / 0 |
+| Ridotta sopravvissuti senza obiettivo | 1.000 al posto del bonus sconfitta |
 | Abilità massime | 3 (nessuna in vendita finché non simulata) |
 
 Scelte che evitano exploit noti: il credito di eliminazione va solo a chi mette KO e una volta sola per
-bersaglio; lo scudo non è impilabile; il denaro non si perde mai; chi resta vivo mantiene l'arma, chi
-muore la perde; l'acquisto è chiuso fuori dalla preparazione. Un test dedicato verifica che vendere e
-ricomprare non generi denaro e che una ricarica in corso non sopravviva al cambio d'arma.
+bersaglio; la piantagione paga una volta l'intera roster attaccante; il disinnesco non ha un bonus
+separato; lo scudo non è impilabile e si rimborsa solo per i punti ancora integri; il denaro non si
+perde mai; chi resta vivo mantiene arma, scudo residuo e abilità non usate, chi muore perde arma e
+scudo ma non crediti e abilità; un'arma tenuta va venduta prima di comprarne un'altra; l'acquisto è
+chiuso fuori dalla preparazione. I test verificano che vendere e ricomprare non generi denaro, che una
+ricarica in corso non sopravviva al cambio d'arma e che nessuna transazione si ripeta.
+
+### Simulazioni economiche (9 dicembre 2026)
+
+Headless, con la stessa simulazione del gioco (`tests/economy.test.ts`):
+
+| Scenario | Esito misurato |
+| --- | --- |
+| Pistol round perso, force buy | 3.200 crediti; Venti + scudo leggero = 2.200, restano 1.000 |
+| Force buy fallito | 1.000 + 2.900 = 3.900: il full buy (Lunare + pesante, 3.300) resta possibile |
+| Eco al secondo round, sconfitta | 3.200 + 2.900 = 6.100: full buy al terzo round |
+| Quattro sconfitte | 3.200 → 6.100 → tetto 7.000 → 7.000; al cambio lato si riparte da 800 |
+| 5-0, 5-3, rimonta 0-3 → 5-3 | partite complete concluse dalla simulazione |
+| Overtime 4-4 → 6-4 / 7-5 | 4.500 a ogni round, cambio lato a ogni round |
+| Bot dopo il pistol round | tutta la roster passa a Venti + scudo leggero nello stesso round |
+
+Nessuna strategia è sistematicamente dominante con questi numeri: force buy e risparmio arrivano
+entrambi al full buy, il tetto impedisce accumuli illimitati e una squadra che perde il pistol round
+non resta senza opzioni. Resta un limite dichiarato: nessuna partita è stata giocata da umani, quindi
+il ritmo reale delle decisioni economiche non è misurato.

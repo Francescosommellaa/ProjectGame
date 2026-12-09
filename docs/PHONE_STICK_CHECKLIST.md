@@ -78,12 +78,15 @@ Il cloud browser (~4 FPS) non è sufficiente per validare sensazione e timing.
 - [ ] Ruotare il telefono durante una partita: nessun layout rotto; l’orientamento consigliato resta orizzontale.
 - [ ] Ricaricare l’app installata con la rete assente dopo la prima apertura: l’app shell si apre e la partita mostra un errore onesto, non una schermata bianca.
 
-## Bomba, round e acquisti
+## Carta, round e acquisti
 
-- [ ] In fase acquisti: nessun colpo parte, il pulsante bomba non fa nulla, non si esce dallo spawn.
-- [ ] Il pulsante contestuale compare solo vicino alla bomba o al sito, e richiede la tenuta (non parte con un tocco singolo).
-- [ ] Muoversi durante la piantagione la interrompe; restare fermi la completa.
-- [ ] Il progresso di piantagione e disinnesco è leggibile e non copre gli stick.
+- [ ] In fase acquisti: nessun colpo parte, nessun tasto dedicato alla carta esiste, non si esce dallo spawn.
+- [ ] Entrare nel sito con la carta: l’inserimento parte da solo; uscire o morire lo azzera; un difensore vivo nel sito lo contesta.
+- [ ] Restare vicino al talismano attivo: il disinnesco parte da solo; uscire, morire o un attaccante nell’area lo azzera.
+- [ ] Il progresso di inserimento e disinnesco è leggibile e non copre gli stick.
+- [ ] Il menù acquisti mostra crediti personali e dei compagni, dotazione, prezzi, rimborsi, countdown e minimo del round successivo.
+- [ ] Comprare un’arma tenuta: il gioco chiede di venderla prima, senza perdere crediti.
+- [ ] Vendere uno scudo danneggiato: il rimborso è proporzionale ai punti rimasti.
 - [ ] Aprire il menu di pausa e restare fermi: l’avviso AFK compare sopra il menu e il conto alla rovescia continua.
 - [ ] A fine partita si torna all’hub senza attesa di penalità.
 

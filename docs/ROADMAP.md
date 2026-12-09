@@ -119,10 +119,11 @@ Fatto e verificato:
   round, cambio lato, fine partita, con overtime. Ogni transizione ha un solo punto di decisione.
 - **Vittoria dopo la piantagione corretta**: eliminare gli attaccanti non assegna più il round ai
   difensori quando la bomba è piantata; solo disinnesco o detonazione chiudono il round.
-- **Cambio lato** dopo esattamente 6 round complessivi (qualunque punteggio) e, in overtime, dopo
+- **Cambio lato** dopo esattamente 4 round complessivi (qualunque punteggio) e, in overtime, dopo
   ogni round; economia ed equipaggiamento azzerati al cambio di metà.
-- **Fine partita definitiva**: prima a 7 round, overtime sul 6-6 con vittoria a +2, stato terminale
-  senza nuovi round automatici, schermata conclusiva con statistiche e due azioni.
+- **Fine partita definitiva**: prima a 5 round, overtime sul 4-4 con vittoria a +2, stato terminale
+  senza nuovi round automatici, schermata conclusiva con statistiche e due azioni. I numeri del
+  formato sono stati poi portati al formato mobile in I3b.
 - **Fase acquisti reale e isolata**: nessun colpo, danno, abilità o interazione con la bomba;
   nessuna informazione sugli avversari; barriere di spawn con collisione vera (sprint e passo
   compresi), rimosse nello stesso tick in cui il negozio chiude e parte il timer di round;
@@ -147,11 +148,40 @@ Fatto e verificato:
 Pendente e dichiarato:
 
 - Autorità server su round e obiettivo: il multiplayer resta non implementato.
-- Formato numerico (prima a 7, cambio lato a 6, overtime a +2): approvato dal founder l'8 dicembre
-  2026; resta da confermare solo se il reset economico debba avvenire anche a ogni cambio lato
-  dell'overtime.
+- Formato numerico: aggiornato dal founder il 9 dicembre 2026 in I3b (prima a 5, cambio lato a 4,
+  overtime sul 4-4 con 4.500 per round).
 - Abilità: contenuto pianificato, non simulato.
 - Verifica su dispositivi fisici: non eseguita.
+
+## I3b — Mobile competitive format ed economia · fatto (9 dic 2026)
+
+Consegna: formato corto e economia accelerata approvati dal founder, senza toccare combattimento,
+armi (statistiche), mappa, layout o direzione artistica.
+
+Fatto e verificato:
+
+- **Formato**: prima a 5, cambio lato dopo esattamente 4 round, 4-4 → overtime, cambio lato a ogni
+  round overtime, vittoria a +2, 4.500 crediti e loadout pulito per round overtime.
+- **Economia**: 800 iniziali, tetto 7.000, vittoria 3.000, prima sconfitta 2.400, seconda e
+  successive 2.900, eliminazione 200, piantagione 300 a ogni attaccante, disinnesco 0, ridotta
+  1.000 per i sopravvissuti senza obiettivo. La vittoria e il cambio lato azzerano la serie.
+- **Equipaggiamento**: una sola arma; sopravvissuti con arma, scudo residuo e abilità non usate;
+  morte perde arma e scudo ma non crediti e abilità; rimborso solo nella finestra acquisti
+  corrente, scudo rimborsato in proporzione; arma tenuta da vendere prima della sostituzione;
+  munizioni e ricarica legate all'arma.
+- **Listino founder applicato** senza modificare le statistiche di combattimento, con validazione
+  automatica di prezzi, TTK e assenza di dominanza a prezzo inferiore.
+- **Bot**: stessi prezzi, crediti e tetto; piano di roster unico (pistol, eco, half, force, full).
+- **Menù acquisti**: crediti personali e dei compagni, dotazione, prezzi, rimborsi, countdown,
+  minimo del round successivo e bonus sconfitta.
+- **Telegraph**: l'arco viene ridisegnato quando un'arma comprata cambia portata e cono.
+- Test: `tests/economy.test.ts` più le regressioni aggiornate di round, acquisti e armi;
+  **213 test verdi su 19 file**, typecheck 0 errori, build di produzione riuscita.
+
+Pendente e dichiarato:
+
+- Playtest umano del ritmo economico e dei force buy.
+- Autorità server su round, economia e acquisti: il multiplayer non è implementato.
 
 ## I2 — Combat · in corso
 

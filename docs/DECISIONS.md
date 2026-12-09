@@ -220,7 +220,11 @@ Conseguenza: `src/sim/teams.ts`, riscrittura di `src/sim/pvp.ts`, HUD e negozio 
 non la fazione. `tests/pvp.test.ts` verifica che dopo tre round i lati non siano cambiati e che il
 quarto sia l'halftime.
 
-## D13 — Formato partita: prima a 7, cambio lato dopo 6, overtime a +2 · 8 dic 2026 · approvata
+## D13 — Formato partita: prima a 7, cambio lato dopo 6, overtime a +2 · 8 dic 2026 · SUPERATA da D18
+
+> **SUPERATA da D18 (9 dicembre 2026).** Il founder ha chiesto il formato mobile: prima a 5, cambio
+> lato dopo 4, overtime sul 4-4 con 4.500 crediti a ogni round. Il testo resta come storia; non
+> descrive la build attuale.
 
 Il founder ha fissato il formato con la brief del match lifecycle. Sostituisce la proposta
 precedente (8 round e overtime a blocchi), che resta leggibile sopra come storia.
@@ -284,8 +288,9 @@ avversari restava disponibile. La preparazione è ora uno stato effettivo del ro
    percezione e nessun target, corpo fermo nello spawn. HUD e minimappa: nessun nemico disegnato.
 3. **Input.** `beginCombat` azzera i buffer di attacco di partita e skirmish e le canalizzazioni:
    un tasto premuto durante gli acquisti non può diventare un colpo al primo tick di combattimento.
-4. **Timer.** I 120 s partono in `beginCombat`, non alla creazione del round; durante il buy
-   `roundRemaining` resta a 120.
+4. **Timer (all'epoca 120 s).** I 120 s partono in `beginCombat`, non alla creazione del round;
+   durante il buy `roundRemaining` resta fermo. Oggi il round dura 90 s (D17/D18): la regola
+   «il timer parte al primo tick di combattimento» resta valida.
 
 Scelta di design: le barriere sono un anello chiuso e non un singolo cancello davanti allo spawn,
 perché Emberhold ha più uscite laterali. Restano coerenti con l'arte (pietra, metallo, campo
@@ -319,7 +324,50 @@ Nuovi moduli: `src/sim/bomb.ts`, `src/sim/ttk.ts`, `src/render/talisman.ts`, `sr
 un telefono non è stato ascoltato; l'audio nasce solo dopo il primo gesto utente, come impone il
 browser.
 
-## D18 — Talismano A sgombro, cespugli e muri continui · 9 dic 2026 · implementata
+## D18 — Formato mobile ed economia accelerata · 9 dic 2026 · implementata
+
+Il founder ha fissato il formato competitivo e l'economia per sessioni mobili brevi. Sostituisce D13
+(formato) e i valori economici precedenti. Nessuna caratteristica di combattimento, mappa, layout o
+direzione artistica è stata modificata.
+
+1. **Formato.** Cerca e Distruggi 4v4, una vita per round, **prima a 5**. Cambio lato una sola volta
+   dopo **esattamente 4 round complessivi**, qualunque sia il punteggio. Il punteggio è della roster.
+   **4-4 → overtime**: cambio lato a ogni round, vittoria con **due round di vantaggio** (6-4, 7-5…),
+   un 5-4 non chiude la partita. Tempi invariati: acquisti 10 s, round 90 s, inserimento 3 s,
+   fusibile 40 s, disinnesco 5 s.
+2. **Economia.** 800 iniziali, tetto 7.000, vittoria 3.000, prima sconfitta 2.400, seconda e
+   successive 2.900, eliminazione 200, piantagione 300 a ogni attaccante, disinnesco 0. Il bonus
+   sconfitta si azzera con la vittoria. Il cambio lato azzera economia, serie di sconfitte e
+   loadout. L'overtime dà **4.500 crediti e un loadout pulito a ogni round**.
+3. **Ricompensa ridotta.** Un attaccante vivo che perde senza piantagione e un difensore vivo che
+   subisce la detonazione ricevono 1.000 al posto del bonus sconfitta. Chi muore riceve il bonus
+   normale; la ridotta non si somma mai al bonus.
+4. **Equipaggiamento.** Una sola arma. Chi sopravvive conserva arma, **punti scudo ancora integri** e
+   abilità consumabili non usate. Chi muore perde arma e scudo, ma conserva crediti e abilità non
+   usate. La vita base torna a 100 a ogni round; lo scudo non si rigenera. Il rimborso esiste solo
+   nella finestra acquisti corrente e solo per la dotazione posseduta in quella finestra: non è un
+   rimborso storico e non è ripetibile. I punti scudo si rimborsano in proporzione a quelli
+   integri. Un'arma tenuta va venduta prima di comprarne un'altra: la sostituzione non distrugge
+   più il valore. Munizioni e ricarica appartengono all'arma.
+5. **Listino founder.** Guardiana 0, Vipera 300, Mangusta 800, Pompa 850, Fiamma 950, Gheppio
+   1.000, Tempesta 1.400, Venti 1.800, Falco 2.200, Lunare 2.500, Boia 2.700, Ciclone 3.900; scudo
+   leggero 400, pesante 800. Statistiche di combattimento invariate. La validazione è automatica
+   (`tests/economy.test.ts`): listino esatto, TTK reale, nessuna pistola/fucile più economico che
+   domini un altro su danno, portata, ciclo e munizioni, acquisti founder compatibili con i redditi.
+6. **Bot.** Stessi prezzi, crediti e tetto del giocatore. La roster sceglie un piano unico dalla
+   media dei crediti (full ≥ 3.300, force ≥ 2.000, half ≥ 1.300, pistol ≥ 700, altrimenti eco),
+   vende l'arma tenuta prima della sostituzione e compra in modo deterministico. I bot non
+   comprano abilità non simulate.
+7. **Menù acquisti.** Crediti personali e dei compagni, dotazione di ogni corpo, prezzi, rimborsi
+   con importo, countdown, minimo del round successivo e bonus sconfitta in corso. Stile invariato.
+
+Conseguenze: `PVP` e `ECONOMY` sono l'unica fonte dei numeri; `src/sim/pvp.ts` applica pagamenti,
+equipaggiamento, piani dei bot e formato; `src/ui/buy.ts` mostra i dati; `src/render/telegraph.ts`
+ridisegna l'arco quando un'arma comprata cambia portata e cono. Test: `tests/pvp.test.ts`,
+`tests/economy.test.ts`, `tests/buy.test.ts`, `tests/buyPhase.test.ts`, `tests/weapons.test.ts`.
+Suite completa: 213 test verdi su 19 file. La partita è ancora locale: il match server non esiste.
+
+## D19 — Talismano A sgombro, cespugli e muri continui · 9 dic 2026 · implementata
 
 L'altare di A era un blocco 3,2 × 3,2 m centrato su (-19, -8): copriva il basamento del talismano.
 
@@ -342,8 +390,7 @@ Limite: le correzioni visive sono verificate su desktop; non c'è ancora una pro
 
 ## Decisioni ancora aperte
 
-1. Timing definitivi del 4v4 (round per vittoria, blocchi overtime) — implementati come in D13, da
-   confermare in playtest.
+1. Timing definitivi del 4v4 — implementati come in D18; resta il playtest umano del ritmo.
 2. Set iniziale di abilità e classi di armi: il brief elenca sei classi come proposta, non come
    decisione finale.
 3. Dissociazione tra corporatura e hitbox: il brief impone che ogni personalizzazione preservi

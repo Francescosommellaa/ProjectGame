@@ -70,23 +70,10 @@ function playRounds(match: PvpMatch, winners: readonly TeamId[]): void {
   for (const winner of winners) playRound(match, winner);
 }
 
-/** Regulation played out to 6-6, so the next round is the first overtime. */
-function sixSix(): PvpMatch {
+/** Regulation played out to 4-4, so the next round is the first overtime. */
+function fourFour(): PvpMatch {
   const match = createPvpMatch(EMBERHOLD);
-  playRounds(match, [
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-  ]);
+  playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
   expect(match.period).toBe('overtime');
   return match;
 }
@@ -193,7 +180,7 @@ describe('buy phase isolation', () => {
     expect(enemyIntelAllowed(match)).toBe(true);
   });
 
-  it('keeps the 120 second round clock frozen for the whole buy phase', () => {
+  it('keeps the 90 second round clock frozen for the whole buy phase', () => {
     const match = createPvpMatch(EMBERHOLD);
     for (let step = 0; step < 599; step += 1) {
       stepPvpMatch(match, idle, SIM_STEP);
@@ -297,9 +284,9 @@ describe('buy phase isolation', () => {
 
   it('repeats the preparation after the side swap and in overtime', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
+    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo']);
 
-    expect(match.roundNumber).toBe(7);
+    expect(match.roundNumber).toBe(5);
     expect(match.sides).toEqual({ alpha: 'defend', bravo: 'attack' });
     expect(match.phase).toBe('preparation');
     expect(match.buyRemaining).toBe(ECONOMY.buyPhaseSeconds);
@@ -321,7 +308,7 @@ describe('buy phase isolation', () => {
     expect(player.actor.pos.z).toBeLessThan(-13);
     expect(match.phase).toBe('preparation');
 
-    const overtime = sixSix();
+    const overtime = fourFour();
     expect(overtime.period).toBe('overtime');
     expect(overtime.phase).toBe('preparation');
     expect(overtime.buyRemaining).toBe(ECONOMY.buyPhaseSeconds);

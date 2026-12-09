@@ -199,6 +199,8 @@ export interface PvpMatch {
   buyRemaining: number;
   /** Target ids already rewarded for a kill this round. */
   rewardedKills: Set<string>;
+  /** True once the plant credit has been paid this round. */
+  plantRewarded: boolean;
   /** Consecutive rounds lost, per roster. */
   lossStreak: Record<TeamId, number>;
 }
@@ -376,12 +378,14 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
     bufferAim: null,
     buyRemaining: ECONOMY.buyPhaseSeconds,
     rewardedKills: new Set<string>(),
+    plantRewarded: false,
     lossStreak: { alpha: 0, bravo: 0 },
   };
   skirmish.armed = false;
   applyRoles(match);
   assignBombCarrier(match);
   setBarriers(match, true);
+  autoBuyBots(match);
   // Bots read the objective through this live reference: the card state is
   // team knowledge, and it is read, never written, by the skirmish step.
   skirmish.objective = match.bomb;
@@ -421,15 +425,31 @@ function assignBombCarrier(match: PvpMatch): void {
   match.bomb.pos = null;
 }
 
-function resetLoadout(combatant: Combatant): void {
+/** Drops the gun and the shield, keeps credits and unused abilities. */
+function resetWeaponAndShield(combatant: Combatant): void {
   combatant.weaponId = DEFAULT_WEAPON_ID;
   combatant.shieldId = 'none';
-  combatant.abilities = [];
   combatant.actor.maxHp = 100;
   combatant.actor.hp = 100;
   combatant.ammo = weaponById(DEFAULT_WEAPON_ID).stats.ammo;
   combatant.reloadTimer = 0;
   combatant.holding = false;
+  combatant.attack.phase = 'idle';
+  combatant.attack.time = 0;
+  combatant.attack.cooldown = 0;
+  combatant.attack.hitIds.length = 0;
+}
+
+function resetLoadout(combatant: Combatant): void {
+  resetWeaponAndShield(combatant);
+  combatant.abilities = [];
+}
+
+/** Shield points still standing on a survivor: the buffer is spent before HP. */
+function shieldPointsLeft(combatant: Combatant): number {
+  if (combatant.shieldId === 'none') return 0;
+  const shield = shieldById(combatant.shieldId);
+  return clamp(combatant.actor.hp - 100, 0, shield.hp);
 }
 
 /**
@@ -438,7 +458,8 @@ function resetLoadout(combatant: Combatant): void {
  */
 function beginRound(match: PvpMatch): void {
   match.roundNumber = match.roundsPlayed + 1;
-  if (match.period === 'overtime') match.overtimeRound += 1;
+  const overtime = match.period === 'overtime';
+  if (overtime) match.overtimeRound += 1;
   else match.overtimeRound = 0;
   match.phase = 'preparation';
   match.phaseTimer = 0;
@@ -449,13 +470,28 @@ function beginRound(match: PvpMatch): void {
   match.explosion = null;
   match.burns.clear();
   match.rewardedKills.clear();
+  match.plantRewarded = false;
   match.damageBy.clear();
   match.buffer = 0;
   match.bufferAim = null;
   match.bomb = createBomb();
 
+  // Loadout economy. A survivor keeps the gun, the shield points that are
+  // still standing and unused abilities; a dead body loses gun and shield but
+  // keeps credits and unused abilities. Overtime is a fresh fixed buy.
+  const wasDead = new Set(match.dead);
   for (const combatant of match.skirmish.combatants) {
-    if (match.dead.has(combatant.id)) resetLoadout(combatant);
+    if (overtime) {
+      resetLoadout(combatant);
+      combatant.money = ECONOMY.overtimeMoney;
+    } else if (wasDead.has(combatant.id)) {
+      resetWeaponAndShield(combatant);
+    } else {
+      const left = shieldPointsLeft(combatant);
+      combatant.shieldId = left > 0 ? combatant.shieldId : 'none';
+      combatant.actor.maxHp = 100 + left;
+      combatant.actor.hp = combatant.actor.maxHp;
+    }
   }
   match.dead.clear();
 
@@ -465,6 +501,66 @@ function beginRound(match: PvpMatch): void {
   assignBombCarrier(match);
   setBarriers(match, true);
   match.skirmish.objective = match.bomb;
+  autoBuyBots(match);
+}
+
+/**
+ * Bot economy. Bots share the same prices, credits, refunds and cap as the
+ * player, and the whole roster follows one plan: full, force, half, pistol or
+ * eco. The plan is read from the roster's average credits, so a team that
+ * loses the pistol round forces or saves together instead of scattering buys.
+ */
+type BuyPlan = 'full' | 'force' | 'half' | 'pistol' | 'eco';
+
+const BOT_BUY: Readonly<
+  Record<Exclude<BuyPlan, 'eco'>, { weapons: readonly string[]; shield: 'heavy' | 'light' }>
+> = Object.freeze({
+  full: { weapons: ['mid-2', 'mid-1', 'short-2', 'short-1', 'sidearm-2', 'sidearm-1'], shield: 'heavy' },
+  force: { weapons: ['mid-1', 'short-1', 'sidearm-2', 'sidearm-1'], shield: 'light' },
+  half: { weapons: ['short-1', 'sidearm-2', 'sidearm-1'], shield: 'light' },
+  pistol: { weapons: ['sidearm-1'], shield: 'light' },
+});
+
+function teamBuyPlan(match: PvpMatch, team: TeamId): BuyPlan {
+  const roster = match.skirmish.combatants.filter((combatant) => combatant.team === team);
+  const average =
+    roster.reduce((total, combatant) => total + combatant.money, 0) / Math.max(1, roster.length);
+  if (average >= 3300) return 'full';
+  if (average >= 2000) return 'force';
+  if (average >= 1300) return 'half';
+  if (average >= 700) return 'pistol';
+  return 'eco';
+}
+
+/** Deterministic roster buys during the preparation window. The player is manual. */
+function autoBuyBots(match: PvpMatch): void {
+  if (!purchaseWindowOpen(match)) return;
+  for (const team of ['alpha', 'bravo'] as TeamId[]) {
+    const plan = teamBuyPlan(match, team);
+    if (plan === 'eco') continue;
+    const tier = BOT_BUY[plan];
+    for (const combatant of match.skirmish.combatants) {
+      if (combatant.team !== team || combatant.faction === 'player' || !isAlive(combatant)) continue;
+
+      const current = weaponById(combatant.weaponId);
+      const budget = combatant.money + current.price;
+      const target = tier.weapons
+        .map((id) => weaponById(id))
+        .find((weapon) => weapon.price > current.price && weapon.price <= budget);
+      if (target) {
+        // The same rule as the player: sell the old gun before the new one.
+        if (combatant.weaponId !== DEFAULT_WEAPON_ID && !sellWeapon(match, combatant.id)) continue;
+        buyWeapon(match, combatant.id, target.id);
+      }
+
+      if (combatant.shieldId !== 'none') continue;
+      const wanted = shieldById(tier.shield);
+      if (combatant.money >= wanted.price) buyShield(match, combatant.id, wanted.id);
+      else if (wanted.id === 'heavy' && combatant.money >= shieldById('light').price) {
+        buyShield(match, combatant.id, 'light');
+      }
+    }
+  }
 }
 
 export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
@@ -524,22 +620,22 @@ function swapSides(match: PvpMatch): void {
 }
 
 /**
- * True when the round that just ended closes the match: first to 7 in
+ * True when the round that just ended closes the match: first to 5 in
  * regulation, two rounds of advantage in overtime.
  */
 function matchIsComplete(match: PvpMatch): boolean {
   if (match.period === 'regulation') {
     return match.scores.alpha >= PVP.roundsToWin || match.scores.bravo >= PVP.roundsToWin;
   }
-  // Overtime is not "first to 7": reaching seven there does not win, only two
-  // rounds of advantage do (7-6 keeps playing, 8-6 ends the match).
+  // Overtime is not "first to 5": reaching five there does not win, only two
+  // rounds of advantage do (5-4 keeps playing, 6-4 ends the match).
   return Math.abs(match.scores.alpha - match.scores.bravo) >= PVP.overtimeWinBy;
 }
 
 /** True when the next round must be played on the other side. */
 function swapIsDue(match: PvpMatch): boolean {
   if (match.roundsPlayed <= 0) return false;
-  // One switch in regulation, after exactly six rounds played.
+  // One switch in regulation, after exactly four rounds played.
   if (match.period === 'regulation') return match.roundsPlayed === PVP.sideSwitchAfterRounds;
   // Overtime switches sides after every single round.
   return true;
@@ -549,8 +645,11 @@ function swapIsDue(match: PvpMatch): boolean {
 function resetEconomyAndLoadout(match: PvpMatch): void {
   for (const combatant of match.skirmish.combatants) {
     resetLoadout(combatant);
-    combatant.money = ECONOMY.startMoney;
+    combatant.money = match.period === 'overtime' ? ECONOMY.overtimeMoney : ECONOMY.startMoney;
   }
+  // A full economy reset also resets the loss series: the first defeat after
+  // halftime or at overtime entry pays the first-loss bonus, not a carry-over.
+  match.lossStreak = { alpha: 0, bravo: 0 };
 }
 
 /**
@@ -575,9 +674,9 @@ function finishMatch(match: PvpMatch): void {
 }
 
 /**
- * A 6-6 regulation opens overtime. Both rosters start from the same money and a
- * fresh loadout, on the side they are already holding; the per-round switch
- * begins after the first overtime round.
+ * A 4-4 regulation opens overtime. Both rosters start from the same 4.500
+ * credits and a fresh loadout, on the side they are already holding; the
+ * per-round switch begins after the first overtime round.
  */
 function enterOvertime(match: PvpMatch): void {
   match.period = 'overtime';
@@ -671,12 +770,22 @@ function endRound(match: PvpMatch, winner: TeamId, reason: string): void {
   const loser = otherTeam(winner);
   match.lossStreak[winner] = 0;
   match.lossStreak[loser] += 1;
-  const lossBonus = Math.min(
-    ECONOMY.lossMax,
-    ECONOMY.lossBase + Math.max(0, match.lossStreak[loser] - 1) * ECONOMY.lossStep,
-  );
+  const lossBonus = match.lossStreak[loser] === 1 ? ECONOMY.lossFirst : ECONOMY.lossRepeat;
+  const planted =
+    match.bomb.status === 'planted' ||
+    match.bomb.status === 'defusing' ||
+    match.bomb.status === 'defused' ||
+    match.bomb.status === 'exploded';
   for (const combatant of match.skirmish.combatants) {
-    const payout = combatant.team === winner ? ECONOMY.winRound : lossBonus;
+    let payout: number = ECONOMY.winRound;
+    if (combatant.team !== winner) {
+      const role = roleOfTeam(match, combatant.team);
+      // A survivor whose roster failed its objective is paid the reduced
+      // reward instead of the loss bonus: attackers that never planted, or
+      // defenders that took the detonation.
+      const failedObjective = role === 'attack' ? !planted : reason === 'bomb exploded';
+      payout = isAlive(combatant) && failedObjective ? ECONOMY.survivorReduced : lossBonus;
+    }
     combatant.money = moneyCap(combatant.money + payout);
   }
 }
@@ -747,7 +856,15 @@ export function plantBomb(
   bomb.plantContested = false;
   bomb.defuseContested = false;
   planter.holding = false;
-  planter.money = moneyCap(planter.money + ECONOMY.plant);
+  // The plant pays every attacker once: the insertion is a team objective, not
+  // a solo bounty, and the flag prevents a second payment per round.
+  if (!match.plantRewarded) {
+    match.plantRewarded = true;
+    for (const combatant of match.skirmish.combatants) {
+      if (roleOfTeam(match, combatant.team) !== 'attack') continue;
+      combatant.money = moneyCap(combatant.money + ECONOMY.plant);
+    }
+  }
   match.phase = 'postPlant';
   return true;
 }
@@ -902,6 +1019,9 @@ export function buyWeapon(match: PvpMatch, buyerId: string, weaponId: string): b
   const weapon = WEAPONS.find((w) => w.id === weaponId);
   if (!weapon) return false;
   if (buyer.weaponId === weapon.id) return false;
+  // One gun at a time: a held weapon must be sold first, so its value is never
+  // silently lost when the next card is bought.
+  if (buyer.weaponId !== DEFAULT_WEAPON_ID) return false;
   const buyerSide = roleOfTeam(match, buyer.team);
   if (weapon.side !== 'both' && weapon.side !== buyerSide) return false;
   if (buyer.money < weapon.price) return false;
@@ -982,7 +1102,11 @@ export function sellShield(match: PvpMatch, buyerId: string): boolean {
   if (!purchaseWindowOpen(match)) return false;
   if (buyer.shieldId === 'none') return false;
   const shield = shieldById(buyer.shieldId);
-  buyer.money = moneyCap(buyer.money + shield.price);
+  // Refund the protection that is still standing, never the points already
+  // spent: selling a damaged shield cannot print credits.
+  const left = shieldPointsLeft(buyer);
+  const refund = Math.round((shield.price * left) / Math.max(1, shield.hp));
+  buyer.money = moneyCap(buyer.money + refund);
   buyer.shieldId = 'none';
   buyer.actor.maxHp = 100;
   buyer.actor.hp = Math.min(buyer.actor.hp, 100);
@@ -1182,7 +1306,7 @@ function updateBomb(match: PvpMatch, _intent: MoveIntent, dt: number): void {
         bomb.status = 'defused';
         bomb.defusingById = null;
         defuser.holding = false;
-        defuser.money = moneyCap(defuser.money + ECONOMY.defuse);
+        // Defusing pays no separate bounty: the round win is the reward.
         endRound(match, teamOfRole(match, 'defend'), 'bomb defused');
       }
     }

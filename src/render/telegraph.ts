@@ -57,6 +57,11 @@ export interface Telegraph {
     aimFacing?: number,
     aimVisible?: boolean,
   ): void;
+  /**
+   * Rebuilds the arc for a new gun: bought weapons change reach and cone, so
+   * the drawn area must follow the simulation instead of the spawn loadout.
+   */
+  setWeapon(reach: number, halfAngle: number): void;
   dispose(): void;
 }
 
@@ -65,13 +70,15 @@ export function createTelegraph(faction: Faction, reach: number = ATTACK.reach, 
   const group = new THREE.Group();
   group.name = `telegraph:${faction}`;
 
-  const zoneGeometry = sector(reach * 0.2, reach, halfAngle);
-  const fillGeometry = sector(reach * 0.05, reach * 0.93, halfAngle * 0.96);
-  const edgeGeometry = sector(reach * 0.94, reach, halfAngle);
-  const flashGeometry = sector(reach, reach * 1.07, halfAngle * 1.05);
+  let currentReach = reach;
+  let currentHalfAngle = halfAngle;
+  let zoneGeometry = sector(reach * 0.2, reach, halfAngle);
+  let fillGeometry = sector(reach * 0.05, reach * 0.93, halfAngle * 0.96);
+  let edgeGeometry = sector(reach * 0.94, reach, halfAngle);
+  let flashGeometry = sector(reach, reach * 1.07, halfAngle * 1.05);
   // Slightly thicker than the phase rim: at rest this is the player's only
   // direction cue, and it must survive the bright stone floor.
-  const aimGeometry = sector(reach * 0.9, reach, halfAngle);
+  let aimGeometry = sector(reach * 0.9, reach, halfAngle);
 
   const zone = new THREE.Mesh(zoneGeometry, materials.get('leather', palette.zone));
   const fill = new THREE.Mesh(fillGeometry, materials.get('leather', palette.fill));
@@ -136,10 +143,29 @@ export function createTelegraph(faction: Faction, reach: number = ATTACK.reach, 
     zone.scale.setScalar(phase === 'recovery' ? 0.55 : 1);
   }
 
+  function setWeapon(nextReach: number, nextHalfAngle: number): void {
+    if (nextReach === currentReach && nextHalfAngle === currentHalfAngle) return;
+    currentReach = nextReach;
+    currentHalfAngle = nextHalfAngle;
+    for (const geometry of [zoneGeometry, fillGeometry, edgeGeometry, flashGeometry, aimGeometry]) {
+      geometry.dispose();
+    }
+    zoneGeometry = sector(nextReach * 0.2, nextReach, nextHalfAngle);
+    fillGeometry = sector(nextReach * 0.05, nextReach * 0.93, nextHalfAngle * 0.96);
+    edgeGeometry = sector(nextReach * 0.94, nextReach, nextHalfAngle);
+    flashGeometry = sector(nextReach, nextReach * 1.07, nextHalfAngle * 1.05);
+    aimGeometry = sector(nextReach * 0.9, nextReach, nextHalfAngle);
+    zone.geometry = zoneGeometry;
+    fill.geometry = fillGeometry;
+    edge.geometry = edgeGeometry;
+    flash.geometry = flashGeometry;
+    aimEdge.geometry = aimGeometry;
+  }
+
   function dispose(): void {
     group.remove(zone, fill, edge, flash, aimEdge);
     for (const geometry of [zoneGeometry, fillGeometry, edgeGeometry, flashGeometry, aimGeometry]) geometry.dispose();
   }
 
-  return { group, update, dispose };
+  return { group, update, setWeapon, dispose };
 }
