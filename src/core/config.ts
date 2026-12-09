@@ -310,6 +310,14 @@ export const PVP = {
   overtimeWinBy: 2,
 } as const;
 
+/** Warm-up before the first competitive round (D21). */
+export const WARMUP = {
+  /** Automatic respawn while players familiarise with the map. */
+  respawnSeconds: 2,
+  /** Loading cap; the session cancels if not every participant is ready. */
+  readyTimeoutSeconds: 45,
+} as const;
+
 export const MINIMAP = {
   width: 190,
   height: 148,

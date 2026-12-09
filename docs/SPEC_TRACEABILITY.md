@@ -31,7 +31,7 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | 22 | Drop e crafting | I5 | `GAME_DESIGN.md` | pianificato |
 | 23 | Free-to-play solo estetico | I7 | `GAME_DESIGN.md` | pianificato |
 | 24 | Battle Pass solo estetico | I7 | `GAME_DESIGN.md` | pianificato |
-| 25 | Hub AAA, personaggio centrale | I4 | `ui/` (da I4) | pianificato |
+| 25 | Hub AAA, personaggio centrale | I4 | `ui/hub.ts`, `session.css` | parziale (hub v2 D21: personaggio centrale, profilo, impostazioni, rail, Gioca; sezioni I4 ancora pianificate) |
 | 26 | HUD essenziale | I1/I3 | `ui/hud.ts`, `ui/minimap.ts`, `styles.css` | in corso (round, punteggio, fase, carta, timer) |
 | 27 | Audio tattico | I2/I8 | `render/bombAudio.ts` | in corso (beacon spaziale dell'obiettivo; resto pianificato) |
 | 28 | Architettura modulare, config centralizzate | I0/I1 | `TECHNICAL_ARCHITECTURE.md`, `config.ts` | fatto |
@@ -39,7 +39,8 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | 29b | Verifica mappa con bot, nessuna informazione illegittima | I1b | `sim/skirmish.ts`, `tests/map.test.ts`, `tests/skirmish.test.ts` | fatto (client) |
 | 30 | Performance 60 FPS misurati | I1/I8 | `BALANCING.md`, debug HUD | pendente (device fisici) |
 | 31 | Documentazione viva | tutte | `docs/` | in corso |
-| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso (220 test verdi) |
+| 32 | Test sistematici, nessun test indebolito | tutte | `tests/`, `AGENTS.md` | in corso (240 test verdi) |
+| 35 | Flusso di sessione hub → partita, AFK non aggirabile, warm-up isolato | I3c/I3d | `core/session.ts`, `core/discipline.ts`, `session/localSession.ts`, `session/lease.ts`, `ui/sessionScreens.ts`, `sim/pvp.ts` | fatto (client locale; server e ripresa non implementati) |
 | 33 | Roadmap a fasi verificabili | tutte | `ROADMAP.md` | fatto |
 | 34 | Regole operative, niente simulazioni | tutte | `AGENTS.md`, `DECISIONS.md` | fatto |
 
@@ -57,4 +58,6 @@ fase assegnata, non iniziato; **aperto** = richiede una decisione del founder.
 | Personaggio non scalato | `tests/contracts.test.ts` confronta le superfici maschile e femminile. |
 | Acconciature geometriche | `tests/contracts.test.ts` confronta le firme dei vertici. |
 | Nessun nemico visto attraverso muri/cespugli nei bot | `tests/map.test.ts`, `tests/skirmish.test.ts`; spawn ciechi, bush e LoS verificati. |
+| AFK non aggirabile da menu, rotazione o reload | `tests/afk.test.ts`, `tests/session.test.ts`, `tests/discipline.test.ts`; browser: timer 4 → 3 s con menu aperto e uscita AFK con un solo strike. |
+| Warm-up senza effetti competitivi | `tests/warmup.test.ts`: zero crediti/punteggio/statistiche/bomba; reset completo prima del round 1. |
 | Mappa percorribile e bilanciata | `tests/map.test.ts`: 0 celle orfane, corsie < 20% di scarto, siti con ≥ 2 ingressi. |

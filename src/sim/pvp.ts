@@ -19,7 +19,7 @@
  * rosters never do.
  */
 
-import { PVP } from '../core/config';
+import { PVP, WARMUP } from '../core/config';
 import { clamp } from '../core/math';
 import {
   DEFAULT_WEAPON_ID,
@@ -152,6 +152,12 @@ export interface MatchResult {
 
 export interface PvpMatch {
   skirmish: Skirmish;
+  /**
+   * Pre-match warm-up. Movement and shooting run, but no round, economy,
+   * statistics, plant or score is touched. The competitive match starts from a
+   * full reset after this flag is cleared.
+   */
+  warmup: boolean;
   /**
    * Temporary buy-phase gates: one closed ring per spawn. Present in the
    * collision world only while the round is in preparation.
@@ -352,6 +358,7 @@ export function createPvpMatch(map: TacticalMap = EMBERHOLD): PvpMatch {
   }
   const match: PvpMatch = {
     skirmish,
+    warmup: false,
     barriers: buildBarriers(map),
     barriersActive: false,
     initialAnchors,
@@ -564,6 +571,7 @@ function autoBuyBots(match: PvpMatch): void {
 }
 
 export function resetPvpMatch(match: PvpMatch, fullReset: boolean = false): void {
+  match.warmup = false;
   if (fullReset) {
     match.skirmish.combatants.forEach((combatant, index) => {
       const anchor = match.initialAnchors[index];
@@ -814,7 +822,8 @@ function beginCombat(match: PvpMatch): void {
  * simulation so a server can enforce it without trusting a client.
  */
 export function enemyIntelAllowed(match: PvpMatch): boolean {
-  return match.phase !== 'preparation';
+  // Warm-up is a practice space: both rosters are visible and can fight.
+  return match.warmup || match.phase !== 'preparation';
 }
 
 /* -------------------------------------------------------------------- bomb */
@@ -1326,11 +1335,55 @@ function updateBomb(match: PvpMatch, _intent: MoveIntent, dt: number): void {
 
 /* ---------------------------------------------------------------- the step */
 
+/**
+ * Starts a warm-up on the real map. Loadout, spawns, score and statistics are
+ * reset first; the warm-up can never seed the competitive match.
+ */
+export function beginWarmup(match: PvpMatch): void {
+  resetPvpMatch(match, true);
+  match.warmup = true;
+  match.phase = 'preparation';
+  match.buyRemaining = 0;
+  match.barriersActive = false;
+  setBarriers(match, false);
+  match.skirmish.armed = true;
+  match.skirmish.objective = match.bomb;
+  for (const combatant of match.skirmish.combatants) {
+    combatant.ammo = weaponById(combatant.weaponId).stats.ammo;
+    combatant.reloadTimer = 0;
+  }
+}
+
+/** Full competitive reset after the warm-up and team presentation. */
+export function beginCompetitiveMatch(match: PvpMatch): void {
+  resetPvpMatch(match, true);
+}
+
+function stepWarmup(match: PvpMatch, intent: MoveIntent, dt: number): void {
+  match.skirmish.armed = true;
+  stepSkirmish(match.skirmish, intent, dt, WARMUP.respawnSeconds);
+  // Practice cannot spend ammo or credits and it cannot write a stat line.
+  for (const combatant of match.skirmish.combatants) {
+    combatant.ammo = weaponById(combatant.weaponId).stats.ammo;
+    combatant.reloadTimer = 0;
+    combatant.money = ECONOMY.startMoney;
+  }
+  match.bomb.status = 'idle';
+  match.bomb.carrierId = null;
+  match.bomb.pos = null;
+  match.bomb.site = null;
+}
+
 /** One simulation step. */
 export function stepPvpMatch(match: PvpMatch, intent: MoveIntent, dt: number): void {
   // Terminal state: nothing steps, no round can start again. The end screen is
   // the only way forward.
   if (match.phase === 'matchEnd') return;
+
+  if (match.warmup) {
+    stepWarmup(match, intent, dt);
+    return;
+  }
 
   if (match.phase === 'roundEnd' || match.phase === 'sideSwap') {
     match.phaseTimer = Math.max(0, match.phaseTimer - dt);

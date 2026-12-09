@@ -439,6 +439,65 @@ Conseguenze: nuovi `src/main.ts`, `src/game.ts`, `src/core/startup.ts`, `src/ui/
 comparativi in `docs/shots/`. Limiti: nessun dispositivo fisico, nessun prompt reale Android/iOS;
 la rotazione è stata verificata con viewport simulati, non con il sensore di un telefono.
 
+## D21 — Sessione hub → matchmaking → partita, disciplina e warm-up · 9 dic 2026 · implementata (client locale)
+
+Il founder ha chiesto che il percorso fuori partita sia un unico flusso professionale, che l'AFK
+non sia aggirabile dal menu e che la sessione locale contro bot sia dichiarata, non mascherata da
+matchmaking online. La simulazione competitiva, il regolamento, la mappa e l'economia non cambiano.
+
+1. **Macchina di sessione pura.** `src/core/session.ts` possiede gli stati `HUB`, `MATCHMAKING`,
+   `MATCH_FOUND`, `ACCEPTANCE`, `WARMUP`, `TEAM_PRESENTATION`, `BUY_PHASE`, `LIVE_MATCH`,
+   `MATCH_END`, `RECONNECTING`, `CANCELLED` e transizioni validate. Il tempo è passato dall'esterno:
+   nessuna schermata crea timer. Valori in `SESSION_TIMINGS`: ricerca 2,8 s, trovata 1,2 s,
+   accettazione 15 s, warm-up 45 s, presentazione 8 s, avviso annullamento 2 s, riconnessione 4 s.
+   `src/session/localSession.ts` è l'unico adapter di test: riempie la roster con 7 bot etichettati
+   e li fa confermare; non finge utenti online.
+2. **Menu unico e non sospensivo.** In partita la topbar ha un solo pulsante (`Menu`). Il menu
+   offre Riprendi, Impostazioni, Controlli, Abbandona partita; personaggio e armeria restano
+   raggiungibili solo dall'hub. Aprire il menu blocca gli input ma **non** la simulazione: il frame
+   continue a chiamare `flow.tick`, il round e l'AFK proseguono, il timer scende mentre il menu è
+   aperto. Il testo del menu lo dichiara.
+3. **AFK e abbandono.** `src/core/afk.ts` usa un orologio wall-clock (`rawDelta`) e
+   `activityPulse` emesso solo da eventi trusted nuovi; input mantenuti, rotazione, cambio app,
+   reload e chiusura non azzerano l'inattività. Avviso a 60 s, rimozione a 80 s, una sola
+   violazione per sessione. La penalità segue la scala founder: 1ª gratuita, 2ª 5 min, 3ª 10,
+   4ª 20, poi raddoppio. Annullare la ricerca, mancata accettazione, timeout del warm-up e partita
+   conclusa non producono strike; disconnessione, abbandono e AFK sì. Il lease di sessione
+   (`src/session/lease.ts`) distingue una ricarica durante una partita competitiva: il boot entra
+   in `RECONNECTING`, poi chiude in `CANCELLED` con una sola violazione `disconnect`.
+4. **Warm-up reale e isolato.** `PvpMatch.warmup` abilita una palestra nella stessa simulazione:
+   respawn 2 s, munizioni infinite, nessun credito, punteggio, statistica o bomba, nessun costo di
+   economia. I bot sono visibili solo per addestramento (`enemyIntelAllowed`); non esistono
+   obiettivi di round. Dopo il warm-up `beginCompetitiveMatch` resetta integralmente stato,
+   economia, round, equipaggiamento e bomba: nessun residuo entra nella partita.
+5. **Presentazione e accettazione.** La conferma mostra 8 indicatori, un solo pulsante, countdown
+   di 15 s e attende tutti; chi ha già accettato viene rimesso in coda se il gruppo non si completa.
+   La presentazione dura 8 s a tutto schermo, mostra mappa, modalità, Attaccanti/Difensori, nomi,
+   indicatore “TU” e il personaggio effettivo; nessun rank, livello o banner inventato. I bot sono
+   sempre etichettati `BOT` e la UI ripete “sessione di test locale”.
+6. **Disciplina separata dalla UI.** `src/core/discipline.ts` è l'unico proprietario di strike,
+   attese, sessione e deduplica `sessionId:kind`; la UI legge solo `status()`. Il record autorevole
+   vive in memoria per la sessione corrente; il mirror `projectgame.discipline.v2` è **provvisorio**
+   e non è autoritativo: un client può modificarlo. Il seam `DisciplineStore` è il punto da
+   sostituire con un adapter server.
+
+**Contratto server richiesto (non implementato).** Il server deve: identificare il giocatore con un
+account verificato; emettere `sessionId` e orologio autorevoli; possedere il lease della partita e
+la finestra di riconnessione; decidere accettazione, AFK e abbandono; deduplicare gli eventi per
+`sessionId:kind`; applicare la stessa scala di attese; rimettere in coda chi aveva accettato quando
+il gruppo fallisce; non accettare mai il mirror localStorage come prova. Finché manca, il gioco
+mostra “sessione di test locale” e la disciplina è dichiarata provvisoria.
+
+Conseguenze: nuovi `src/core/session.ts`, `src/core/discipline.ts`, `src/session/localSession.ts`,
+`src/session/lease.ts`, `src/ui/sessionScreens.ts`, `src/ui/generalSettings.ts`, `src/ui/hub.ts`
+riscritto e `src/session.css`; `src/sim/pvp.ts` e `src/sim/skirmish.ts` estesi per il warm-up;
+`src/game.ts` collega flusso, menu non sospensivo, AFK e penalità. Test: `tests/session.test.ts`,
+`tests/discipline.test.ts`, `tests/warmup.test.ts`. Verifica browser: hub → ricerca → accettazione
+→ warm-up → presentazione → acquisti, timer che scende con menu aperto, AFK che espelle dal menu,
+reload competitivo con un solo strike. Limiti dichiarati: nessun server, nessuna riconnessione
+riprendibile in locale, nessun test su dispositivo fisico; la protezione AFK non è un anti-cheat e
+non viene presentata come tale.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 — implementati come in D18; resta il playtest umano del ritmo.

@@ -1,8 +1,9 @@
 /**
- * In-match menu: the always-available way back. It pauses the simulation,
- * opens the control settings or leaves the match — and the leave step always
- * asks for confirmation first. In a competitive match the confirmation states
- * the wait the abandonment will cost, from the same schedule the hub enforces.
+ * In-match menu: the always-available way back. The menu does NOT pause the
+ * simulation or the AFK clock; it only blocks player input and covers the
+ * view. It opens settings/controls or leaves the match — and the leave step
+ * always asks for confirmation first. In a competitive match the confirmation
+ * states the wait the abandonment will cost, from the discipline service.
  */
 
 import { formatWait, describePenalty, penaltyMinutesForStrike } from '../core/penalties';
@@ -21,6 +22,7 @@ export interface PauseMenu {
 export interface PauseMenuCallbacks {
   onResume(): void;
   onSettings(): void;
+  onControls(): void;
   onAbandon(): void;
   /** Penalty preview for *this* abandon: already-registered strikes and its wait. */
   penalty(): { strikes: number; minutes: number };
@@ -78,13 +80,15 @@ export function createPauseMenu(callbacks: PauseMenuCallbacks): PauseMenu {
   }
 
   const resume = action('Riprendi', 'primary', () => callbacks.onResume());
-  const settings = action('Impostazioni controlli', 'default', () => callbacks.onSettings());
+  const settings = action('Impostazioni', 'default', () => callbacks.onSettings());
+  const controls = action('Controlli', 'default', () => callbacks.onControls());
   const leave = action('Abbandona partita', 'danger', () => showConfirm());
-  actions.append(resume, settings, leave);
+  actions.append(resume, settings, controls, leave);
 
   const foot = document.createElement('p');
   foot.className = 'pause-foot';
-  foot.textContent = 'La simulazione resta in pausa finché questo menu è aperto.';
+  foot.textContent =
+    'La partita continua mentre il menu è aperto: timer e controllo inattività restano attivi.';
 
   menuView.append(head, actions, foot);
 

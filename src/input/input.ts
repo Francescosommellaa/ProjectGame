@@ -39,6 +39,12 @@ export interface InputSnapshot {
   attackHeld: boolean;
   /** One-frame latch: taps that end between frames still swing once. */
   attackPressed: boolean;
+  /**
+   * One-frame latch for a genuine gameplay event since the last snapshot.
+   * Held input does not repeat it: only a new press, move or release counts.
+   * The AFK clock reads this, never the held state.
+   */
+  activityPulse: boolean;
 }
 
 export interface StickElements {
@@ -96,6 +102,7 @@ export class InputController {
   private attackPressed = false;
   private aimActive = false;
   private stepQueued = false;
+  private activityPulse = false;
 
   private readonly moveVector = { x: 0, z: 0 };
   private readonly aimVector = { x: 0, z: 0 };
@@ -110,6 +117,7 @@ export class InputController {
     pointer: null,
     attackHeld: false,
     attackPressed: false,
+    activityPulse: false,
   };
 
   constructor(
@@ -165,6 +173,7 @@ export class InputController {
   }
 
   cancel(): void {
+    this.activityPulse = false;
     this.keys.clear();
     this.sprintKeyHeld = false;
     this.sprintButtonHeld = false;
@@ -212,6 +221,8 @@ export class InputController {
       shot.aim = null;
     }
     this.attackPressed = false;
+    shot.activityPulse = this.activityPulse;
+    this.activityPulse = false;
     return shot;
   }
 
@@ -435,7 +446,8 @@ export class InputController {
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('button, .hub, .lab, .settings, .armory, .buy-shell, .pause, .match-end, .startup-screen')) return;
+    if (target?.closest('button, .hub, .lab, .settings, .armory, .buy-shell, .pause, .match-end, .startup-screen, .session-screen, .warmup-bar, .team-presentation')) return;
+    if (event.isTrusted) this.activityPulse = true;
 
     if (event.pointerType === 'mouse') {
       this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
@@ -454,6 +466,7 @@ export class InputController {
 
   private readonly onPointerMove = (event: PointerEvent): void => {
     if (!this.enabled) return;
+    if (event.isTrusted) this.activityPulse = true;
     if (event.pointerType === 'mouse') {
       this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };
       return;
@@ -476,6 +489,7 @@ export class InputController {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat || !this.enabled) return;
+    if (event.isTrusted) this.activityPulse = true;
     const target = event.target instanceof Element ? event.target : null;
     // A pointer click leaves focus on the button, but a button is not a text
     // field: WASD and Space must keep driving the game. While input is enabled,
@@ -516,6 +530,7 @@ export class InputController {
 
   private readonly onAttackDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
+    if (event.isTrusted) this.activityPulse = true;
     this.attackButtonHeld = true;
     this.attackPressed = true;
     this.attackButton.setPointerCapture(event.pointerId);
@@ -528,6 +543,7 @@ export class InputController {
 
   private readonly onSprintDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
+    if (event.isTrusted) this.activityPulse = true;
     // Press = step, hold = sprint. The drill decides whether the step is legal.
     this.sprintButtonHeld = true;
     this.stepQueued = true;
