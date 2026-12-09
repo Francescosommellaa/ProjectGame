@@ -66,13 +66,19 @@ difensiva, A leggermente offensiva. È un'asimmetria voluta, non un caso.
 ## 4. Cespugli e line of sight
 
 - 17 patch di cespugli, tutte fuori dagli spawn e non sovrapposte a geometria alta.
-- Un corpo **dentro** un cespuglio è occultato: non viene disegnato, non compare in minimappa e non
-  entra nella percezione dei bot.
+- L'area di occultamento segue la sagoma arrotondata del fogliame con un margine di **0,20 m**
+  (`BUSH.footprintPad`), non il rettangolo autore: tutto ciò che si vede come foglie nasconde, e il
+  primo passo fuori espone subito.
+- Un corpo **dentro** un cespuglio è occultato: il nemico non viene inviato al client, non compare in
+  minimappa e non entra nella percezione dei bot. Il corpo locale resta semitrasparente (opacità
+  0,5) con anello verde e chip "Occultato": il giocatore vede quando è nascosto e quando torna
+  visibile.
 - Si rivela se un nemico è entro **2,1 m**, se attacca (**0,85 s**) o se subisce danno (**1,3 s**).
 - I cespugli coprono almeno cinque callout diversi (siti, mid, corsie, hall): non sono decorazione.
 - La LoS è calcolata dalla posa dell'attore, mai dalla camera. Bloccano solo volumi alti almeno
-  **1,7 m**. L'altare di A (1,15 m) ferma il corpo ma non lo sguardo; il santuario di mid (3,4 m)
-  blocca la linea centrale.
+  **1,7 m**. L'altare di A (1,0 m, sul bordo nord del sito) ferma il corpo ma non lo sguardo; il
+  santuario di mid (3,4 m) blocca la linea centrale. L'altare non copre il talismano: nessun prop
+  solido sta entro 2,6 m dal centro di un sito.
 - La minimappa mostra pavimento, muri, coperture, cespugli, siti, spawn e solo gli attori visibili.
 
 ## 5. Bot come validatori della mappa

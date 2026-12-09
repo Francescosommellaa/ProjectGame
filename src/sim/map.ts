@@ -24,7 +24,7 @@
  * Pure simulation: no DOM, no Three.js, no timers, no randomness.
  */
 
-import { MAP_METRICS } from '../core/config';
+import { BUSH, MAP_METRICS } from '../core/config';
 import type { Aabb, SimWorld, Vec2 } from './sim';
 
 export type FloorKind = 'blocked' | 'path' | 'a' | 'b' | 'mid' | 'attack' | 'defend';
@@ -142,8 +142,9 @@ function floorAt(x: number, z: number): FloorKind {
 /* ------------------------------------------------------------------ props */
 
 const PROPS: readonly SolidProp[] = Object.freeze([
-  /* A site — open plaza, three real blind angles */
-  { id: 'a-altar', kind: 'crate', x: -19, z: -8, w: 3.2, d: 3.2, h: 1.15 },
+  /* A site — open plaza, three real blind angles. The altar is the back step of
+     the site: it stays clear of the talisman so the device is never covered. */
+  { id: 'a-altar', kind: 'crate', x: -20, z: -11.3, w: 3.4, d: 1.5, h: 1.0 },
   { id: 'a-tower', kind: 'pillar', x: -14.4, z: -11.4, w: 2.4, d: 2.4, h: 3.2 },
   { id: 'a-statue', kind: 'pillar', x: -24.6, z: -5.6, w: 1.8, d: 1.8, h: 2.8 },
   { id: 'a-crate', kind: 'crate', x: -15, z: -5.2, w: 1.8, d: 1.8, h: 0.9 },
@@ -790,15 +791,15 @@ function buildMap(): TacticalMap {
     isFree,
     floorKind: floorAt,
     bushAt(x, z) {
+      /* The concealment footprint follows the rounded foliage silhouette, not
+         the authored rectangle. A body standing on the visible leaves is hidden
+         even at a corner, and the moment it steps off the leaves it is exposed. */
       for (const bush of BUSHES) {
-        if (
-          x >= bush.x - bush.w / 2 &&
-          x <= bush.x + bush.w / 2 &&
-          z >= bush.z - bush.d / 2 &&
-          z <= bush.z + bush.d / 2
-        ) {
-          return bush;
-        }
+        const rx = bush.w / 2 + BUSH.footprintPad;
+        const rz = bush.d / 2 + BUSH.footprintPad;
+        const nx = (x - bush.x) / rx;
+        const nz = (z - bush.z) / rz;
+        if (nx * nx + nz * nz <= 1) return bush;
       }
       return null;
     },

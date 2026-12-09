@@ -220,6 +220,19 @@ export function createMaterial(family: MaterialFamily, tint?: number, emissiveTi
   return material;
 }
 
+/**
+ * Private copy for one owner that changes opacity at runtime (the local body
+ * inside a bush). Never cached and never shared; the owner disposes it.
+ * The shader hooks are carried over so a ghost keeps the family rim.
+ */
+export function ownMaterial(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const copy = material.clone();
+  copy.name = `${material.name}:owned`;
+  copy.onBeforeCompile = material.onBeforeCompile;
+  copy.customProgramCacheKey = material.customProgramCacheKey;
+  return copy;
+}
+
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Shared, cached materials. Never hold scene-owned state here. */

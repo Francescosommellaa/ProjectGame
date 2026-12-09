@@ -880,6 +880,8 @@ let hintClock = 0;
 let lastShownPhase: RoundPhase = match.phase;
 let phaseFlashTimer = 0;
 let fallBlend = 0;
+/* Local bush feedback: 1 = solid body, lower = ghost inside the leaves. */
+let concealFade = 1;
 /* Presentation only: the body follows the simulation, it never changes it. */
 let stepBlend = 0;
 let bodyLean = 0;
@@ -1312,8 +1314,13 @@ function frame(now: number): void {
   facingMarker.visible = playable && playerAlive;
   playerRing.visible = playable && playerAlive;
   concealRing.visible = playable && playerAlive && concealedNow;
-  // Bushes hide the body: the player reads position from the ring, not the model.
-  character.root.visible = playerAlive && !concealedNow && (playable || inHub || labOpen);
+  // Bush concealment is shown on the body itself: semi-transparent inside the
+  // leaves, solid again on the first step out. The player sees the state even
+  // before reading the HUD chip or the green ring.
+  const concealTarget = concealedNow ? 0.5 : 1;
+  concealFade += (concealTarget - concealFade) * damp(20, dt);
+  character.setOpacity(concealFade);
+  character.root.visible = playerAlive && (playable || inHub || labOpen);
 
   facingMarker.position.set(
     playerShown.x + Math.sin(playerShown.facing + inspectYaw) * 0.92,

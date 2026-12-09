@@ -210,6 +210,8 @@ export const MAP_METRICS = {
 export const BUSH = {
   /** An enemy this close sees through the bush. */
   proximity: 2.1,
+  /** Concealment footprint is the leaf silhouette plus this margin, metres. */
+  footprintPad: 0.2,
   /** Seconds of revealed state after starting a swing. */
   attackReveal: 0.85,
   /** Seconds of revealed state after taking damage. */

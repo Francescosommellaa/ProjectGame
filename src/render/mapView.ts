@@ -74,37 +74,25 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
 
   /* ------------------------------------------------------------ structural */
 
-  for (const wall of map.walls) {
+  map.walls.forEach((wall, wallIndex) => {
     const h = wall.h;
     const low = h < MAP_METRICS.sightBlockHeight;
     const side = low ? palette.wallDark : palette.wallSide;
     const top = low ? palette.wallDark : palette.wallTop;
-    put('stone', palette.wallDark, box(wall.w + 0.2, 0.34, wall.d + 0.2, V(wall.x, 0.17, wall.z)));
-    put('stone', side, box(wall.w, h, wall.d, V(wall.x, h / 2, wall.z)));
-    /* A wide dark cornice and a smaller bright plate: every wall gets the
-       chunky outlined top that makes the Brawl-style silhouette read. */
-    put('stone', palette.wallDark, box(wall.w + 0.26, 0.18, wall.d + 0.26, V(wall.x, h + 0.04, wall.z)));
-    const inset = Math.min(0.36, Math.min(wall.w, wall.d) * 0.2);
-    put('stone', top, box(wall.w - inset * 2, 0.18, wall.d - inset * 2, V(wall.x, h + 0.16, wall.z)));
-    /* Slab seams on long tops; they break a flat plane without adding cover. */
-    const seam = palette.wallDark;
-    if (!low && wall.w > 4.6) {
-      const count = Math.min(6, Math.floor(wall.w / 3));
-      for (let index = 1; index <= count; index += 1) {
-        const x = wall.x - wall.w / 2 + (wall.w * index) / (count + 1);
-        put('stone', seam, box(0.08, 0.03, wall.d - inset * 2 - 0.1, V(x, h + 0.265, wall.z)));
-      }
-    }
-    if (!low && wall.d > 4.6) {
-      const count = Math.min(6, Math.floor(wall.d / 3));
-      for (let index = 1; index <= count; index += 1) {
-        const z = wall.z - wall.d / 2 + (wall.d * index) / (count + 1);
-        put('stone', seam, box(wall.w - inset * 2 - 0.1, 0.03, 0.08, V(wall.x, h + 0.265, z)));
-      }
-    }
+    /* Base and body share one footprint: no coincident faces, no coplanar
+       overlaps and no grid seam under the wall. */
+    const baseH = Math.min(0.45, h * 0.45);
+    put('stone', palette.wallDark, box(wall.w, baseH, wall.d, V(wall.x, baseH / 2, wall.z)));
+    put('stone', side, box(wall.w, h - baseH, wall.d, V(wall.x, baseH + (h - baseH) / 2, wall.z)));
+    /* One coping per rectangle: a dark rim wider than the body, then a light
+       plate that covers the full footprint. Neighbouring plates meet edge to
+       edge, so a wall run reads as one solid block, not slabs with dark gaps. */
+    put('stone', palette.wallDark, box(wall.w + 0.2, 0.22, wall.d + 0.2, V(wall.x, h + 0.02, wall.z)));
+    put('stone', top, box(wall.w, 0.16, wall.d, V(wall.x, h + 0.15, wall.z)));
     const band = Math.min(0.62, h * 0.55);
-    put('metal', palette.trim, box(wall.w + 0.1, 0.07, wall.d + 0.1, V(wall.x, band, wall.z)));
-  }
+    // A few millimetres of separation keep neighbouring bands from sharing a plane.
+    put('metal', palette.trim, box(wall.w + 0.1, 0.07, wall.d + 0.1, V(wall.x, band + (wallIndex % 4) * 0.004, wall.z)));
+  });
 
   /* ------------------------------------------------------------------ props */
 
@@ -131,7 +119,8 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
       continue;
     }
     if (prop.id === 'a-altar') {
-      /* A is the ceremonial site: a stepped stone altar under the crystal. */
+      /* A is the ceremonial site: a stepped stone altar on the back edge,
+         kept off the talisman so the device stays readable. */
       put('stone', palette.wallDark, box(prop.w, 0.28, prop.d, V(prop.x, 0.14, prop.z)));
       put('stone', palette.shrine, box(prop.w * 0.84, prop.h - 0.42, prop.d * 0.84, V(prop.x, 0.28 + (prop.h - 0.42) / 2, prop.z)));
       put('stone', palette.shrineTop, box(prop.w * 0.94, 0.18, prop.d * 0.94, V(prop.x, prop.h - 0.09, prop.z)));
@@ -210,49 +199,58 @@ export function createMapView(map: TacticalMap, mode: VisualMode): MapView {
 
   /* ----------------------------------------------------------------- bushes */
 
-  const blobOffsets: readonly (readonly [number, number, number])[] = [
-    [0, 0, 1],
-    [0.52, 0.12, 0.7],
-    [-0.48, 0.22, 0.72],
-    [0.16, -0.52, 0.66],
-    [-0.2, -0.48, 0.62],
-    [0.52, -0.44, 0.55],
-    [-0.56, -0.38, 0.56],
+  const crownProfile = (radius: number, height: number): THREE.BufferGeometry =>
+    loft(
+      [
+        { y: 0, rx: radius * 1.02, rz: radius * 1.02, power: 2.3 },
+        { y: height * 0.34, rx: radius * 1.12, rz: radius * 1.12, power: 2.3 },
+        { y: height * 0.63, rx: radius * 0.94, rz: radius * 0.94, power: 2.3 },
+        { y: height * 0.84, rx: radius * 0.55, rz: radius * 0.55, power: 2.3 },
+        { y: height, rx: radius * 0.12, rz: radius * 0.12, power: 2.3 },
+      ],
+      8,
+    );
+
+  /* Overlapping crowns, all inside the authored footprint: the concealment
+     ellipse in `map.bushAt` covers every leaf the player can see. */
+  const blobPattern: readonly { x: number; z: number; size: number; height: number }[] = [
+    { x: 0, z: 0, size: 0.62, height: 2.0 },
+    { x: 0.46, z: 0.14, size: 0.47, height: 1.72 },
+    { x: -0.44, z: 0.2, size: 0.48, height: 1.8 },
+    { x: 0.08, z: 0.46, size: 0.45, height: 1.64 },
+    { x: -0.14, z: -0.48, size: 0.44, height: 1.6 },
+    { x: 0.46, z: -0.42, size: 0.4, height: 1.44 },
+    { x: -0.5, z: -0.36, size: 0.41, height: 1.48 },
+    { x: 0.02, z: 0.12, size: 0.5, height: 2.2 },
+    { x: -0.02, z: -0.06, size: 0.34, height: 2.44 },
   ];
 
   for (let index = 0; index < map.bushes.length; index += 1) {
     const bush = map.bushes[index];
-    const baseR = Math.min(bush.w, bush.d) * 0.46;
-    const scale = baseR / 0.62;
-    for (let blob = 0; blob < blobOffsets.length; blob += 1) {
-      const [ox, oz, size] = blobOffsets[blob];
-      const radius = baseR * (blob === 0 ? 0.9 : size * 0.62);
-      const px = bush.x + ox * scale * 0.95;
-      const pz = bush.z + oz * scale * 0.95;
-      const tint = palette.bush[(index + blob) % palette.bush.length];
-      const crown = loft(
-        [
-          { y: 0.02, rx: radius * 1.08, rz: radius * 1.08, power: 2.3 },
-          { y: radius * 0.55, rx: radius * 1.2, rz: radius * 1.2, power: 2.3 },
-          { y: radius * 1.0, rx: radius * 0.98, rz: radius * 0.98, power: 2.3 },
-          { y: radius * 1.3, rx: radius * 0.58, rz: radius * 0.58, power: 2.3 },
-          { y: radius * 1.46, rx: radius * 0.12, rz: radius * 0.12, power: 2.3 },
-        ],
-        9,
-      );
-      crown.translate(px, 0, pz);
-      put('foliage', tint, crown);
-    }
-    /* a darker rim reads as the outline Brawl-style bushes rely on */
-    const under = loft(
+    const halfW = bush.w / 2;
+    const halfD = bush.d / 2;
+    const r = Math.min(halfW, halfD);
+    /* Opaque skirt fills the whole footprint: the floor never shows through
+       the cluster, and its dark edge is the outline Brawl-style bushes use. */
+    const skirt = loft(
       [
-        { y: 0.015, rx: bush.w * 0.46, rz: bush.d * 0.46, power: 2.4 },
-        { y: 0.2, rx: bush.w * 0.36, rz: bush.d * 0.36, power: 2.4 },
+        { y: 0.015, rx: halfW - 0.03, rz: halfD - 0.03, power: 2.6 },
+        { y: 0.2, rx: halfW - 0.03, rz: halfD - 0.03, power: 2.6 },
+        { y: 0.44, rx: halfW * 0.92, rz: halfD * 0.92, power: 2.4 },
+        { y: 0.52, rx: halfW * 0.74, rz: halfD * 0.74, power: 2.4 },
       ],
-      10,
+      12,
     );
-    under.translate(bush.x, 0, bush.z);
-    put('foliage', palette.bushDark, under);
+    skirt.translate(bush.x, 0, bush.z);
+    put('foliage', palette.bushDark, skirt);
+
+    for (let blob = 0; blob < blobPattern.length; blob += 1) {
+      const { x, z, size, height } = blobPattern[blob];
+      const radius = r * size;
+      const crown = crownProfile(radius, radius * height);
+      crown.translate(bush.x + x * halfW, 0.06, bush.z + z * halfD);
+      put('foliage', palette.bush[(index * 2 + blob) % palette.bush.length], crown);
+    }
   }
 
   /* ------------------------------------------------------------------ sites */

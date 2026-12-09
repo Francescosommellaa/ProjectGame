@@ -162,6 +162,17 @@ describe('Emberhold — competitive map contract', () => {
     }
   });
 
+  it('keeps every site device clear of solid props', () => {
+    for (const site of map.sites) {
+      for (const prop of map.props) {
+        expect(
+          Math.hypot(prop.x - site.x, prop.z - site.z),
+          `${prop.id} covers the ${site.id} talisman`,
+        ).toBeGreaterThan(2.6);
+      }
+    }
+  });
+
   it('places bushes outside spawns and clear of tall geometry', () => {
     for (const bush of map.bushes) {
       for (const spawn of map.spawns) {
@@ -203,8 +214,8 @@ describe('Emberhold — competitive map contract', () => {
     // Mid shrine: the reason the two spawns cannot see each other.
     expect(map.sightBlocked(0, 19.5, 0, -19.5)).toBe(true);
     // The A altar is chest height: it blocks bodies, not eyes.
-    expect(map.isFree(-19, -8, 0.3)).toBe(false);
-    expect(map.sightBlocked(-19, -12, -19, -4)).toBe(false);
+    expect(map.isFree(-20, -11.3, 0.3)).toBe(false);
+    expect(map.sightBlocked(-20, -16, -20, -6)).toBe(false);
     // A structural wall blocks both.
     expect(map.isFree(-30 + 1, 0, 0.3)).toBe(false);
     expect(map.sightBlocked(-19, -7, 19, -7)).toBe(true);
@@ -232,6 +243,52 @@ describe('visibility and bushes', () => {
     expect(isConcealed(target, map)).toBe(false);
     expect(canSee(observer, target, map)).toBe(true);
     target.reveal = 0;
+  });
+
+  it('conceals every bush patch and exposes the body at its edge', () => {
+    const offsets: readonly (readonly [number, number])[] = [
+      [0, 0],
+      [-0.28, 0.16],
+      [0.28, -0.16],
+      [0.12, 0.3],
+      [-0.12, -0.3],
+    ];
+    for (const bush of map.bushes) {
+      for (let index = 0; index < offsets.length; index += 1) {
+        const [fx, fz] = offsets[index];
+        const body = createCombatant(
+          `${bush.id}:${index}`,
+          'Hidden',
+          'enemy',
+          bush.x + bush.w * fx,
+          bush.z + bush.d * fz,
+          100,
+          world,
+        );
+        expect(isConcealed(body, map), `${bush.id} hides ${fx},${fz}`).toBe(true);
+      }
+      /* Just outside the leaves in some direction. Some patches touch another
+         patch, so the probe skips positions that still sit in a neighbour. */
+      const reach = BUSH.footprintPad + 0.3;
+      const probes: readonly (readonly [number, number])[] = [
+        [bush.x + bush.w / 2 + reach, bush.z],
+        [bush.x - bush.w / 2 - reach, bush.z],
+        [bush.x, bush.z + bush.d / 2 + reach],
+        [bush.x, bush.z - bush.d / 2 - reach],
+      ];
+      const outside = probes.find(([x, z]) => map.bushAt(x, z) === null);
+      expect(outside, `${bush.id} needs an exposed edge`).toBeTruthy();
+      const exposed = createCombatant(
+        `${bush.id}:out`,
+        'Exposed',
+        'enemy',
+        (outside as readonly [number, number])[0],
+        (outside as readonly [number, number])[1],
+        100,
+        world,
+      );
+      expect(isConcealed(exposed, map), `${bush.id} edge`).toBe(false);
+    }
   });
 
   it('never shows a body through a wall, hidden or not', () => {

@@ -27,8 +27,13 @@ squadra e telegraph restano più importanti del dettaglio.
   L'oro segna i bordi; il colore principale resta saturo e pieno.
 - Ambienti con pieni e vuoti: pilastri, casse, muretti, cristalli magici, stendardi.
 - **Emberhold**: muri a blocchi con cornice scura e lastra superiore chiara, cespugli a masse,
-  pavimenti tinti per zona, cristalli sospesi ai siti, braciere a mid, anello perimetrale basso.
+  pavimenti tinti per zona, talismani ai siti, braciere a mid, anello perimetrale basso.
   I volumi restano chunky e leggibili; nessun muro decorativo che non collida.
+- **Muri senza fessure:** ogni rettangolo ha base e corpo sullo stesso perimetro, cornice scura e
+  lastra superiore a tutta impronta. Le lastre adiacenti si toccano: nessuna fenditura scura che si
+  legga come un foro. Niente scanalature decorative sulla sommità.
+- **Cespugli pieni:** una gonna opaca riempie l'impronta e nove corone si sovrappongono. Non si vede
+  il pavimento attraverso il fogliame, e la sagoma visibile coincide con l'area di occultamento.
 
 ## 2. Palette
 
@@ -175,6 +180,10 @@ piccola e leggibile dall'alto; a terra ruota lentamente sul piano.
 - **Camera inclinata:** i volumi verticali si leggono, quelli orizzontali diventano righe. Il disco
   solare è quindi un sigillo in piedi (asse Z), non una piastra appoggiata; le corna lunari sono archi
   in piedi attorno alla scheggia.
+- **Cespuglio = stato sul corpo:** dentro le foglie il corpo locale scende a opacità 0,5 e resta
+  leggibile; fuori torna pieno. Il nemico occultato invece non viene inviato al client.
+- **Talismano sgombro:** nessun prop solido entro 2,6 m dal centro del sito. L'altare di A è una
+  pedana bassa sul bordo nord, non un blocco sotto il dispositivo.
 - **Regola di leggibilità:** luce e particelle non coprono mai il telegraph di un colpo né il corpo di
   un combattente. L'onda d'urto è geometria emissiva bassa e larga, non un muro di fumo.
 - **Suono:** spaziale, attenuato con la distanza e pannato rispetto alla visuale; le bande e la

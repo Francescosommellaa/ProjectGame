@@ -319,6 +319,27 @@ Nuovi moduli: `src/sim/bomb.ts`, `src/sim/ttk.ts`, `src/render/talisman.ts`, `sr
 un telefono non è stato ascoltato; l'audio nasce solo dopo il primo gesto utente, come impone il
 browser.
 
+## D18 — Talismano A sgombro, cespugli e muri continui · 9 dic 2026 · implementata
+
+L'altare di A era un blocco 3,2 × 3,2 m centrato su (-19, -8): copriva il basamento del talismano.
+
+1. **Dispositivo leggibile.** L'altare diventa una pedana bassa 3,4 × 1,5 × 1,0 m sul bordo nord del
+   sito (-20, -11,3), fuori dal disco del dispositivo. Un test impone che nessun prop solido stia
+   entro 2,6 m dal centro di un sito.
+2. **Cespugli.** L'occultamento segue la sagoma arrotondata del fogliame con margine 0,20 m
+   (`BUSH.footprintPad`) invece del rettangolo autore: ogni cespuglio nasconde tutta l'area visibile
+   e il primo passo fuori espone. La resa ha una gonna opaca che riempie l'impronta e nove corone
+   sovrapposte, senza buchi verso il pavimento.
+3. **Muri.** Base e corpo condividono il perimetro, la cornice scura è più larga e la lastra chiara
+   copre tutta l'impronta: le lastre adiacenti si toccano, quindi niente fessure scure che si leggono
+   come perforazioni. Le vecchie scanalature decorative sulla sommità sono state rimosse.
+4. **Feedback locale.** Il corpo del giocatore dentro un cespuglio è semitrasparente (opacità 0,5)
+   e torna opaco appena esce, con anello verde e chip HUD già presenti. Ogni corpo usa copie private
+   dei materiali (`ownMaterial`), quindi la cache di famiglia resta immutabile. In modalità fantasma
+   il corpo ignora il depth test: le corone del cespuglio non lo nascondono al giocatore.
+
+Limite: le correzioni visive sono verificate su desktop; non c'è ancora una prova su telefono.
+
 ## Decisioni ancora aperte
 
 1. Timing definitivi del 4v4 (round per vittoria, blocchi overtime) — implementati come in D13, da

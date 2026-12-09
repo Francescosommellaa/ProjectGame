@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { MOVEMENT } from '../core/config';
-import { materials, type MaterialFamily } from '../render/materials';
+import { materials, ownMaterial, type MaterialFamily } from '../render/materials';
 import { applyMorphToHead, buildAnatomy, type Anatomy, type CharacterOptions, type MorphValues } from './anatomy';
 import { buildParts, headGeometry } from './build';
 import { mergeSkinned, type SkinnedPart } from './geometry';
@@ -34,6 +34,8 @@ export interface Character {
   /** Adds the swing pose on top of the blended locomotion pose. Call after setLocomotion. */
   setAttack(phase: AttackPhase, progress: number): void;
   setMorphs(morphs: MorphValues): void;
+  /** 1 is solid; lower fades the body (local bush-concealment feedback). */
+  setOpacity(opacity: number): void;
   dispose(): void;
 }
 
@@ -89,11 +91,16 @@ export function createCharacter(options: CharacterOptions): Character {
   root.updateMatrixWorld(true);
 
   const meshes: THREE.SkinnedMesh[] = [];
+  const ownedMaterials: THREE.MeshStandardMaterial[] = [];
   const familyOrdinals = new Map<MaterialFamily, number>();
   let skinMesh: THREE.SkinnedMesh | null = null;
 
   for (const { bucket, merged } of mergedBuckets) {
-    const mesh = new THREE.SkinnedMesh(merged.geometry, materials.get(bucket.family, bucket.tint, bucket.emissive));
+    // Per-body copy: only the local character ever changes opacity, and the
+    // cached family material must never be mutated by one body.
+    const material = ownMaterial(materials.get(bucket.family, bucket.tint, bucket.emissive));
+    ownedMaterials.push(material);
+    const mesh = new THREE.SkinnedMesh(merged.geometry, material);
     const ordinal = familyOrdinals.get(bucket.family) ?? 0;
     familyOrdinals.set(bucket.family, ordinal + 1);
     mesh.name = ordinal === 0 ? `character:${bucket.family}` : `character:${bucket.family}:${ordinal + 1}`;
@@ -123,6 +130,7 @@ export function createCharacter(options: CharacterOptions): Character {
   idle.setEffectiveWeight(1);
 
   let sprintBlend = 0;
+  let bodyOpacity = 1;
   const attackEuler = new THREE.Euler();
   const attackQuat = new THREE.Quaternion();
 
@@ -196,12 +204,32 @@ export function createCharacter(options: CharacterOptions): Character {
     setMorphs(morphs: MorphValues): void {
       if (skinMesh) setInfluences(skinMesh, morphs);
     },
+    setOpacity(opacity: number): void {
+      const next = clamp01(opacity);
+      if (Math.abs(next - bodyOpacity) < 0.001) return;
+      bodyOpacity = next;
+      const ghost = next < 0.995;
+      for (const mesh of meshes) {
+        const material = mesh.material as THREE.MeshStandardMaterial;
+        material.opacity = next;
+        // Ghost drawn over the leaves: the local player must see the body cue,
+        // even when the crown is between the camera and the hero.
+        material.depthWrite = !ghost;
+        material.depthTest = !ghost;
+        mesh.castShadow = !ghost;
+        if (material.transparent !== ghost) {
+          material.transparent = ghost;
+          material.needsUpdate = true;
+        }
+      }
+    },
     dispose(): void {
       mixer.stopAllAction();
       for (const mesh of meshes) {
         root.remove(mesh);
         mesh.geometry.dispose();
       }
+      for (const material of ownedMaterials) material.dispose();
       root.remove(rig.root);
     },
   };
