@@ -651,7 +651,13 @@ function separate(match: Skirmish): void {
  * decisions run at their own think cadence. The player's attack is buffered so
  * presses are never swallowed.
  */
-export function stepSkirmish(match: Skirmish, intent: MoveIntent, dt: number): HitEvent[] {
+export function stepSkirmish(
+  match: Skirmish,
+  intent: MoveIntent,
+  dt: number,
+  /** Respawn delay for a warm-up body; ignored by the competitive round. */
+  respawnAfter: number = SKIRMISH.respawn,
+): HitEvent[] {
   match.elapsed += dt;
   match.buffer = Math.max(0, match.buffer - dt);
 
@@ -667,7 +673,7 @@ export function stepSkirmish(match: Skirmish, intent: MoveIntent, dt: number): H
 
   // A disarmed round resolves no hits at all, so no stale swing can land when
   // the buy phase ends.
-  const hits = match.armed ? resolveSwings(match.combatants, SKIRMISH.respawn, match.world) : [];
+  const hits = match.armed ? resolveSwings(match.combatants, respawnAfter, match.world) : [];
   separate(match);
   return hits;
 }

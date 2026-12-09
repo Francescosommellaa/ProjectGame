@@ -220,6 +220,42 @@ Pendente e dichiarato:
 - Prestazioni mobile non misurate (il browser cloud ha reso a pochi FPS, dato non valido come
   benchmark).
 
+## I3d — Flusso di sessione, AFK e warm-up · fatto (9 dic 2026)
+
+Consegna: percorso hub → ricerca → conferma → riscaldamento → presentazione → acquisti → partita,
+menu unico non sospensivo, AFK non aggirabile e sessione locale contro bot dichiarata.
+
+Fatto e verificato:
+
+- **Macchina di sessione pura** in `src/core/session.ts`, con adapter `LocalSessionAdapter` e
+  lease di riconnessione separati. Stati: HUB, MATCHMAKING, MATCH_FOUND, ACCEPTANCE, WARMUP,
+  TEAM_PRESENTATION, BUY_PHASE, LIVE_MATCH, MATCH_END, RECONNECTING, CANCELLED.
+- **Hub v2**: personaggio centrale, profilo in alto a sinistra, impostazioni in alto a destra,
+  armeria/personalizzazione e modalità/mappa vicino a Gioca, Gioca in basso a destra. Nessun
+  numero tecnico o duplicato.
+- **Ricerca e conferma**: 7 bot dichiarati, tempo trascorso, Annulla senza penalità; 8 indicatori,
+  countdown 15 s, un solo Accetta, attesa di tutti. Timeout del gruppo senza strike.
+- **Warm-up**: simulazione reale per 45 s, respawn 2 s, munizioni infinite, zero crediti/punteggio/
+  statistiche/bomba, nemici visibili solo per addestramento; reset completo prima della partita.
+- **Presentazione**: 8 s a tutto schermo con mappa, modalità, Attaccanti/Difensori, nomi, «TU» e
+  personaggio effettivo; nessun rank o livello inventato.
+- **Menu unico**: topbar con il solo Menu; Riprendi, Impostazioni, Controlli, Abbandona partita.
+  Il menu blocca gli input ma non la simulazione: timer e round continuano.
+- **AFK e disciplina**: avviso 60 s, uscita 80 s, una violazione per sessione, scala 0/5/10/20 min
+  e raddoppio; servizio separato dalla UI e mirror locale dichiarato provvisorio.
+- **Verifiche**: typecheck 0, **240 test verdi su 23 file**, build di produzione riuscita. Browser:
+  flusso completo fino agli acquisti, timer 4 s → 3 s con menu aperto, AFK che espelle dal menu con
+  un solo strike, reload competitivo con `disconnect` e un solo strike. Screenshot in `docs/shots/`
+  (`session-hub`, `session-matchmaking`, `session-acceptance`, `session-warmup`,
+  `session-presentation`, `session-buy`, `session-menu`).
+
+Pendente e dichiarato:
+
+- Nessun server: autorità su sessione, accettazione, AFK e sanzioni resta futura (contratto in
+  `DECISIONS.md` D21). La riconnessione locale non riprende la partita.
+- Nessun test su dispositivo fisico; il browser cloud ha reso a pochi FPS.
+- Il warm-up non ha una schermata di addestramento dedicata fuori dalla mappa competitiva.
+
 ## I2 — Combat · in corso
 
 Armi da fuoco (12 in 6 classi), tre fasi, cono di mira, falloff, munizioni e ricarica, knockback e

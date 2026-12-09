@@ -90,6 +90,28 @@ mira usa il rettangolo del canvas per la conversione schermo→mondo; i nameplat
 rettangolo della scena tramite `--scene-*`. Posizione dei controlli e comportamento del personaggio
 sono indipendenti: il layout non cambia velocità, sensibilità o precisione.
 
+### 4.3 Sessione, menu e disciplina
+
+`src/core/session.ts` è una macchina a stati pura con orologio esterno. `game.ts` le passa il tempo
+reale e i fatti del round; nessuna schermata crea timer. Gli stati sono `HUB`, `MATCHMAKING`,
+`MATCH_FOUND`, `ACCEPTANCE`, `WARMUP`, `TEAM_PRESENTATION`, `BUY_PHASE`, `LIVE_MATCH`, `MATCH_END`,
+`RECONNECTING`, `CANCELLED`. `src/session/localSession.ts` è l'adapter di prova: riempie la roster
+con bot etichettati e li fa confermare; non simula utenti online.
+
+- **Warm-up**: `PvpMatch.warmup` esegue la stessa simulazione con respawn breve, munizioni infinite
+  e nessuna economia, statistica o bomba. `beginCompetitiveMatch` azzera tutto prima del round 1.
+- **Menu**: un solo pulsante in topbar. Il menu ferma gli input, non `flow.tick` né `stepPvpMatch`:
+  timer, round e AFK continuano. Personaggio e armeria sono solo fuori partita.
+- **AFK**: `src/core/afk.ts` usa il delta reale del frame e solo eventi trusted nuovi. Il menu non
+  azzera il cronometro; a 60 s avvisa, a 80 s espelle con una violazione.
+- **Disciplina**: `src/core/discipline.ts` possiede strike, attese, sessione e deduplica
+  `sessionId:kind`. La UI legge solo `status()`. Il mirror localStorage è provvisorio e non
+  autorevole; `DisciplineStore` è il seam per il futuro adapter server. Il contratto è in
+  `DECISIONS.md` D21.
+- **Riconnessione**: `src/session/lease.ts` marca una partita competitiva in corso. Al boot il
+  flusso entra in `RECONNECTING`; senza server la sessione chiude in `CANCELLED` con una sola
+  violazione `disconnect`. Non esiste ripresa locale della partita.
+
 ## 5. Materiali
 
 `materials.ts` genera `MeshStandardMaterial` una volta per famiglia e tinta, con:

@@ -1,22 +1,13 @@
 /**
- * Hub entry screen. It is a real state, not a splash: the hero stands on the
- * dais until the player chooses "Entra nell'arena", and every control below
- * either changes the scene or navigates to a working presentation profile.
+ * Hub entry screen (D21).
  *
- * The play action is also where competitive discipline becomes visible: while
- * an abandonment penalty is running the action stays disabled and shows the
- * real countdown, straight from the same record the match writes.
+ * A game menu, not a web page: the hero owns the centre, the profile sits top
+ * left, settings top right, the preparation actions on a side rail and the play
+ * action bottom right. No numbering, no technical instructions, no duplicate
+ * action. Every button opens a real existing screen.
  */
 
 import { formatWait } from '../core/penalties';
-
-export interface Hub {
-  element: HTMLElement;
-  setOpen(open: boolean): void;
-  isOpen(): boolean;
-  /** Real penalty state: remaining block, strike count and next wait. */
-  setPenalty(state: HubPenaltyState): void;
-}
 
 export interface HubPenaltyState {
   remainingMs: number;
@@ -24,98 +15,145 @@ export interface HubPenaltyState {
   nextMinutes: number;
 }
 
+export interface Hub {
+  element: HTMLElement;
+  setOpen(open: boolean): void;
+  isOpen(): boolean;
+  setPenalty(state: HubPenaltyState): void;
+  setNotice(text: string): void;
+}
+
 interface HubCallbacks {
   onPlay(): void;
   onCharacter(): void;
   onControls(): void;
   onArmory(): void;
+  onSettings(): void;
 }
 
 export function createHub(callbacks: HubCallbacks): Hub {
   let open = true;
+  let blocked = false;
+  let line = '';
 
   const element = document.createElement('section');
   element.id = 'hub';
   element.className = 'hub';
   element.setAttribute('aria-label', 'Hub di gioco');
 
-  const panel = document.createElement('div');
-  panel.className = 'hub-panel';
+  /* ------------------------------------------------------------- profile */
 
-  const eyebrow = document.createElement('p');
-  eyebrow.className = 'hub-eyebrow';
-  eyebrow.textContent = 'Mappa competitiva · Emberhold';
+  const profile = document.createElement('div');
+  profile.className = 'hub-profile';
+  profile.setAttribute('aria-label', 'Profilo locale');
+  const avatar = document.createElement('span');
+  avatar.className = 'hub-avatar';
+  avatar.textContent = 'P';
+  avatar.setAttribute('aria-hidden', 'true');
+  const profileText = document.createElement('div');
+  const profileLabel = document.createElement('span');
+  profileLabel.className = 'hub-profile-label';
+  profileLabel.textContent = 'Profilo locale';
+  const profileName = document.createElement('strong');
+  profileName.className = 'hub-profile-name';
+  profileName.textContent = 'Operatore';
+  const profileNote = document.createElement('span');
+  profileNote.className = 'hub-profile-note';
+  profileNote.textContent = 'Sessione di test · bot';
+  profileText.append(profileLabel, profileName, profileNote);
+  profile.append(avatar, profileText);
 
-  const title = document.createElement('h1');
-  title.className = 'hub-title';
-  title.textContent = 'ProjectGame';
+  /* -------------------------------------------------------------- brand */
 
-  const tagline = document.createElement('p');
-  tagline.className = 'hub-tagline';
-  tagline.textContent = '4v4 tattico su Emberhold · mira manuale';
+  const brand = document.createElement('div');
+  brand.className = 'hub-brand';
+  const brandName = document.createElement('span');
+  brandName.className = 'hub-brand-name';
+  brandName.textContent = 'ProjectGame';
+  const brandMode = document.createElement('span');
+  brandMode.className = 'hub-brand-mode';
+  brandMode.textContent = 'Cerca e Distruggi 4v4';
+  brand.append(brandName, brandMode);
 
-  const menu = document.createElement('nav');
-  menu.className = 'hub-menu';
-  menu.setAttribute('aria-label', 'Azioni hub');
+  /* ------------------------------------------------------------ settings */
 
-  function action(index: string, label: string, primary: boolean, onClick: () => void): HTMLButtonElement {
+  const settings = document.createElement('button');
+  settings.type = 'button';
+  settings.className = 'hub-settings';
+  settings.setAttribute('aria-label', 'Apri impostazioni');
+  settings.innerHTML =
+    '<span class="hub-gear" aria-hidden="true">⚙</span><span>Impostazioni</span>';
+  settings.addEventListener('click', () => callbacks.onSettings());
+
+  /* --------------------------------------------------------------- rail */
+
+  const rail = document.createElement('nav');
+  rail.className = 'hub-rail';
+  rail.setAttribute('aria-label', 'Preparazione');
+
+  function railAction(label: string, hint: string, onClick: () => void): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = primary ? 'hub-action primary' : 'hub-action';
-
-    const number = document.createElement('span');
-    number.className = 'hub-index';
-    number.textContent = index;
-
-    const text = document.createElement('span');
-    text.className = 'hub-label';
-    text.textContent = label;
-
-    const arrow = document.createElement('span');
-    arrow.className = 'hub-arrow';
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '→';
-
-    button.append(number, text, arrow);
+    button.className = 'hub-rail-action';
+    const title = document.createElement('strong');
+    title.textContent = label;
+    const note = document.createElement('span');
+    note.textContent = hint;
+    button.append(title, note);
     button.addEventListener('click', onClick);
     return button;
   }
 
-  const play = action('01', 'Avvia partita 4v4', true, () => callbacks.onPlay());
-  play.setAttribute('aria-label', 'Avvia la partita 4v4 su Emberhold');
-  play.title = 'Clicca per iniziare la simulazione 4v4';
-  const playLabel = play.querySelector('.hub-label') as HTMLElement;
+  rail.append(
+    railAction('Personaggio', 'Aspetto e corporatura', () => callbacks.onCharacter()),
+    railAction('Armeria', 'Armi e scudi', () => callbacks.onArmory()),
+    railAction('Controlli', 'Stick e sensibilità', () => callbacks.onControls()),
+  );
+
+  /* ---------------------------------------------------------------- play */
+
+  const playBlock = document.createElement('div');
+  playBlock.className = 'hub-play-block';
+
+  const mode = document.createElement('div');
+  mode.className = 'hub-mode-card';
+  const modeLabel = document.createElement('span');
+  modeLabel.className = 'hub-mode-label';
+  modeLabel.textContent = 'Modalità';
+  const modeName = document.createElement('strong');
+  modeName.className = 'hub-mode-name';
+  modeName.textContent = 'Cerca e Distruggi 4v4';
+  const mapName = document.createElement('span');
+  mapName.className = 'hub-map-name';
+  mapName.textContent = 'Mappa · Emberhold';
+  mode.append(modeLabel, modeName, mapName);
+
+  const notice = document.createElement('p');
+  notice.className = 'hub-notice';
+  notice.hidden = true;
 
   const penaltyLine = document.createElement('p');
   penaltyLine.className = 'hub-penalty';
   penaltyLine.hidden = true;
 
-  const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
-  const armory = action('03', 'Armeria', false, () => callbacks.onArmory());
-  const controls = action('04', 'Controlli', false, () => callbacks.onControls());
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'hub-play';
+  play.setAttribute('aria-label', 'Cerca una partita 4v4 su Emberhold');
+  const playLabel = document.createElement('span');
+  playLabel.className = 'hub-play-label';
+  playLabel.textContent = 'Gioca';
+  const playNote = document.createElement('span');
+  playNote.className = 'hub-play-note';
+  playNote.textContent = 'Test locale · 7 bot';
+  play.append(playLabel, playNote);
+  play.addEventListener('click', () => {
+    if (!blocked) callbacks.onPlay();
+  });
 
-  const secondary = document.createElement('div');
-  secondary.className = 'hub-secondary';
-  secondary.append(character, armory, controls);
-  menu.append(play, penaltyLine, secondary);
+  playBlock.append(mode, notice, penaltyLine, play);
 
-  const foot = document.createElement('p');
-  foot.className = 'hub-foot';
-  foot.textContent = 'Invio avvia · C personaggio';
-
-  const top = document.createElement('div');
-  top.className = 'hub-top';
-  top.append(eyebrow, title, tagline);
-
-  const bottom = document.createElement('div');
-  bottom.className = 'hub-bottom';
-  bottom.append(menu, foot);
-
-  panel.append(top, bottom);
-  element.append(panel);
-
-  let blocked = false;
-  let line = '';
+  element.append(profile, brand, settings, rail, playBlock);
 
   function setOpen(next: boolean): void {
     open = next;
@@ -127,19 +165,19 @@ export function createHub(callbacks: HubCallbacks): Hub {
     if (isBlocked !== blocked) {
       blocked = isBlocked;
       play.disabled = isBlocked;
-      play.title = isBlocked ? 'Penalità attiva: attendi la fine del blocco' : 'Clicca per iniziare la simulazione 4v4';
+      play.setAttribute(
+        'aria-label',
+        isBlocked ? 'Penalità attiva: attendi la fine del blocco' : 'Cerca una partita 4v4 su Emberhold',
+      );
     }
 
     if (isBlocked) {
       const wait = formatWait(state.remainingMs);
-      const label = `Rientro disponibile tra ${wait}`;
-      if (playLabel.textContent !== label) {
-        playLabel.textContent = label;
-        play.setAttribute('aria-label', `Rientro disponibile tra ${wait}`);
-      }
-    } else if (playLabel.textContent !== 'Avvia partita 4v4') {
-      playLabel.textContent = 'Avvia partita 4v4';
-      play.setAttribute('aria-label', 'Avvia la partita 4v4 su Emberhold');
+      if (playLabel.textContent !== wait) playLabel.textContent = wait;
+      if (playNote.textContent !== 'Rientro bloccato') playNote.textContent = 'Rientro bloccato';
+    } else {
+      if (playLabel.textContent !== 'Gioca') playLabel.textContent = 'Gioca';
+      if (playNote.textContent !== 'Test locale · 7 bot') playNote.textContent = 'Test locale · 7 bot';
     }
 
     const next = isBlocked
@@ -154,6 +192,11 @@ export function createHub(callbacks: HubCallbacks): Hub {
     }
   }
 
+  function setNotice(text: string): void {
+    notice.textContent = text;
+    notice.hidden = text === '';
+  }
+
   setOpen(true);
 
   return {
@@ -161,5 +204,6 @@ export function createHub(callbacks: HubCallbacks): Hub {
     setOpen,
     isOpen: () => open,
     setPenalty,
+    setNotice,
   };
 }

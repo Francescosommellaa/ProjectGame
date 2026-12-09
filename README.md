@@ -29,6 +29,15 @@ npm run build
 - **Schermata di fine partita**: vittoria/sconfitta, punteggio, eliminazioni/morti/assist per
   giocatore, totali di squadra, «Nuova partita» e «Torna all'hub». La simulazione si ferma
   definitivamente: nessun round riparte da solo e nessuna penalità viene applicata.
+- **Percorso di sessione**: hub → ricerca (2,8 s) → conferma (15 s, 8 indicatori) → riscaldamento
+  (45 s) → presentazione squadre (8 s) → acquisti → partita. La macchina a stati è pura
+  (`src/core/session.ts`), l'adapter locale è separato e i 7 avversari sono bot dichiarati. Il
+  riscaldamento usa la simulazione reale, con respawn 2 s, munizioni infinite e nessun effetto su
+  crediti, punteggio, statistiche o bomba. La presentazione mostra mappa, modalità, squadre,
+  personaggio e «TU», senza rank o livelli inventati.
+- **Disciplina di sessione**: AFK a 60 s con avviso e uscita a 80 s, una violazione per sessione,
+  scala founder (1ª gratuita, poi 5, 10, 20 minuti e raddoppio). Il mirror locale è dichiarato
+  provvisorio; il contratto per il futuro server è in `docs/DECISIONS.md` D21.
 - **Carta dell'Eco**: portatore reale, caduta alla morte, raccolta automatica da parte degli
   attaccanti, inserimento automatico di 3 s nei siti, handoff di 0,5 s, disinnesco automatico di
   5 s. Nessun pulsante dedicato: stare nell'area è l'intera azione.
@@ -60,7 +69,8 @@ npm run build
   combattimento le aree eccedenti sono nere `#000000`, mai blu.
 - **Controlli estesi**: joystick, attacco, passo e menu usano anche le aree nere laterali, con
   clamp alle safe area. Le coordinate touch restano separate dalla proiezione della scena 3D.
-- **AFK**: avviso reale a 60 s e uscita a 80 s; il menu di pausa **non** azzera il cronometro.
+- **AFK**: avviso reale a 60 s e uscita a 80 s; il menu di pausa **non** sospende né azzera il
+  cronometro. Il menu blocca solo gli input: round, timer e simulazione continuano.
 - **Cerca e distruggi 4v4 contro 7 bot** che usano solo informazione visibile.
 - **Emberhold** 60 × 46 m: A/B/mid, corsie, cespugli, linea di vista, navigazione e collisioni dagli
   stessi dati.
@@ -92,8 +102,8 @@ npm run build
 | Mira + attacco | stick destro, puntalo e tienilo | mouse, Spazio o J in tenuta |
 | Passo / Scatto | pulsante Passo: tocca = passo, tieni = scatto | Shift: tocca = passo, tieni = scatto |
 | Negozio | pulsante Acquisto | B |
-| Menu partita | pulsante Menu | Esc |
-| Banco personaggio | pulsante Personaggio | C |
+| Menu partita (unico in partita) | pulsante Menu | Esc |
+| Banco personaggio (solo hub) | pulsante Personaggio | C solo fuori partita |
 | Debug | — | F3 o `?debug=1` |
 
 La mira è sempre manuale: nessun codice seleziona un bersaglio.
@@ -101,7 +111,8 @@ La mira è sempre manuale: nessun codice seleziona un bersaglio.
 ## Struttura
 
 ```
-src/core/        matematica, configurazione, viewport, penalità, AFK
+src/core/        matematica, configurazione, viewport, sessione, disciplina, penalità, AFK
+src/session/     adapter della sessione locale e lease di riconnessione
 src/sim/         simulazione pura: movimento, combattimento, armi, mappa, visibilità, round, bomba
 src/render/      renderer, materiali, mondo, mappa, telegraph e camera
 src/character/   geometria scultorea, rig, animazione, blend shape
@@ -114,21 +125,26 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap, reg
 ## Verifiche eseguite (9 dicembre 2026)
 
 - `npm run typecheck` → 0 errori.
-- `npm test` → **220 test verdi, 20 file** (viewport a tre superfici, avvio, movimento, stamina,
+- `npm test` → **240 test verdi, 23 file** (viewport a tre superfici, avvio, movimento, stamina,
   combattimento, armi e munizioni, prezzi founder, economia e scenari di partita, macchina del
   round, bomba, cambio lato, overtime, statistiche, penalità, AFK, PWA, mappa, visibilità, bot,
-  contratti materiali/personaggio).
+  sessione, disciplina, warm-up, contratti materiali/personaggio).
 - `npm run build` → build di produzione riuscita (warning noto: chunk > 500 kB).
 - Verifica funzionale in browser con viewport simulati (16:9, 18:9, 19,5:9, 20:9, 21:9, 16:10,
   4:3), UA mobile simulato e flag `navigator.standalone` simulato; nessun dispositivo fisico
   disponibile. Screenshot in [`docs/shots/`](docs/shots/).
+- Flusso di sessione verificato in browser: hub → ricerca → accettazione → warm-up →
+  presentazione → acquisti, con timer che scende a menu aperto, AFK che espelle dal menu e reload
+  competitivo che produce un solo strike. Screenshot: `session-hub`, `session-matchmaking`,
+  `session-acceptance`, `session-warmup`, `session-presentation`, `session-buy`, `session-menu`.
 
 ## Limiti dichiarati
 
 - **Nessun test su smartphone fisico**: i 60 FPS mobile non sono verificati. Le misure di questo
   ambiente non sono una misura di performance.
 - **Nessun server, nessun account, nessuna partita online.** Visibilità, danni e round sono simulati
-  nel client di prova.
+  nel client di prova. La disciplina è locale e provvisoria: localStorage non è autorevole e non
+  viene presentato come anti-cheat. La riconnessione non riprende la partita in locale.
 - **Nessuna verifica su iOS/Android reali** di safe area, orientamento e installazione: il
   comportamento è coperto da contratto (manifest, CSS, service worker) e da viewport simulate.
 - Il personaggio è parametrico: non è una scultura manuale e non viene presentato come tale.

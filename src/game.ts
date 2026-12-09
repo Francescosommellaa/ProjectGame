@@ -1,10 +1,11 @@
 import './styles.css';
+import './session.css';
 import * as THREE from 'three';
 import { CAMERA, CHARACTER_DEFAULT, MOTION, MOVEMENT, PLATES, PVP, SIM_STEP } from './core/config';
 import { angleDelta, clamp, damp } from './core/math';
 import { applyViewport, computeViewport, type Viewport } from './core/viewport';
 import { createCharacter, type Character } from './character/character';
-import type { CharacterOptions } from './character/anatomy';
+import { BUILD_LABELS, HAIR_LABELS, type CharacterOptions } from './character/anatomy';
 import { canSprint, speedOf, stepFacing, type MoveIntent } from './sim/sim';
 import { weaponById } from './sim/weapons';
 import { attackProgress, canStepNow, isAlive, isCommitted } from './sim/combat';
@@ -18,6 +19,8 @@ import {
   isMatchOver,
   playerOf,
   resetPvpMatch,
+  beginCompetitiveMatch,
+  beginWarmup,
   roleOfFaction,
   scoreForRole,
   stepPvpMatch,
@@ -49,13 +52,21 @@ import { createSettings, loadControls, saveControls } from './ui/settings';
 import { createBuyPanel } from './ui/buy';
 import { createAfkWarning, createPauseMenu } from './ui/pause';
 import { createMatchEnd, type MatchEndView } from './ui/matchEnd';
+import { createSessionScreens } from './ui/sessionScreens';
 import {
-  loadPenaltyRecord,
-  nextPenalty,
-  penaltyMinutesForStrike,
-  remainingWait,
-  savePenaltyRecord,
-} from './core/penalties';
+  createGeneralSettings,
+  loadGeneralSettings,
+  saveGeneralSettings,
+  type GeneralSettings,
+} from './ui/generalSettings';
+import { DisciplineService, provisionalLocalStore } from './core/discipline';
+import { SessionFlow, type SessionParticipant, type SessionState } from './core/session';
+import { createLocalSession } from './session/localSession';
+import {
+  clearSessionLease,
+  loadSessionLease,
+  saveSessionLease,
+} from './session/lease';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const stageElement = document.getElementById('stage') as HTMLElement;
@@ -87,10 +98,11 @@ let sceneState: SceneState = 'hub';
 appElement.dataset.scene = 'hub';
 
 const hub = createHub({
-  onPlay: () => startPlay(),
+  onPlay: () => beginMatchmaking(),
   onCharacter: () => toggleLab(),
   onArmory: () => toggleArmory(),
   onControls: () => toggleSettings(),
+  onSettings: () => setGeneralSettingsOpen(true),
 });
 
 appElement.append(hub.element);
@@ -109,9 +121,26 @@ actor.facing = 0;
 /* ------------------------------------------------ competitive discipline */
 
 /* One record per browser profile: abandons never reset, waits do. */
-let penaltyRecord = loadPenaltyRecord();
-let settingsFromPause = false;
+const participants: SessionParticipant[] = match.skirmish.combatants.map((combatant) => ({
+  id: combatant.id,
+  name: combatant.id === 'player' ? 'Tu' : combatant.name,
+  team: combatant.team,
+  bot: combatant.id !== 'player',
+}));
+const flow = new SessionFlow(participants, { mapName: map.name });
+const localSession = createLocalSession({ participants, selfId: 'player' });
+const discipline = new DisciplineService({ store: provisionalLocalStore() });
+const bootLease = loadSessionLease();
+if (bootLease) {
+  discipline.startSession(bootLease.sessionId);
+  flow.beginBootReconnect(performance.now());
+}
+let panelFromPause: 'settings' | 'controls' | null = null;
+let pendingHubNotice = '';
+let bootPenaltyHandled = false;
 const afkState = createAfkState();
+appElement.dataset.session = 'hub';
+refreshHubPenalty();
 
 const menuToggle = document.getElementById('menuToggle');
 
@@ -210,15 +239,12 @@ function matchEndView(): MatchEndView {
 
 const pause = createPauseMenu({
   onResume: () => setPauseOpen(false),
-  onSettings: () => {
-    settingsFromPause = true;
-    setPauseOpen(false);
-    setSettingsOpen(true);
-  },
+  onSettings: () => openPausePanel('settings'),
+  onControls: () => openPausePanel('controls'),
   onAbandon: () => abandonMatch('leave'),
   penalty: () => ({
-    strikes: penaltyRecord.strikes,
-    minutes: penaltyMinutesForStrike(penaltyRecord.strikes + 1),
+    strikes: discipline.status().strikes,
+    minutes: discipline.preview('abandon').minutes,
   }),
 });
 appElement.append(pause.element);
@@ -230,12 +256,21 @@ const afk = createAfkWarning(() => {
 appElement.append(afk.element);
 
 const matchEnd = createMatchEnd({
-  onHub: () => backToHub(),
-  onNewMatch: () => startNewMatch(),
+  onHub: () => {
+    discipline.record('completed');
+    clearSessionLease();
+    backToHub();
+  },
+  onNewMatch: () => {
+    discipline.record('completed');
+    clearSessionLease();
+    backToHub();
+    beginMatchmaking();
+  },
 });
 appElement.append(matchEnd.element);
 
-menuToggle?.addEventListener('click', () => setPauseOpen(true));
+menuToggle?.addEventListener('click', () => setPauseOpen(!pause.isOpen()));
 
 let options: CharacterOptions = {
   ...CHARACTER_DEFAULT,
@@ -458,6 +493,39 @@ const settings = createSettings(
 );
 appElement.append(settings.element);
 
+let generalSettings: GeneralSettings = loadGeneralSettings();
+const general = createGeneralSettings(generalSettings, {
+  onChange: (next) => applyGeneralSettings(next),
+  onClose: () => setGeneralSettingsOpen(false),
+  onControls: () => {
+    setGeneralSettingsOpen(false);
+    setSettingsOpen(true);
+  },
+});
+appElement.append(general.element);
+
+const presentationMap = createMinimap(map);
+presentationMap.draw({ combatants: [] });
+applyGeneralSettings(generalSettings);
+
+const sessionUi = createSessionScreens(
+  {
+    onCancel: () => cancelMatchmaking(),
+    onAccept: () => acceptMatch(),
+    onReady: () => readyForMatch(),
+  },
+  presentationMap.element,
+);
+appElement.append(
+  sessionUi.matchmaking,
+  sessionUi.acceptance,
+  sessionUi.warmup,
+  sessionUi.presentation,
+  sessionUi.reconnecting,
+);
+let lastFlowState: SessionState = flow.current;
+let lastSessionRenderKey = '';
+
 const armory = createArmory({
   onClose: () => setArmoryOpen(false),
 });
@@ -491,39 +559,46 @@ const lab = createLaboratory(options, {
 appElement.append(lab.element);
 
 function setLabOpen(next: boolean): void {
+  // Personalisation is a hub screen. A competitive match has no path to it.
+  if (next && sceneState !== 'hub') return;
   targetInspectYaw = 0;
   if (next) {
     if (settings.isOpen()) setSettingsOpen(false);
+    if (general.isOpen()) setGeneralSettingsOpen(false);
     if (armory.isOpen()) setArmoryOpen(false);
   }
-  const opener =
-    document.activeElement instanceof HTMLElement && !settings.element.contains(document.activeElement)
-      ? document.activeElement
-      : labToggle;
-  lab.setOpen(next, next ? opener : null);
+  lab.setOpen(next, next ? document.activeElement as HTMLElement : null);
   input.cancel();
-  input.setEnabled(!next && !settings.isOpen() && !pause.isOpen() && sceneState === 'play');
+  input.setEnabled(canUseInput());
   if (next) hub.setOpen(false);
-  else if (sceneState === 'hub' && !settings.isOpen()) hub.setOpen(true);
+  else if (sceneState === 'hub' && !settings.isOpen() && !general.isOpen() && !armory.isOpen()) {
+    hub.setOpen(true);
+  }
 }
 
 function toggleLab(): void {
+  if (sceneState !== 'hub') return;
   setLabOpen(!lab.isOpen());
 }
 
 function setArmoryOpen(next: boolean): void {
+  if (next && sceneState !== 'hub') return;
   if (next) {
     if (settings.isOpen()) setSettingsOpen(false);
+    if (general.isOpen()) setGeneralSettingsOpen(false);
     if (lab.isOpen()) setLabOpen(false);
   }
   armory.setOpen(next);
   input.cancel();
-  input.setEnabled(!next && !lab.isOpen() && !settings.isOpen() && !armory.isOpen() && !pause.isOpen() && sceneState === 'play');
+  input.setEnabled(canUseInput());
   if (next) hub.setOpen(false);
-  else if (sceneState === 'hub' && !lab.isOpen() && !settings.isOpen()) hub.setOpen(true);
+  else if (sceneState === 'hub' && !lab.isOpen() && !settings.isOpen() && !general.isOpen()) {
+    hub.setOpen(true);
+  }
 }
 
 function toggleArmory(): void {
+  if (sceneState !== 'hub') return;
   setArmoryOpen(!armory.isOpen());
 }
 
@@ -532,16 +607,17 @@ function setSettingsOpen(next: boolean): void {
   const opener =
     document.activeElement instanceof HTMLElement && !lab.element.contains(document.activeElement)
       ? document.activeElement
-      : controlsToggle;
+      : menuToggle;
   if (next && lab.isOpen()) setLabOpen(false);
   if (next && armory.isOpen()) setArmoryOpen(false);
+  if (next && general.isOpen()) setGeneralSettingsOpen(false);
   settings.setOpen(next, next ? opener : null);
   input.cancel();
-  input.setEnabled(!next && !lab.isOpen() && !armory.isOpen() && !pause.isOpen() && sceneState === 'play');
+  input.setEnabled(canUseInput());
   if (next) hub.setOpen(false);
-  else if (sceneState === 'hub' && !lab.isOpen()) hub.setOpen(true);
-  else if (sceneState === 'play' && settingsFromPause) {
-    settingsFromPause = false;
+  else if (sceneState === 'hub' && !lab.isOpen() && !general.isOpen()) hub.setOpen(true);
+  if (!next && panelFromPause === 'controls') {
+    panelFromPause = null;
     setPauseOpen(true);
   }
 }
@@ -550,12 +626,67 @@ function toggleSettings(): void {
   setSettingsOpen(!settings.isOpen());
 }
 
+function setGeneralSettingsOpen(next: boolean): void {
+  if (next === general.isOpen()) return;
+  if (next && settings.isOpen()) setSettingsOpen(false);
+  if (next && lab.isOpen()) setLabOpen(false);
+  if (next && armory.isOpen()) setArmoryOpen(false);
+  general.setOpen(next, next ? (document.activeElement as HTMLElement) : null);
+  input.cancel();
+  input.setEnabled(canUseInput());
+  if (next) hub.setOpen(false);
+  else if (sceneState === 'hub' && !settings.isOpen() && !lab.isOpen() && !armory.isOpen()) {
+    hub.setOpen(true);
+  }
+  if (!next && panelFromPause === 'settings') {
+    panelFromPause = null;
+    setPauseOpen(true);
+  }
+}
+
+function applyGeneralSettings(next: GeneralSettings): void {
+  generalSettings = next;
+  saveGeneralSettings(next);
+  appElement.dataset.effects = next.effects ? 'on' : 'off';
+  const perf = document.getElementById('perf');
+  if (perf) perf.hidden = !next.perf;
+  if (!next.hints) hud.setTouchHint(false);
+}
+
+/** The pause menu opens a panel; the match keeps running underneath. */
+function openPausePanel(panel: 'settings' | 'controls'): void {
+  panelFromPause = panel;
+  setPauseOpen(false);
+  if (panel === 'settings') setGeneralSettingsOpen(true);
+  else setSettingsOpen(true);
+}
+
+function canUseInput(): boolean {
+  const activeMatch =
+    flow.current === 'WARMUP' || flow.current === 'BUY_PHASE' || flow.current === 'LIVE_MATCH';
+  return (
+    sceneState === 'play' &&
+    activeMatch &&
+    !lab.isOpen() &&
+    !settings.isOpen() &&
+    !general.isOpen() &&
+    !armory.isOpen() &&
+    !pause.isOpen() &&
+    !matchEnd.isOpen()
+  );
+}
+
+/**
+ * The menu blocks player input but never the simulation or the AFK clock.
+ * A player who sits in it can be killed and can be removed for inactivity.
+ */
 function setPauseOpen(next: boolean): void {
-  if (next && (sceneState !== 'play' || isMatchOver(match))) return;
+  const inMatch = flow.current === 'BUY_PHASE' || flow.current === 'LIVE_MATCH';
+  if (next && (!inMatch || isMatchOver(match))) return;
   if (next === pause.isOpen()) return;
   if (next) {
-    settingsFromPause = false;
     if (settings.isOpen()) setSettingsOpen(false);
+    if (general.isOpen()) setGeneralSettingsOpen(false);
     if (lab.isOpen()) setLabOpen(false);
     if (armory.isOpen()) setArmoryOpen(false);
     if (buyPanel.isOpen()) buyPanel.close();
@@ -563,98 +694,121 @@ function setPauseOpen(next: boolean): void {
   pause.setOpen(next);
   menuToggle?.setAttribute('aria-expanded', String(next));
   input.cancel();
-  input.setEnabled(!next && !lab.isOpen() && !settings.isOpen() && !armory.isOpen() && sceneState === 'play');
-}
-
-/** Leave a live match: register the abandon, apply its wait, return to the hub. */
-function abandonMatch(_reason: 'leave' | 'afk'): void {
-  if (sceneState !== 'play') return;
-  // A decided match is complete: leaving from the end screen costs nothing.
-  if (!exitRequiresPenalty(match)) {
-    backToHub();
-    return;
-  }
-  const result = nextPenalty(penaltyRecord);
-  penaltyRecord = result.record;
-  savePenaltyRecord(penaltyRecord);
-  pause.setOpen(false);
-  menuToggle?.setAttribute('aria-expanded', 'false');
-  backToHub();
-  refreshHubPenalty();
+  input.setEnabled(canUseInput());
 }
 
 function refreshHubPenalty(): void {
+  const status = discipline.status();
   hub.setPenalty({
-    remainingMs: remainingWait(penaltyRecord),
-    strikes: penaltyRecord.strikes,
-    nextMinutes: penaltyMinutesForStrike(penaltyRecord.strikes + 1),
+    remainingMs: status.remainingMs,
+    strikes: status.strikes,
+    nextMinutes: status.nextMinutes,
   });
 }
 
-let aimAngleNow: number | null = null;
-
-function startPlay(): void {
-  if (sceneState === 'play') return;
-  // A penalty is a real block, not a warning: the hub button stays disabled and
-  // this check closes the keyboard path (Enter) as well.
-  if (remainingWait(penaltyRecord) > 0) return;
-  settings.setOpen(false);
-  lab.setOpen(false);
-  input.cancel();
-  input.setEnabled(true);
-  resetPvpMatch(match, true);
-  blastRound = -1;
+function beginMatchmaking(): void {
+  if (sceneState !== 'hub' || flow.current !== 'HUB') return;
+  if (lab.isOpen() || settings.isOpen() || general.isOpen() || armory.isOpen()) return;
+  const status = discipline.status();
+  if (status.remainingMs > 0) {
+    refreshHubPenalty();
+    return;
+  }
+  discipline.startSession();
+  clearSessionLease();
+  hub.setNotice('');
+  hub.setOpen(false);
+  input.setEnabled(false);
   matchEnd.setOpen(false);
+  flow.beginSearch(performance.now());
+  applyFlowState(performance.now());
+}
+
+function cancelMatchmaking(): void {
+  if (flow.current !== 'MATCHMAKING') return;
+  flow.cancel(performance.now(), 'player-cancel');
+  applyFlowState(performance.now());
+}
+
+function acceptMatch(): void {
+  if (flow.current !== 'ACCEPTANCE') return;
+  flow.accept(flow.self.id, performance.now());
+  applyFlowState(performance.now());
+}
+
+function readyForMatch(): void {
+  if (flow.current !== 'WARMUP') return;
+  localSession.playerReady(performance.now(), flow);
+  applyFlowState(performance.now());
+}
+
+function writeLease(competitive: boolean): void {
+  saveSessionLease({
+    sessionId: discipline.currentSession,
+    playerId: discipline.playerId,
+    startedAt: Date.now(),
+    competitive,
+    phase: flow.current,
+  });
+}
+
+function enterArena(): void {
   sceneState = 'play';
   appElement.dataset.scene = 'play';
-  actor.facing = Math.PI;
-  syncVisual();
-  world.setFraming('play');
-  world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
-  hintClock = 0;
-  resetAfk(afkState);
-  afk.setRemaining(null);
-  hud.setTouchHint(true);
-  hud.setDowned(null);
-  hudElement.inert = false;
-  refreshVisibility();
-  refreshMinimap();
-  hub.setOpen(false);
-}
-
-/** Starts a fresh match from the end screen: full reset in the same arena. */
-function startNewMatch(): void {
-  if (sceneState !== 'play') return;
-  resetPvpMatch(match, true);
-  blastRound = -1;
   matchEnd.setOpen(false);
-  pause.setOpen(false);
   buyPanel.close();
-  resetAfk(afkState);
-  afk.setRemaining(null);
-  hintClock = 0;
-  actor.facing = Math.PI;
-  syncVisual();
-  world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
-  input.cancel();
-  input.setEnabled(true);
-  hud.setDowned(null);
-  refreshVisibility();
-  refreshMinimap();
-}
-
-function backToHub(): void {
-  if (sceneState === 'hub') return;
-  matchEnd.setOpen(false);
-  settings.setOpen(false);
-  lab.setOpen(false);
   pause.setOpen(false);
   menuToggle?.setAttribute('aria-expanded', 'false');
-  settingsFromPause = false;
+  hudElement.inert = false;
+  hub.setOpen(false);
+  world.setFraming('play');
+  hintClock = 0;
   resetAfk(afkState);
   afk.setRemaining(null);
+  hud.setDowned(null);
+  hud.setTouchHint(generalSettings.hints);
+  input.cancel();
+  input.setEnabled(canUseInput());
+  refreshVisibility();
+  refreshMinimap();
+}
+
+function prepareWarmup(): void {
+  beginWarmup(match);
+  blastRound = -1;
+  actor.facing = Math.PI;
+  syncVisual();
+  enterArena();
+  world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
+  lastShownPhase = match.phase;
+  writeLease(false);
+}
+
+function startCompetitiveRound(): void {
+  beginCompetitiveMatch(match);
+  blastRound = -1;
+  actor.facing = Math.PI;
+  syncVisual();
+  enterArena();
+  world.follow(new THREE.Vector3(player.anchor.x, 0, player.anchor.z), 1, true);
+  lastShownPhase = match.phase;
+  writeLease(true);
+}
+
+function settleHub(notice = ''): void {
+  matchEnd.setOpen(false);
+  settings.setOpen(false);
+  general.setOpen(false);
+  lab.setOpen(false);
+  armory.setOpen(false);
+  pause.setOpen(false);
+  menuToggle?.setAttribute('aria-expanded', 'false');
+  panelFromPause = null;
+  buyPanel.close();
   input.cancel();
   input.setEnabled(false);
+  resetAfk(afkState);
+  afk.setRemaining(null);
   resetPvpMatch(match, true);
   blastRound = -1;
   sceneState = 'hub';
@@ -671,16 +825,136 @@ function backToHub(): void {
   hud.setZone(map.calloutAt(actor.pos.x, actor.pos.z)?.name ?? 'Territorio', false);
   hudElement.inert = true;
   hub.setOpen(true);
+  hub.setNotice(notice);
+  refreshHubPenalty();
   window.setTimeout(() => {
-    (hub.element.querySelector('.hub-action.primary') as HTMLButtonElement | null)?.focus();
+    (hub.element.querySelector('.hub-play') as HTMLButtonElement | null)?.focus();
   }, 0);
 }
 
-const controlsToggle = document.getElementById('controlsToggle');
-controlsToggle?.addEventListener('click', toggleSettings);
+function backToHub(notice = ''): void {
+  flow.returnToHub(performance.now());
+  lastFlowState = 'HUB';
+  appElement.dataset.session = 'hub';
+  settleHub(notice);
+}
 
-const labToggle = document.getElementById('labToggle');
-labToggle?.addEventListener('click', toggleLab);
+/** Leave a live match: one discipline event, then the hub. */
+function abandonMatch(reason: 'leave' | 'afk'): void {
+  const live = flow.current === 'BUY_PHASE' || flow.current === 'LIVE_MATCH' || flow.current === 'MATCH_END';
+  if (!live) {
+    backToHub();
+    return;
+  }
+  if (isMatchOver(match)) {
+    discipline.record('completed');
+    clearSessionLease();
+    backToHub();
+    return;
+  }
+  const kind = reason === 'afk' ? 'afk' : 'abandon';
+  const result = discipline.record(kind, reason);
+  clearSessionLease();
+  const notice =
+    result.penaltyMinutes > 0
+      ? `Abbandono registrato · ${result.penaltyMinutes} min di attesa`
+      : 'Abbandono registrato · primo avvertimento';
+  backToHub(notice);
+}
+
+function cancelNotice(reason: string): string {
+  if (reason === 'acceptance-timeout') return 'Proposta annullata · nessuna penalità';
+  if (reason === 'warmup-timeout') return 'Riscaldamento annullato · nessuna penalità';
+  if (reason === 'reconnect-timeout' || reason === 'reconnect-unavailable') {
+    return 'Sessione interrotta · riconnessione non disponibile in locale';
+  }
+  return 'Ricerca annullata · nessuna penalità';
+}
+
+/** One place applies every session state change to the shell. */
+function applyFlowState(now: number): void {
+  const state = flow.current;
+  if (state === lastFlowState) return;
+  const previous = lastFlowState;
+  lastFlowState = state;
+  appElement.dataset.session = state.toLowerCase();
+
+  if (state === 'MATCHMAKING' || state === 'MATCH_FOUND' || state === 'ACCEPTANCE') {
+    hub.setOpen(false);
+    input.setEnabled(false);
+    sessionUi.render(flow.snapshot(now));
+    return;
+  }
+
+  if (state === 'WARMUP') {
+    prepareWarmup();
+    sessionUi.render(flow.snapshot(now));
+    return;
+  }
+
+  if (state === 'TEAM_PRESENTATION') {
+    input.cancel();
+    input.setEnabled(false);
+    buyPanel.close();
+    pause.setOpen(false);
+    sessionUi.setCharacterLabel(`${BUILD_LABELS[options.build]} · ${HAIR_LABELS[options.hair]}`);
+    sessionUi.render(flow.snapshot(now));
+    return;
+  }
+
+  if (state === 'BUY_PHASE') {
+    if (previous === 'TEAM_PRESENTATION') startCompetitiveRound();
+    buyPanel.close();
+    sessionUi.render(flow.snapshot(now));
+    return;
+  }
+
+  if (state === 'LIVE_MATCH') {
+    input.setEnabled(canUseInput());
+    buyPanel.close();
+    return;
+  }
+
+  if (state === 'MATCH_END') {
+    discipline.record('completed');
+    clearSessionLease();
+    input.setEnabled(false);
+    pause.setOpen(false);
+    buyPanel.close();
+    return;
+  }
+
+  if (state === 'CANCELLED') {
+    const snapshot = flow.snapshot(now);
+    if (snapshot.cancelReason === 'acceptance-timeout') discipline.record('no_accept', 'timeout');
+    if (
+      (snapshot.cancelReason === 'reconnect-timeout' || snapshot.cancelReason === 'reconnect-unavailable') &&
+      bootLease?.competitive &&
+      !bootPenaltyHandled
+    ) {
+      discipline.record('disconnect', 'reload');
+      bootPenaltyHandled = true;
+    }
+    clearSessionLease();
+    pendingHubNotice = cancelNotice(snapshot.cancelReason);
+    settleHub(pendingHubNotice);
+    appElement.dataset.session = 'cancelled';
+    return;
+  }
+
+  if (state === 'HUB') {
+    appElement.dataset.session = 'hub';
+    settleHub(pendingHubNotice);
+    pendingHubNotice = '';
+    return;
+  }
+
+  if (state === 'RECONNECTING') {
+    hub.setOpen(false);
+    input.setEnabled(false);
+    sessionUi.render(flow.snapshot(now));
+  }
+}
 
 window.addEventListener('keydown', (event) => {
   // `key` fallback: some embedded browsers and remote keyboards omit `code`.
@@ -690,11 +964,12 @@ window.addEventListener('keydown', (event) => {
     if (!pause.isOpen()) toggleLab();
   }
   if (!typing && !event.repeat && (event.code === 'KeyB' || event.key.toLowerCase() === 'b')) {
-    if (!pause.isOpen() && buyPanel.toggle()) event.preventDefault();
+    const buying = flow.current === 'BUY_PHASE';
+    if (buying && !pause.isOpen() && !settings.isOpen() && buyPanel.toggle()) event.preventDefault();
   }
-  if (!typing && !event.repeat && sceneState === 'hub' && (event.code === 'Enter' || event.code === 'Space' || event.key === 'Enter' || event.key === ' ')) {
+  if (!typing && !event.repeat && sceneState === 'hub' && flow.current === 'HUB' && (event.code === 'Enter' || event.code === 'Space' || event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
-    startPlay();
+    beginMatchmaking();
     return;
   }
   if (!event.repeat && (event.code === 'Escape' || event.key === 'Escape')) {
@@ -705,7 +980,7 @@ window.addEventListener('keydown', (event) => {
     else if (pause.isOpen()) {
       if (pause.isConfirming()) pause.backToMenu();
       else setPauseOpen(false);
-    } else if (sceneState === 'play') setPauseOpen(true);
+    } else if (flow.current === 'BUY_PHASE' || flow.current === 'LIVE_MATCH') setPauseOpen(true);
   }
   if (event.code === 'F3' && !event.repeat) {
     event.preventDefault();
@@ -724,8 +999,10 @@ window.addEventListener('keydown', (event) => {
 function fillsApp(): boolean {
   return (
     sceneState !== 'play' ||
+    flow.current === 'TEAM_PRESENTATION' ||
     lab.isOpen() ||
     settings.isOpen() ||
+    general.isOpen() ||
     armory.isOpen() ||
     pause.isOpen() ||
     matchEnd.isOpen()
@@ -781,6 +1058,8 @@ let concealFade = 1;
 /* Presentation only: the body follows the simulation, it never changes it. */
 let stepBlend = 0;
 let bodyLean = 0;
+let aimAngleNow: number | null = null;
+let sessionHoldState: SessionState | null = null;
 
 const cameraTarget = new THREE.Vector3(actor.pos.x, 0, actor.pos.z);
 const projected = new THREE.Vector3();
@@ -1057,6 +1336,34 @@ function frame(now: number): void {
   lastTime = now;
   const dt = Math.min(0.1, Math.max(0, rawDelta));
 
+  // One clock owns the way in. The adapter feeds bot participation, the flow
+  // validates every transition, and the shell applies the result.
+  localSession.tick(now, flow);
+  // Debug-only hold used for visual evidence on very slow software GL hosts.
+  // It pauses the session clock, never the competitive simulation.
+  if (flow.current !== sessionHoldState) {
+    flow.tick(now, {
+      round: match.warmup ? 'warmup' : match.phase,
+      matchOver: isMatchOver(match),
+    });
+  }
+  applyFlowState(now);
+  const sessionSnapshot = flow.snapshot(now);
+  const sessionKey = [
+    sessionSnapshot.state,
+    sessionSnapshot.accepted.length,
+    sessionSnapshot.ready.length,
+    sessionSnapshot.connected.length,
+    Math.ceil(sessionSnapshot.acceptanceRemainingMs / 250),
+    Math.ceil(sessionSnapshot.warmupRemainingMs / 250),
+    Math.ceil(sessionSnapshot.presentationRemainingMs / 250),
+    Math.ceil(sessionSnapshot.searchElapsedMs / 500),
+  ].join('|');
+  if (sessionKey !== lastSessionRenderKey) {
+    lastSessionRenderKey = sessionKey;
+    sessionUi.render(sessionSnapshot);
+  }
+
   // Panels and the hub use the whole display; a running match uses the fixed
   // 16:9 field. Recompute only when that surface changes.
   const fill = fillsApp();
@@ -1069,14 +1376,26 @@ function frame(now: number): void {
   const snapshot = input.snapshot();
   const labOpen = lab.isOpen();
   const settingsOpen = settings.isOpen();
+  const generalOpen = general.isOpen();
   const armoryOpen = armory.isOpen();
   const pauseOpen = pause.isOpen();
   const inHub = sceneState === 'hub';
+  const competitiveState = flow.current === 'BUY_PHASE' || flow.current === 'LIVE_MATCH';
+  const simulate =
+    (flow.current === 'WARMUP' || competitiveState) && !inHub && match.phase !== 'matchEnd';
+  // A menu blocks the player's own input, never the simulation.
   const playable =
-    !labOpen && !settingsOpen && !armoryOpen && !pauseOpen && !inHub && match.phase !== 'matchEnd';
+    simulate && !labOpen && !settingsOpen && !generalOpen && !armoryOpen && !pauseOpen;
   world.setFraming(labOpen ? 'inspect' : sceneState);
 
-  const wantHub = inHub && !labOpen && !settingsOpen && !armoryOpen && !pauseOpen;
+  const wantHub =
+    inHub &&
+    (flow.current === 'HUB' || flow.current === 'CANCELLED') &&
+    !labOpen &&
+    !settingsOpen &&
+    !generalOpen &&
+    !armoryOpen &&
+    !pauseOpen;
   if (wantHub !== hub.isOpen()) hub.setOpen(wantHub);
 
   let aimX = 0;
@@ -1086,18 +1405,15 @@ function frame(now: number): void {
   // resting aim stick keeps its direction for the shot, not for the run.
   let aimHeld = false;
 
-  /* AFK is the same discipline as abandoning: a real clock, a visible warning,
-     and the strike only when the countdown expires. Only input counts as
-     activity: the pause menu stops the simulation but must not stop this clock,
-     so `inMatch` stays true while it is open. */
-  const activeInput =
-    snapshot.throttle > 0.15 ||
-    snapshot.attackHeld ||
-    snapshot.attackPressed ||
-    snapshot.step ||
-    snapshot.sprint ||
-    snapshot.aim !== null;
-  stepAfk(afkState, dt, activeInput, sceneState === 'play' && !isMatchOver(match));
+  /* AFK is a real wall clock over the competitive session. The menu does not
+     stop it; a hidden tab catches up on the next frame; held input does not
+     count, only a new trusted gameplay event does. */
+  stepAfk(
+    afkState,
+    Math.max(0, rawDelta),
+    snapshot.activityPulse,
+    competitiveState && !isMatchOver(match),
+  );
   afk.setRemaining(afkState.warned ? afkState.secondsLeft : null);
 
   if (playable) {
@@ -1131,7 +1447,7 @@ function frame(now: number): void {
   intent.step = playable ? snapshot.step : false;
   intent.throttle = snapshot.throttle;
 
-  if (playable) {
+  if (simulate) {
     accumulator += dt;
     let steps = 0;
     while (accumulator >= SIM_STEP && steps < 5) {
@@ -1179,7 +1495,7 @@ function frame(now: number): void {
     lastShownPhase = match.phase;
   }
   // The buy-phase gates are match furniture: never part of the hub hero shot.
-  spawnBarriers.setActive(sceneState === 'play' && match.barriersActive);
+  spawnBarriers.setActive(competitiveState && match.barriersActive);
 
   refreshVisibility();
 
@@ -1224,7 +1540,8 @@ function frame(now: number): void {
   const concealTarget = concealedNow ? 0.5 : 1;
   concealFade += (concealTarget - concealFade) * damp(20, dt);
   character.setOpacity(concealFade);
-  character.root.visible = playerAlive && (playable || inHub || labOpen);
+  character.root.visible =
+    playerAlive && (playable || inHub || labOpen || flow.current === 'TEAM_PRESENTATION');
 
   facingMarker.position.set(
     playerShown.x + Math.sin(playerShown.facing + inspectYaw) * 0.92,
@@ -1369,7 +1686,13 @@ function frame(now: number): void {
   hud.setAttack(player.attack.phase, attackProgress(player), player.attack.cooldown);
   hud.setDowned(playerAlive ? null : player.downed);
   buyPanel.update(match, player, {
-    inPlay: sceneState === 'play' && !labOpen && !settingsOpen && !armoryOpen && !pauseOpen,
+    inPlay:
+      competitiveState &&
+      !labOpen &&
+      !settingsOpen &&
+      !generalOpen &&
+      !armoryOpen &&
+      !pauseOpen,
     walking: Math.hypot(snapshot.moveX, snapshot.moveZ) > 0.2,
   });
 
@@ -1561,11 +1884,15 @@ const debugApi = {
   bombState: () => ({ ...match.bomb }),
   controls: () => controls,
   settings: () => settings.isOpen(),
-  enterArena: () => startPlay(),
-  exitArena: () => backToHub(),
+  enterArena: () => beginMatchmaking(),
+  exitArena: () => abandonMatch('leave'),
   pause: () => setPauseOpen(true),
   abandon: () => abandonMatch('leave'),
-  penalty: () => ({ ...penaltyRecord }),
+  penalty: () => discipline.status(),
+  session: () => flow.snapshot(performance.now()),
+  holdSession: (state: SessionState | null) => {
+    sessionHoldState = state;
+  },
   viewport: () => ({ ...viewportRef.current }),
   fillsApp: () => fillsApp(),
 };
