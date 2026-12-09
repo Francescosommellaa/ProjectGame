@@ -1,7 +1,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PWA_DISPLAY_MODES, displayMode, isStandalone } from '../src/pwa';
+import {
+  INSTALLED_DISPLAY_MODES,
+  displayMode,
+  installedDisplayMode,
+  isInstalled,
+  isStandalone,
+} from '../src/pwa';
 
 interface FakeWindow {
   matchMedia(query: string): { matches: boolean };
@@ -20,21 +26,23 @@ function fakeWindow(modes: string[], iosStandalone?: boolean): Window {
 
 const root = process.cwd();
 
-describe('installable app detection', () => {
-  it('recognises the fullscreen mode the manifest asks for', () => {
-    // The regression: the manifest launched in fullscreen, the gate only looked
-    // at standalone, so the installed app refused to play.
-    expect(displayMode(fakeWindow(['fullscreen']))).toBe('fullscreen');
-    expect(isStandalone(fakeWindow(['fullscreen']))).toBe(true);
+describe('installed app detection', () => {
+  it('does not treat browser fullscreen as an installed app', () => {
+    // D20: a browser tab pushed into fullscreen is not a home-screen launch.
+    expect(installedDisplayMode(fakeWindow(['fullscreen']))).toBeNull();
+    expect(isInstalled(fakeWindow(['fullscreen']))).toBe(false);
   });
 
-  it('recognises standalone, window-controls-overlay and iOS home screen', () => {
-    expect(isStandalone(fakeWindow(['standalone']))).toBe(true);
-    expect(isStandalone(fakeWindow(['window-controls-overlay']))).toBe(true);
-    expect(isStandalone(fakeWindow([], true))).toBe(true);
-    for (const mode of ['standalone', 'fullscreen', 'window-controls-overlay']) {
-      expect(PWA_DISPLAY_MODES).toContain(mode);
+  it('recognises standalone, minimal-ui, overlay and the iOS home screen', () => {
+    expect(installedDisplayMode(fakeWindow(['standalone']))).toBe('standalone');
+    expect(isInstalled(fakeWindow(['standalone']))).toBe(true);
+    expect(isInstalled(fakeWindow(['minimal-ui']))).toBe(true);
+    expect(isInstalled(fakeWindow(['window-controls-overlay']))).toBe(true);
+    expect(isInstalled(fakeWindow([], true))).toBe(true);
+    for (const mode of ['standalone', 'minimal-ui', 'window-controls-overlay']) {
+      expect(INSTALLED_DISPLAY_MODES).toContain(mode);
     }
+    expect(INSTALLED_DISPLAY_MODES).not.toContain('fullscreen');
   });
 
   it('keeps a normal browser tab out of the play gate', () => {
@@ -58,10 +66,10 @@ describe('installability contract', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'src/styles.css'), 'utf8');
 
-  it('declares a fullscreen landscape app that can also fall back to standalone', () => {
-    expect(manifest.display).toBe('fullscreen');
-    expect(manifest.display_override).toContain('fullscreen');
+  it('asks for standalone, never browser fullscreen', () => {
+    expect(manifest.display).toBe('standalone');
     expect(manifest.display_override).toContain('standalone');
+    expect(manifest.display_override).not.toContain('fullscreen');
     expect(manifest.orientation).toBe('landscape');
     expect(manifest.start_url).toBe('/');
     expect(manifest.scope).toBe('/');
@@ -96,5 +104,9 @@ describe('installability contract', () => {
     const worker = readFileSync(join(root, 'public/sw.js'), 'utf8');
     expect(worker).toContain("addEventListener('fetch'");
     expect(worker).toContain("addEventListener('install'");
+    // A new deploy must win over an old shell; the cache name is versioned.
+    expect(worker).toContain("const VERSION = 'v2'");
+    expect(worker).toContain('projectgame-shell-${VERSION}');
+    expect(worker).toContain("cache: 'no-store'");
   });
 });

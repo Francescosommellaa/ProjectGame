@@ -28,7 +28,9 @@ Regole:
 
 - `sim` non importa `three`, non tocca il DOM, non legge input o tempo reale.
 - `render` e `character` leggono lo stato, non lo scrivono.
-- `main` è l'unico punto di composizione: crea mondo, personaggio, input, HUD, impostazioni e ciclo.
+- `main` è la shell di avvio: risolve INSTALL_REQUIRED / ROTATE_REQUIRED / GAME_READY, registra il
+  service worker e importa `game` solo quando il dispositivo è pronto. `game` è l'unico punto di
+  composizione della partita: crea mondo, personaggio, input, HUD, impostazioni e ciclo.
 - `config` non importa nulla: solo dati.
 - `input/controls.ts` è dati puri (lati, ruoli, clamp); `ui/settings.ts` possiede il pannello e la
   persistenza `localStorage`; `input/input.ts` applica il layout e produce lo snapshot.
@@ -46,13 +48,47 @@ Regole:
 - L'animazione usa il delta reale del frame, non il passo fisso, per non legare il mixer al tick.
 - La camera insegue con smorzamento esponenziale (`damp`), non con `lerp` dipendente dal frame rate.
 
-## 4. Campi visivi e camera
+## 4. Superfici, avvio e camera
 
-- `computeViewport` ritaglia il rettangolo 16:9 più grande possibile, centrato.
-- Camera prospettica a fov 42°, offset fisso `(0, 13.9, 10.8)`, sguardo a 1.05 m.
-- Poiché l'aspetto dello stage e la fov sono costanti, la porzione di mondo visibile è identica su
-  ogni dispositivo. I margini extra diventano HUD.
+Il layout ha tre superfici, con responsabilità separate (`src/core/viewport.ts`):
+
+| Superficie | Dimensione | Contenuto |
+| --- | --- | --- |
+| App viewport | tutto il display, `100dvh`, safe area comprese | HUD, controlli, hub, pannelli, schermate di avvio |
+| Competitive viewport | il più grande 16:9 centrato | solo la scena 3D durante il combattimento |
+| UI overlay | tutto il display | joystick, attacco, passo, menu, pannelli |
+
+- `computeViewport(w, h, fillStage)` restituisce la scena 16:9 in partita e l'intero display fuori
+  partita. `applyViewport` pubblica `--scene-*`, `--app-*`, `--ui` e `--app-ui`.
+- Le aree eccedenti durante il combattimento sono nere `#000000`. Nessun bordo, gradiente o
+  separatore: le bande blu non esistono più.
+- Fuori partita la scena usa tutto lo schermo e la camera dell'hub adatta solo la distanza
+  all'aspetto. Nessuna deformazione: `camera.aspect` segue sempre il rettangolo reale.
+- In partita la camera è prospettica a fov 42°, offset fisso `(0, 13.9, 10.8)`, sguardo a 1.05 m e
+  aspetto 16:9 costante: la porzione di mondo visibile è identica su ogni dispositivo.
 - Nessun code path di zoom dinamico: la funzione non esiste.
+
+### 4.1 Flusso di avvio
+
+```
+                      ┌─ scheda browser mobile ─→ INSTALL_REQUIRED
+fatti del dispositivo ├─ installata + verticale ─→ ROTATE_REQUIRED
+                      └─ installata + orizzontale / desktop ─→ GAME_READY ─→ import('game')
+```
+
+- `src/core/startup.ts` è puro e testato; `src/main.ts` applica lo stato al DOM.
+- `src/ui/startup.ts` possiede solo le schermate di installazione e rotazione: nessun renderer.
+- `beforeinstallprompt`, `appinstalled` e `navigator.standalone` sono letti dal browser; nessun
+  successo è simulato.
+- Il percorso desktop è la classe del dispositivo, non un flag URL pubblico.
+- Dopo `GAME_READY` il flusso non si riattiva: una rotazione non scarica né resetta la partita.
+
+### 4.2 Touch e HUD
+
+`InputController` è legato all'app viewport. Le basi degli stick sono clampate alle safe area; la
+mira usa il rettangolo del canvas per la conversione schermo→mondo; i nameplate restano ancorati al
+rettangolo della scena tramite `--scene-*`. Posizione dei controlli e comportamento del personaggio
+sono indipendenti: il layout non cambia velocità, sensibilità o precisione.
 
 ## 5. Materiali
 
@@ -100,6 +136,8 @@ locale e viene dichiarata.
 
 ## 9. Performance
 
+- La build separa la shell (≈10 kB) dal gioco (≈775 kB): un browser mobile scarica il gioco solo
+  in `GAME_READY`.
 - DPR limitato a 2; shadow map 2048 su una sola luce direzionale.
 - Geometria statica dell'arena fusa per famiglia e tinta: poche draw call.
 - Personaggio: 12 draw call, ~4,3k triangoli.
@@ -111,7 +149,9 @@ locale e viene dichiarata.
 
 | Area | File | Cosa garantisce |
 | --- | --- | --- |
-| Campi visivi | `tests/viewport.test.ts` | stesso campo 16:9 su 10 formati |
+| Superfici | `tests/viewport.test.ts` | stesso campo 16:9 su 11 formati, scena a tutto display fuori partita, conversione coordinate |
+| Avvio | `tests/startup.test.ts` | installazione, rotazione, desktop, nessun bypass URL |
+| PWA | `tests/pwa.test.ts` | fullscreen non è installazione, manifest standalone, icone, meta, worker |
 | Simulazione | `tests/sim.test.ts` | velocità, diagonali, sprint, stamina, collisioni, determinismo |
 | Materiali | `tests/contracts.test.ts` | famiglie complete, nessun materiale fuori libreria |
 | Personaggio | `tests/contracts.test.ts` | budget, basi indipendenti, capelli distinti, morph, pesi, clip |

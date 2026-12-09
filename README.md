@@ -47,10 +47,19 @@ npm run build
   legate all'arma; un'arma tenuta va venduta prima di comprarne un'altra.
 - **Squadre**: identità (`alpha`/`bravo`) separata dal ruolo (`attack`/`defend`); roster e spawn si
   scambiano al cambio lato, la rosta no.
-- **PWA installabile**: manifest fullscreen con icone 192/512 + maskable, `display_override`,
-  service worker dell'app shell, `apple-touch-icon`, viewport `cover` e safe area su notch e
-  indicatore home. Il rilevamento accetta `fullscreen`, `standalone` e
-  `window-controls-overlay`.
+- **Avvio a tre stati**: una scheda browser mobile vede solo l'installazione
+  (`INSTALL_REQUIRED`), un'app installata in verticale vede la richiesta di rotazione
+  (`ROTATE_REQUIRED`), un'app in orizzontale entra nell'hub (`GAME_READY`). Renderer e hub si
+  caricano solo in `GAME_READY`: il browser mobile non costruisce l'hub dietro la schermata.
+- **PWA reale**: manifest `standalone` (niente più conflitto con il fullscreen del browser), icone
+  192/512 + maskable, Apple Touch Icon, safe area, service worker con cache versionata e
+  navigazione network-first. Una PWA installata è distinta da una scheda messa in fullscreen.
+- **Tre superfici**: app viewport a tutto display, campo competitivo 16:9 fisso solo durante il
+  combattimento, HUD e controlli sull'intero display. Fuori partita la scena riempie lo schermo:
+  nessuna banda laterale in hub, armeria, personaggio, impostazioni o risultati. Durante il
+  combattimento le aree eccedenti sono nere `#000000`, mai blu.
+- **Controlli estesi**: joystick, attacco, passo e menu usano anche le aree nere laterali, con
+  clamp alle safe area. Le coordinate touch restano separate dalla proiezione della scena 3D.
 - **AFK**: avviso reale a 60 s e uscita a 80 s; il menu di pausa **non** azzera il cronometro.
 - **Cerca e distruggi 4v4 contro 7 bot** che usano solo informazione visibile.
 - **Emberhold** 60 × 46 m: A/B/mid, corsie, cespugli, linea di vista, navigazione e collisioni dagli
@@ -105,12 +114,14 @@ docs/            brief, decisioni, architettura, arte, personaggio, roadmap, reg
 ## Verifiche eseguite (9 dicembre 2026)
 
 - `npm run typecheck` → 0 errori.
-- `npm test` → **213 test verdi, 19 file** (viewport, movimento, stamina, combattimento, armi e
-  munizioni, prezzi founder, economia e scenari di partita, macchina del round, bomba, cambio lato,
-  overtime, statistiche, penalità, AFK, PWA, mappa, visibilità, bot, contratti materiali/personaggio).
+- `npm test` → **220 test verdi, 20 file** (viewport a tre superfici, avvio, movimento, stamina,
+  combattimento, armi e munizioni, prezzi founder, economia e scenari di partita, macchina del
+  round, bomba, cambio lato, overtime, statistiche, penalità, AFK, PWA, mappa, visibilità, bot,
+  contratti materiali/personaggio).
 - `npm run build` → build di produzione riuscita (warning noto: chunk > 500 kB).
-- Verifica funzionale in browser con viewport mobile simulata e modalità app simulata; nessun
-  dispositivo fisico disponibile.
+- Verifica funzionale in browser con viewport simulati (16:9, 18:9, 19,5:9, 20:9, 21:9, 16:10,
+  4:3), UA mobile simulato e flag `navigator.standalone` simulato; nessun dispositivo fisico
+  disponibile. Screenshot in [`docs/shots/`](docs/shots/).
 
 ## Limiti dichiarati
 

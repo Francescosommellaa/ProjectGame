@@ -25,7 +25,8 @@ export interface World {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   map: MapView;
-  resize(width: number, height: number): void;
+  /** Scene size and camera aspect. Play always passes STAGE_ASPECT. */
+  resize(width: number, height: number, aspect?: number): void;
   follow(target: THREE.Vector3, dt: number, snap?: boolean): void;
   /** Play framing is fixed for everyone; hub and inspect only exist outside a match. */
   setFraming(mode: Framing): void;
@@ -145,10 +146,15 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
     let wantLook: number = CAMERA.lookHeight;
     let wantLookX: number = 0;
 
+    // Menus may fill any aspect. The hub and the bench pull the camera back on
+    // narrow screens and move closer on ultrawide ones, so the hero keeps a
+    // readable size without stretching a single pixel. Play never uses this.
+    const menuFit = Math.min(1.32, Math.max(0.86, STAGE_ASPECT / Math.max(0.5, camera.aspect)));
+
     if (framing === 'inspect') {
-      wantX = inspectOffset.x;
-      wantY = inspectOffset.y;
-      wantZ = inspectOffset.z;
+      wantX = inspectOffset.x * menuFit;
+      wantY = inspectOffset.y * menuFit;
+      wantZ = inspectOffset.z * menuFit;
       wantLook = 1.0;
     } else if (framing === 'hub') {
       // Hub is the one place the camera is allowed to move: a slow hero orbit.
@@ -156,9 +162,9 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
       const yaw = Math.sin(hubClock * HUB_CAMERA.orbitSpeed) * HUB_CAMERA.orbitAmplitude;
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
-      wantX = HUB_CAMERA.offset.x * cos - HUB_CAMERA.offset.z * sin;
-      wantY = HUB_CAMERA.offset.y;
-      wantZ = HUB_CAMERA.offset.x * sin + HUB_CAMERA.offset.z * cos;
+      wantX = (HUB_CAMERA.offset.x * cos - HUB_CAMERA.offset.z * sin) * menuFit;
+      wantY = HUB_CAMERA.offset.y * menuFit;
+      wantZ = (HUB_CAMERA.offset.x * sin + HUB_CAMERA.offset.z * cos) * menuFit;
       wantLook = HUB_CAMERA.lookHeight;
       wantLookX = HUB_CAMERA.lookX;
     }
@@ -180,10 +186,12 @@ export function createWorld(canvas: HTMLCanvasElement, mode: VisualMode): World 
     key.target.position.set(target.x, 0, target.z);
   }
 
-  function resize(width: number, height: number): void {
+  function resize(width: number, height: number, aspect = STAGE_ASPECT): void {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio));
     renderer.setSize(Math.max(1, width), Math.max(1, height), false);
-    camera.aspect = STAGE_ASPECT;
+    // A menu may reveal more world horizontally; the competitive fov and rig
+    // never change, and play always calls this with STAGE_ASPECT.
+    camera.aspect = aspect;
     camera.updateProjectionMatrix();
   }
 

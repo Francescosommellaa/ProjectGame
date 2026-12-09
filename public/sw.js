@@ -1,20 +1,29 @@
 /*
- * ProjectGame service worker.
+ * ProjectGame shell worker (D20).
  *
- * Scope is deliberately small: the app shell is cached so an installed app can
- * boot without a network round trip, and navigations stay network-first so a
- * new deployment is picked up as soon as it exists. No gameplay state lives
- * here; the simulation and the future match server are the authority.
+ * The app shell and its static files are cached so an installed game can boot
+ * without a network round trip. Navigations are network-first: a new deployment
+ * replaces index.html (and therefore its hashed assets) on the next launch.
+ * Gameplay state never lives here; the simulation is the only authority.
  */
 
-const CACHE = 'projectgame-shell-v1';
+const VERSION = 'v2';
+const CACHE = `projectgame-shell-${VERSION}`;
 const SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
+  '/fonts/barlow-400.woff2',
+  '/fonts/barlow-500.woff2',
+  '/fonts/barlow-600.woff2',
+  '/fonts/barlow-700.woff2',
+  '/fonts/barlow-800.woff2',
+  '/fonts/barlow-condensed-600.woff2',
+  '/fonts/barlow-condensed-700.woff2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -41,30 +50,35 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // A navigation must never be served from a stale shell while the network is
+  // reachable. Offline still gets the last known shell.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+          }
           return response;
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(async () => (await caches.match('/index.html')) ?? Response.error()),
     );
     return;
   }
 
+  // Vite assets are content-hashed; fonts and icons are stable. Cache-first,
+  // then refresh the copy in the background.
   event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        }),
-    ),
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      });
+    }),
   );
 });

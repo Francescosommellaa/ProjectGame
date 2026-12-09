@@ -29,8 +29,6 @@ interface HubCallbacks {
   onCharacter(): void;
   onControls(): void;
   onArmory(): void;
-  onFullscreen(): void;
-  onInstall(): void;
 }
 
 export function createHub(callbacks: HubCallbacks): Hub {
@@ -94,20 +92,16 @@ export function createHub(callbacks: HubCallbacks): Hub {
 
   const character = action('02', 'Personaggio', false, () => callbacks.onCharacter());
   const armory = action('03', 'Armeria', false, () => callbacks.onArmory());
-  const fullscreen = action('04', 'Schermo intero', false, () => callbacks.onFullscreen());
-  const controls = action('05', 'Controlli', false, () => callbacks.onControls());
-  const install = action('06', 'Aggiungi alla Home', false, () => callbacks.onInstall());
-  install.setAttribute('aria-label', 'Aggiungi ProjectGame alla schermata Home per giocare');
-  install.title = "Richiede l'installazione dell'app per poter giocare";
+  const controls = action('04', 'Controlli', false, () => callbacks.onControls());
 
   const secondary = document.createElement('div');
   secondary.className = 'hub-secondary';
-  secondary.append(character, armory, fullscreen, controls, install);
+  secondary.append(character, armory, controls);
   menu.append(play, penaltyLine, secondary);
 
   const foot = document.createElement('p');
   foot.className = 'hub-foot';
-  foot.textContent = 'Aggiungi alla Home per giocare · Invio avvia · C personaggio';
+  foot.textContent = 'Invio avvia · C personaggio';
 
   const top = document.createElement('div');
   top.className = 'hub-top';

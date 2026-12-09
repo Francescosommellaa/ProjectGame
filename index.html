@@ -3,144 +3,142 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#0b1210" />
+  <meta name="theme-color" content="#08110d" />
+  <meta name="color-scheme" content="dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="ProjectGame" />
+  <meta name="apple-touch-fullscreen" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
   <meta name="application-name" content="ProjectGame" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <link rel="preload" href="/fonts/barlow-500.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
-  <meta name="description" content="ProjectGame — action RPG competitivo 3D, browser-first." />
+  <meta name="description" content="ProjectGame — shooter tattico 3D competitivo, Cerca e Distruggi 4v4 mobile-first." />
   <title>ProjectGame</title>
 </head>
 <body>
-  <main id="app">
+  <main id="app" data-scene="hub">
     <div id="stage">
       <canvas id="scene" role="img" aria-label="Mappa 3D di Emberhold"></canvas>
-
-      <div id="hud">
-        <header id="topbar">
-          <div class="brand">
-            <span class="brand-mark">ProjectGame</span>
-            <span class="brand-tag" id="buildTag">Emberhold · Prova bot</span>
-          </div>
-          <div class="round-timer" id="roundTimer" aria-live="off">2:00</div>
-          <div class="top-actions">
-            <div class="perf" id="perf" aria-live="off">
-              <b data-perf="fps">–</b> FPS<span class="sep">/</span><b data-perf="ms">–</b> ms
-            </div>
-            <button id="menuToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="pauseMenu">
-              Menu
-            </button>
-            <button id="controlsToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="settings">
-              Controlli
-            </button>
-            <button id="labToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="lab">
-              Personaggio
-            </button>
-          </div>
-        </header>
-
-        <div id="sdHud" class="sd-hud" aria-live="off">
-          <div class="sd-head">
-            <span>Round <b id="sdRound">1</b></span>
-            <span class="sd-phase" id="phaseChip">Preparazione</span>
-          </div>
-          <div class="sd-row sd-score">
-            <span>ATK <b id="sdScoreAtk">0</b></span>
-            <span class="sd-sep">-</span>
-            <span>DEF <b id="sdScoreDef">0</b></span>
-          </div>
-          <div class="sd-row">
-            <span>ATK vivi <b id="sdAtkAlive">4</b></span>
-            <span>DEF vivi <b id="sdDefAlive">4</b></span>
-          </div>
-          <div class="sd-row sd-bomb" id="sdBomb">Scheggia: in gioco</div>
-          <div class="sd-row sd-carrier" id="sdCarrier">Portatore: —</div>
-          <div class="sd-plant" id="sdPlant" hidden>
-            <span class="sd-plant-label">Inserimento</span>
-            <span class="sd-plant-track"><i id="sdPlantFill"></i></span>
-            <span id="sdPlantPct" class="sd-plant-pct">0%</span>
-          </div>
-        </div>
-
-        <div id="zoneChip" class="zone-chip" aria-live="polite">
-          <span class="zone-label">Posizione</span>
-          <span id="zoneName" class="zone-name">Spawn attaccanti</span>
-          <span id="concealChip" class="conceal-chip" hidden>Occultato</span>
-        </div>
-
-        <section id="playerPanel" aria-label="Stato del personaggio">
-          <div class="pp-top">
-            <span class="pp-name">Eroe</span>
-            <span class="pp-value"><b id="hpValue">100</b><span class="pp-sep">/</span><span id="hpMax">100</span></span>
-          </div>
-          <div class="bar"><i id="hpFill" class="bar-fill bar-hp"></i></div>
-
-          <div class="pp-top pp-sub">
-            <span class="pp-label">Stamina</span>
-            <span class="pp-value"><b id="staminaValue">100</b></span>
-          </div>
-          <div class="bar"><i id="staminaFill" class="bar-fill bar-stamina"></i></div>
-
-          <div id="attackChip" class="attack-chip" data-phase="idle">
-            <span class="ac-dot" aria-hidden="true"></span>
-            <span id="attackLabel" class="ac-label">Pronto</span>
-            <span class="ac-key">Click · Spazio · J</span>
-            <span class="ac-track"><i id="attackFill"></i></span>
-          </div>
-        </section>
-
-        <div id="moveStick" class="stick" data-state="idle" aria-hidden="true">
-          <div class="stick-ring"></div>
-          <div id="moveKnob" class="stick-knob"></div>
-          <span class="stick-label">Muovi</span>
-        </div>
-
-        <div id="aimStick" class="stick" data-state="idle" aria-hidden="true">
-          <div class="stick-ring"></div>
-          <div id="aimKnob" class="stick-knob"></div>
-          <span class="stick-label">Mira</span>
-        </div>
-
-        <button id="attackBtn" class="attack-btn" type="button" aria-label="Attacco">
-          <span>Attacco</span>
-          <small>Spazio</small>
-        </button>
-
-        <button id="sprintBtn" class="sprint-btn" type="button" aria-label="Passo: tocca per schivare, tieni per scattare">
-          <span>Passo</span>
-          <small id="sprintHint">Tieni: scatto</small>
-        </button>
-
-        <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa · la carta si inserisce da sola nel talismano</p>
-
-        <div id="respawn" class="respawn" role="timer" hidden>
-          <span class="respawn-label">Rientro in arena</span>
-          <strong id="respawnTime">3.0</strong>
-        </div>
-
-        <div id="hurt" class="hurt" aria-hidden="true"></div>
-
-        <div id="roundEnd" class="round-end" hidden>
-          <div id="roundEndText" class="round-end-text">Round</div>
-        </div>
-
-        <div id="phaseFlash" class="phase-flash" hidden aria-live="polite">
-          <strong>Combattimento</strong>
-          <span>Acquisti chiusi · Barriere rimosse</span>
-        </div>
-        <div id="debug" class="debug" hidden></div>
-      </div>
     </div>
 
-    <aside id="lab" class="lab" hidden aria-label="Banco personaggio"></aside>
+    <div id="hud">
+      <header id="topbar">
+        <div class="brand">
+          <span class="brand-mark">ProjectGame</span>
+          <span class="brand-tag" id="buildTag">Emberhold · Prova bot</span>
+        </div>
+        <div class="round-timer" id="roundTimer" aria-live="off">2:00</div>
+        <div class="top-actions">
+          <div class="perf" id="perf" aria-live="off">
+            <b data-perf="fps">–</b> FPS<span class="sep">/</span><b data-perf="ms">–</b> ms
+          </div>
+          <button id="menuToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="pauseMenu">
+            Menu
+          </button>
+          <button id="controlsToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="settings">
+            Controlli
+          </button>
+          <button id="labToggle" class="ghost-btn" type="button" aria-expanded="false" aria-controls="lab">
+            Personaggio
+          </button>
+        </div>
+      </header>
 
-    <div id="rotate" class="rotate">
-      <strong>Ruota il dispositivo</strong>
-      <span>ProjectGame si gioca in orizzontale a tutto schermo.</span>
+      <div id="sdHud" class="sd-hud" aria-live="off">
+        <div class="sd-head">
+          <span>Round <b id="sdRound">1</b></span>
+          <span class="sd-phase" id="phaseChip">Preparazione</span>
+        </div>
+        <div class="sd-row sd-score">
+          <span>ATK <b id="sdScoreAtk">0</b></span>
+          <span class="sd-sep">-</span>
+          <span>DEF <b id="sdScoreDef">0</b></span>
+        </div>
+        <div class="sd-row">
+          <span>ATK vivi <b id="sdAtkAlive">4</b></span>
+          <span>DEF vivi <b id="sdDefAlive">4</b></span>
+        </div>
+        <div class="sd-row sd-bomb" id="sdBomb">Scheggia: in gioco</div>
+        <div class="sd-row sd-carrier" id="sdCarrier">Portatore: —</div>
+        <div class="sd-plant" id="sdPlant" hidden>
+          <span class="sd-plant-label">Inserimento</span>
+          <span class="sd-plant-track"><i id="sdPlantFill"></i></span>
+          <span id="sdPlantPct" class="sd-plant-pct">0%</span>
+        </div>
+      </div>
+
+      <div id="zoneChip" class="zone-chip" aria-live="polite">
+        <span class="zone-label">Posizione</span>
+        <span id="zoneName" class="zone-name">Spawn attaccanti</span>
+        <span id="concealChip" class="conceal-chip" hidden>Occultato</span>
+      </div>
+
+      <section id="playerPanel" aria-label="Stato del personaggio">
+        <div class="pp-top">
+          <span class="pp-name">Eroe</span>
+          <span class="pp-value"><b id="hpValue">100</b><span class="pp-sep">/</span><span id="hpMax">100</span></span>
+        </div>
+        <div class="bar"><i id="hpFill" class="bar-fill bar-hp"></i></div>
+
+        <div class="pp-top pp-sub">
+          <span class="pp-label">Stamina</span>
+          <span class="pp-value"><b id="staminaValue">100</b></span>
+        </div>
+        <div class="bar"><i id="staminaFill" class="bar-fill bar-stamina"></i></div>
+
+        <div id="attackChip" class="attack-chip" data-phase="idle">
+          <span class="ac-dot" aria-hidden="true"></span>
+          <span id="attackLabel" class="ac-label">Pronto</span>
+          <span class="ac-key">Click · Spazio · J</span>
+          <span class="ac-track"><i id="attackFill"></i></span>
+        </div>
+      </section>
+
+      <div id="moveStick" class="stick" data-state="idle" aria-hidden="true">
+        <div class="stick-ring"></div>
+        <div id="moveKnob" class="stick-knob"></div>
+        <span class="stick-label">Muovi</span>
+      </div>
+
+      <div id="aimStick" class="stick" data-state="idle" aria-hidden="true">
+        <div class="stick-ring"></div>
+        <div id="aimKnob" class="stick-knob"></div>
+        <span class="stick-label">Mira</span>
+      </div>
+
+      <button id="attackBtn" class="attack-btn" type="button" aria-label="Attacco">
+        <span>Attacco</span>
+        <small>Spazio</small>
+      </button>
+
+      <button id="sprintBtn" class="sprint-btn" type="button" aria-label="Passo: tocca per schivare, tieni per scattare">
+        <span>Passo</span>
+        <small id="sprintHint">Tieni: scatto</small>
+      </button>
+
+      <p id="touchHint" class="touch-hint">Stick sinistro muove · punta il destro per mirare e attaccare · Scatto per la corsa · la carta si inserisce da sola nel talismano</p>
+
+      <div id="respawn" class="respawn" role="timer" hidden>
+        <span class="respawn-label">Rientro in arena</span>
+        <strong id="respawnTime">3.0</strong>
+      </div>
+
+      <div id="hurt" class="hurt" aria-hidden="true"></div>
+
+      <div id="roundEnd" class="round-end" hidden>
+        <div id="roundEndText" class="round-end-text">Round</div>
+      </div>
+
+      <div id="phaseFlash" class="phase-flash" hidden aria-live="polite">
+        <strong>Combattimento</strong>
+        <span>Acquisti chiusi · Barriere rimosse</span>
+      </div>
+      <div id="debug" class="debug" hidden></div>
     </div>
   </main>
   <script type="module" src="/src/main.ts"></script>

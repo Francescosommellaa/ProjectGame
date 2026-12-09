@@ -139,7 +139,7 @@ Fatto e verificato:
 - **Armi coerenti con l'armeria**: la cadenza mostrata è il ciclo reale di fuoco, il falloff mostrato
   è quello applicato, la mobilità è applicata alla locomozione.
 - **Abilità**: nessuna è simulata; il negozio non le vende e le mostra come «In arrivo».
-- **PWA**: rilevamento `fullscreen` allineato al manifest, icone 192/512/maskable, `display_override`,
+- **PWA**: rilevamento `fullscreen` allineato al manifest (superato da I3c/D20), icone 192/512/maskable, `display_override`,
   service worker dell'app shell, apple-touch-icon, safe area CSS, viewport invariato.
 - **AFK**: il menu di pausa non azzera più il cronometro; l'avviso è sopra il menu e la penalità scatta
   solo alla scadenza. Logica estratta in `src/core/afk.ts` e testata.
@@ -182,6 +182,43 @@ Pendente e dichiarato:
 
 - Playtest umano del ritmo economico e dei force buy.
 - Autorità server su round, economia e acquisti: il multiplayer non è implementato.
+
+## I3c — PWA, flusso di avvio e superfici responsive · fatto (9 dic 2026)
+
+Consegna: ingresso da gioco nativo su mobile, nessun hub nel browser, nessun pulsante di
+installazione o fullscreen nell'hub, campo competitivo intatto e interfaccia a tutto display.
+
+Fatto e verificato:
+
+- **Flusso**: `INSTALL_REQUIRED` / `ROTATE_REQUIRED` / `GAME_READY` in `src/core/startup.ts`;
+  `game.ts` importato solo in `GAME_READY`. Nel browser mobile l'hub non esiste nel DOM.
+- **Installazione**: schermata con un solo pulsante; prompt Android quando disponibile, guida iOS
+  Condividi → Aggiungi alla schermata Home, guida menu per gli altri browser; nessun successo
+  simulato. Hub senza «Schermo intero», «Aggiungi alla Home», istruzioni o avvisi.
+- **PWA**: manifest `standalone` con `display_override`, icone 192/512/maskable, Apple Touch Icon
+  180, meta iOS, safe area, service worker `v2` con navigazione network-first e controllo
+  aggiornamenti senza reload in partita. `fullscreen` del browser non è più prova di installazione.
+- **Orientamento**: installata in verticale → schermata animata senza pulsanti; orizzontale → hub
+  automatico. In partita la rotazione non resetta round, punteggio, timer o AFK: verificato che il
+  timer acquisti continua a scendere (9,50 → 8,75 s) e il round resta 1.
+- **Superfici**: hub, armeria, personaggio, impostazioni e risultati usano il 100% del display
+  (scena = app viewport). In combattimento la scena è 16:9: a 900×406 lo stage è 722×406 a x=89,
+  nero ai lati; a 1024×768 è 1024×576 a y=96, nero sopra e sotto. Nessuna banda blu.
+- **Controlli**: a 900×406 joystick a x≈90 (bordo scena/area nera) e attacco a x≈819 (area nera
+  destra), HUD su tutta l'app; il preview controlli usa l'aspetto reale (294×133 su 900×406).
+- **Screenshot**: `docs/shots/` con hub 16:9, 18:9, 19,5:9, 20:9, 21:9, 16:10, 4:3; installazione
+  Android/iOS e guida iOS; rotazione; PWA in orizzontale; combattimento 20:9, 4:3 e verticale;
+  armeria, impostazioni, personaggio e risultati.
+- **Verifiche**: typecheck 0 errori, **220 test verdi su 20 file**, build di produzione riuscita.
+
+Pendente e dichiarato:
+
+- Nessun telefono o tablet fisico: safe area reale, notch, Dynamic Island e sensore di rotazione
+  restano non misurati.
+- Nessun prompt di installazione reale Android né installazione reale iOS: la guida e il flusso
+  sono verificati con UA e `navigator.standalone` simulati.
+- Prestazioni mobile non misurate (il browser cloud ha reso a pochi FPS, dato non valido come
+  benchmark).
 
 ## I2 — Combat · in corso
 

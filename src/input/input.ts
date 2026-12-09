@@ -269,6 +269,21 @@ export class InputController {
     return STICK_DESIGN_RADIUS * ui;
   }
 
+  /** Notch, Dynamic Island and rounded corners, in CSS pixels. */
+  private safeInsets(): { left: number; right: number; top: number; bottom: number } {
+    const style = getComputedStyle(document.documentElement);
+    const read = (name: string): number => {
+      const value = Number.parseFloat(style.getPropertyValue(name));
+      return Number.isFinite(value) ? value : 0;
+    };
+    return {
+      left: read('--safe-left'),
+      right: read('--safe-right'),
+      top: read('--safe-top'),
+      bottom: read('--safe-bottom'),
+    };
+  }
+
   private cancelSticks(): void {
     this.releaseStick('left');
     this.releaseStick('right');
@@ -376,11 +391,20 @@ export class InputController {
     const role = roleForSide(side, this.layout.inverted);
     const radius = this.stickRadius(rect);
     const home = this.layout[side];
-    let baseX = home.x * rect.width;
-    let baseY = home.y * rect.height;
+    const safe = this.safeInsets();
+    // The whole display is interactive, but never under the notch: clamp the
+    // base, not the sensitivity. Radius and shaping stay untouched.
+    const minX = safe.left + radius * 0.5;
+    const maxX = rect.width - safe.right - radius * 0.5;
+    const minY = safe.top + radius * 0.5;
+    const maxY = rect.height - safe.bottom - radius * 0.5;
+    const clampX = (value: number): number => Math.min(maxX, Math.max(minX, value));
+    const clampY = (value: number): number => Math.min(maxY, Math.max(minY, value));
+    let baseX = clampX(home.x * rect.width);
+    let baseY = clampY(home.y * rect.height);
     if (this.layout.dynamic) {
-      baseX = localX;
-      baseY = localY;
+      baseX = clampX(localX);
+      baseY = clampY(localY);
     } else if (Math.hypot(localX - baseX, localY - baseY) > radius * 1.15) {
       return;
     }
@@ -411,7 +435,7 @@ export class InputController {
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (!this.enabled) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('button, .hub, .lab, .settings')) return;
+    if (target?.closest('button, .hub, .lab, .settings, .armory, .buy-shell, .pause, .match-end, .startup-screen')) return;
 
     if (event.pointerType === 'mouse') {
       this.pointer = { clientX: event.clientX, clientY: event.clientY, isTouch: false };

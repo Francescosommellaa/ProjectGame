@@ -257,14 +257,16 @@ Conseguenza: il limite di tre abilità resta nel modello dati. Il giorno in cui 
 effetto, il suo flag diventa `true` e il test di vendita cambia con essa. Il requisito futuro non è
 eliminato: resta visibile e documentato in `GAME_DESIGN.md` §6 e `COMBAT_SYSTEM.md` §6.
 
-## D15 — Installabilità reale e AFK non aggirabile · 8 dic 2026 · implementata
+## D15 — Installabilità reale e AFK non aggirabile · 8 dic 2026 · implementata (punto 1 superato da D20)
 
-1. **PWA.** Il manifest chiedeva `fullscreen` ma il gate controllava solo
+1. **PWA (storico).** Il manifest chiedeva `fullscreen` ma il gate controllava solo
    `(display-mode: standalone)`: l'app installata in fullscreen si rifiutava di giocare. Il
    rilevamento ora accetta `fullscreen`, `standalone` e `window-controls-overlay` (più il flag iOS).
    Aggiunti icone 192/512 + maskable, `display_override`, `id`, `scope`, apple-touch-icon, service
    worker dell'app shell e safe area CSS su notch e indicatore home. Il service worker è registrato
-   solo in produzione.
+   solo in produzione. **Questo punto è superato da D20:** `fullscreen` non è più prova di
+   installazione, il manifest chiede `standalone` e il gate distingue una PWA da una scheda in
+   fullscreen.
 2. **AFK.** Il menu di pausa fermava la simulazione e azzerava il cronometro AFK: si poteva restare
    in partita per sempre. Ora solo l'input conta come attività e il cronometro gira per tutta la
    partita, menù compreso; l'avviso è disegnato sopra il menu e la penalità scatta alla scadenza.
@@ -387,6 +389,55 @@ L'altare di A era un blocco 3,2 × 3,2 m centrato su (-19, -8): copriva il basam
    il corpo ignora il depth test: le corone del cespuglio non lo nascondono al giocatore.
 
 Limite: le correzioni visive sono verificate su desktop; non c'è ancora una prova su telefono.
+
+## D20 — Avvio PWA, tre superfici e controlli a tutto display · 9 dic 2026 · implementata
+
+Il founder ha chiesto un'esperienza da gioco nativo: niente hub nel browser mobile, nessun
+pulsante di installazione o fullscreen dentro il gioco, nessuna banda fuori partita, parità
+competitiva intatta e controlli che possano usare anche lo spazio eccedente.
+
+1. **Flusso di avvio unico.** `src/core/startup.ts` risolve tre stati da fatti puri:
+   `INSTALL_REQUIRED` (scheda browser mobile), `ROTATE_REQUIRED` (app installata in verticale),
+   `GAME_READY` (app installata in orizzontale, oppure browser desktop). `src/main.ts` è ora solo
+   la shell; `src/game.ts` (renderer, scena, hub) viene importato dinamicamente solo in
+   `GAME_READY`. Non esiste un flag URL pubblico: il percorso desktop è la classe del dispositivo,
+   non un bypass. Un'app installata in verticale non costruisce il gioco.
+2. **Installazione onesta.** La schermata di ingresso ha un solo pulsante «Aggiungi alla Home».
+   Android usa `beforeinstallprompt` quando esiste; iOS mostra la guida Condividi → Aggiungi alla
+   schermata Home; gli altri browser spiegano il menu. Un messaggio di successo compare solo dopo
+   un evento reale (`userChoice` accettato o `appinstalled`). L'hub non contiene più pulsanti di
+   fullscreen o installazione, istruzioni o avvisi di browser.
+3. **PWA e cache.** Il manifest passa da `fullscreen` a `standalone` con
+   `display_override: [standalone, minimal-ui]`: sparisce il conflitto che faceva rifiutare il
+   gioco all'app installata. `isInstalled` accetta `standalone`, `minimal-ui`,
+   `window-controls-overlay` e `navigator.standalone` iOS; **non** accetta il solo display-mode
+   `fullscreen`. Il service worker ha cache versionata (`v2`), precache della shell, navigazione
+   network-first e controllo aggiornamenti al ritorno in primo piano. Nessun reload automatico
+   durante una partita.
+4. **Orientamento.** Solo l'avvio è governato: installata + verticale → schermata animata «Ruota il
+   dispositivo per giocare» senza pulsanti; orizzontale → hub automatico. Dopo `GAME_READY` il gate
+   non si riattiva. Durante una partita la rotazione ridimensiona le superfici e lascia girare la
+   simulazione: round, punteggio, timer, penalità e AFK non si azzerano. Rimossi richiesta di
+   fullscreen, `screen.orientation.lock` e `scrollTo` di ripiego.
+5. **Tre superfici.** `computeViewport` restituisce app viewport, scena e scala UI. Durante il
+   combattimento la scena è il più grande 16:9 centrato e le aree eccedenti sono nere `#000000`
+   (mai blu, senza bordi decorativi). Fuori dal combattimento la scena riempie l'app viewport:
+   hub, armeria, personaggio, impostazioni e risultati non hanno bande. HUD e pannelli sono
+   fratelli della scena, non figli del rettangolo 16:9. La camera competitiva resta a fov 42°,
+   distanza e aspetto fissi; il campo visivo non cambia. Fuori partita la camera dell'hub adatta
+   solo la distanza all'aspetto, senza deformare la scena.
+6. **Controlli e touch.** `InputController` è legato all'app viewport, non alla scena. Stick,
+   attacco, passo e menu possono stare nelle aree nere; le basi sono clampate alle safe area
+   (`env(safe-area-inset-*)`) senza cambiare raggio, deadzone, curva o sensibilità. La mira con
+   puntatore continua a usare il rettangolo del canvas per la conversione schermo→mondo. Il preview
+   della personalizzazione controlli usa l'aspetto reale del display.
+
+Conseguenze: nuovi `src/main.ts`, `src/game.ts`, `src/core/startup.ts`, `src/ui/startup.ts`;
+`src/pwa.ts` riscritto; `src/core/viewport.ts` esteso; `index.html` con HUD fuori dallo stage;
+`public/manifest.webmanifest` e `public/sw.js` aggiornati. Test: `tests/startup.test.ts`,
+`tests/pwa.test.ts`, `tests/viewport.test.ts`; suite completa **220 test su 20 file**. Screenshot
+comparativi in `docs/shots/`. Limiti: nessun dispositivo fisico, nessun prompt reale Android/iOS;
+la rotazione è stata verificata con viewport simulati, non con il sensore di un telefono.
 
 ## Decisioni ancora aperte
 

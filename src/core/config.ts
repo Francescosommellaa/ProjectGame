@@ -342,9 +342,12 @@ export const CAMERA = {
 } as const;
 
 export const HUB_CAMERA = {
-  /** Hub rig: a closer, lower three-quarter hero shot. Never used in a match. */
-  offset: { x: 0, y: 4.8, z: 6.9 },
-  lookHeight: 1.05,
+  /**
+   * Hub rig: a closer hero shot from inside the spawn, so the outer gate wall
+   * never cuts the body in half. Never used in a match.
+   */
+  offset: { x: 3.1, y: 2.55, z: 3.5 },
+  lookHeight: 1.15,
   /** Centre the hero so the hub reads as a character-first menu. */
   lookX: 0,
   /** Slow orbit, so the hub reads as a living place instead of a static menu. */

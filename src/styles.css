@@ -84,8 +84,19 @@ html:-ms-fullscreen {
   --font-ui: "Barlow", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --ui: 1;
-  --stage-w: 100vw;
-  --stage-h: 56.25vw;
+  --app-ui: 1;
+  --app-w: 100vw;
+  --app-h: 100dvh;
+  --app-aspect: 1.7778;
+  --scene-x: 0px;
+  --scene-y: 0px;
+  --scene-w: 100vw;
+  --scene-h: 100dvh;
+  /* Real cutouts only: zero on a device without a notch. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * { box-sizing: border-box; }
@@ -96,7 +107,7 @@ html, body {
   height: 100%;
   min-height: 100dvh;
   overflow: hidden;
-  background: #87ceeb;
+  background: #000000;
   color: var(--parchment);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
@@ -114,17 +125,21 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* App viewport: the display, safe areas included. The scene is a child box,
+   the HUD and every menu are siblings that may use the whole surface. */
 #app {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
+  width: var(--app-w);
+  height: var(--app-h);
   min-height: 100dvh;
-  /* The stage is a fixed 16:9 field; the surrounding space is HUD margin, not
-     a visible border. Keep it identical to the stage background so no side
-     bands read as bars on wide or narrow screens. */
-  background: #87ceeb;
+  overflow: hidden;
+  background: #000000;
 }
+
+/* Only a live round may show black bars. Menus cover them with their own
+   surface; the hub renders the scene edge to edge. */
+#app[data-scene="play"] { background: #000000; }
 
 #stage::before {
   content: "";
@@ -152,13 +167,16 @@ body {
 }
 
 #stage {
-  position: relative;
-  width: var(--stage-w);
-  height: var(--stage-h);
+  position: absolute;
+  left: var(--scene-x);
+  top: var(--scene-y);
+  width: var(--scene-w);
+  height: var(--scene-h);
   overflow: hidden;
   isolation: isolate;
   background: #87ceeb;
   box-shadow: none;
+  z-index: 0;
 }
 
 #scene {
@@ -187,7 +205,7 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: calc(12px * var(--ui));
-  padding: calc(14px * var(--ui)) calc(18px * var(--ui));
+  padding: calc(14px * var(--ui) + var(--safe-top)) calc(18px * var(--ui) + var(--safe-right)) calc(14px * var(--ui)) calc(18px * var(--ui) + var(--safe-left));
 }
 
 .brand { display: flex; align-items: baseline; gap: calc(10px * var(--ui)); }
@@ -261,8 +279,8 @@ body {
 
 #playerPanel {
   position: absolute;
-  left: calc(16px * var(--ui));
-  top: calc(54px * var(--ui));
+  left: calc(16px * var(--ui) + var(--safe-left));
+  top: calc(54px * var(--ui) + var(--safe-top));
   width: calc(246px * var(--ui));
   padding: calc(10px * var(--ui)) calc(12px * var(--ui)) calc(9px * var(--ui));
   display: grid;
@@ -383,8 +401,8 @@ body {
 
 .minimap {
   position: absolute;
-  right: calc(16px * var(--ui));
-  top: calc(54px * var(--ui));
+  right: calc(16px * var(--ui) + var(--safe-right));
+  top: calc(54px * var(--ui) + var(--safe-top));
   display: grid;
   gap: calc(4px * var(--ui));
   padding: calc(6px * var(--ui));
@@ -420,8 +438,8 @@ body {
 
 .zone-chip {
   position: absolute;
-  left: calc(16px * var(--ui));
-  top: calc(192px * var(--ui));
+  left: calc(16px * var(--ui) + var(--safe-left));
+  top: calc(192px * var(--ui) + var(--safe-top));
   display: flex;
   align-items: center;
   gap: calc(8px * var(--ui));
@@ -454,7 +472,10 @@ body {
 
 .plates {
   position: absolute;
-  inset: 0;
+  left: var(--scene-x);
+  top: var(--scene-y);
+  width: var(--scene-w);
+  height: var(--scene-h);
   z-index: 1;
   pointer-events: none;
   overflow: hidden;
@@ -514,8 +535,8 @@ body {
 
 .attack-btn {
   position: absolute;
-  right: calc(34px * var(--ui));
-  bottom: calc(124px * var(--ui));
+  right: calc(34px * var(--ui) + var(--safe-right));
+  bottom: calc(124px * var(--ui) + var(--safe-bottom));
   width: calc(76px * var(--ui));
   height: calc(76px * var(--ui));
   border-radius: 50%;
@@ -547,8 +568,8 @@ body {
 
 .respawn {
   position: absolute;
-  left: 50%;
-  top: 44%;
+  left: calc(var(--scene-x) + var(--scene-w) / 2);
+  top: calc(var(--scene-y) + var(--scene-h) * 0.44);
   transform: translate(-50%, -50%);
   display: grid;
   justify-items: center;
@@ -565,7 +586,10 @@ body {
 
 .hurt {
   position: absolute;
-  inset: 0;
+  left: var(--scene-x);
+  top: var(--scene-y);
+  width: var(--scene-w);
+  height: var(--scene-h);
   z-index: 0;
   opacity: 0;
   pointer-events: none;
@@ -591,10 +615,10 @@ body {
 }
 
 /* Dynamic sticks only exist under the thumb; fixed ones advertise their home. */
-#stage[data-sticks="dynamic"] .stick { opacity: 0; }
-#stage[data-sticks="dynamic"] .stick[data-state="active"] { opacity: 0.95; }
-#stage[data-sticks="fixed"] .stick { opacity: 0.5; }
-#stage[data-sticks="fixed"] .stick[data-state="active"] { opacity: 0.95; }
+#app[data-sticks="dynamic"] .stick { opacity: 0; }
+#app[data-sticks="dynamic"] .stick[data-state="active"] { opacity: 0.95; }
+#app[data-sticks="fixed"] .stick { opacity: 0.5; }
+#app[data-sticks="fixed"] .stick[data-state="active"] { opacity: 0.95; }
 
 .stick-ring {
   position: absolute;
@@ -639,8 +663,8 @@ body {
 
 .sprint-btn {
   position: absolute;
-  right: calc(26px * var(--ui));
-  bottom: calc(30px * var(--ui));
+  right: calc(26px * var(--ui) + var(--safe-right));
+  bottom: calc(30px * var(--ui) + var(--safe-bottom));
   pointer-events: auto;
   width: calc(78px * var(--ui));
   height: calc(78px * var(--ui));
@@ -680,8 +704,8 @@ body {
 
 .touch-hint {
   position: absolute;
-  left: 50%;
-  bottom: calc(16px * var(--ui));
+  left: calc(var(--scene-x) + var(--scene-w) / 2);
+  bottom: calc(16px * var(--ui) + var(--safe-bottom));
   transform: translateX(-50%);
   margin: 0;
   font-size: calc(9px * var(--ui));
@@ -764,7 +788,10 @@ body {
 
 .round-end {
   position: absolute;
-  inset: 0;
+  left: var(--scene-x);
+  top: var(--scene-y);
+  width: var(--scene-w);
+  height: var(--scene-h);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -777,8 +804,8 @@ body {
 /* Buy phase over: a short, readable cue that the gates are down. */
 .phase-flash {
   position: absolute;
-  left: 50%;
-  top: 34%;
+  left: calc(var(--scene-x) + var(--scene-w) / 2);
+  top: calc(var(--scene-y) + var(--scene-h) * 0.34);
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -865,10 +892,10 @@ body {
 
 .lab {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(calc(360px * var(--ui)), 86vw);
+  top: var(--safe-top);
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  width: min(calc(420px * var(--ui)), 88vw);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -1022,10 +1049,10 @@ input[type="range"] {
 
 .settings {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(calc(380px * var(--ui)), 90%);
+  top: var(--safe-top);
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  width: min(calc(460px * var(--ui)), 92vw);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -1047,7 +1074,9 @@ input[type="range"] {
 .layout-preview {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  /* The preview is the real display, not a fixed 16:9 card. */
+  aspect-ratio: var(--app-aspect, 1.7778);
+  max-height: 46vh;
   margin: calc(4px * var(--ui)) 0 calc(10px * var(--ui));
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -1105,19 +1134,19 @@ input[type="range"] {
 
 /* ---------- hub ---------- */
 
-#stage[data-scene="hub"] #topbar,
-#stage[data-scene="hub"] #playerPanel,
-#stage[data-scene="hub"] #zoneChip,
-#stage[data-scene="hub"] #sdHud,
-#stage[data-scene="hub"] .minimap,
-#stage[data-scene="hub"] .plates,
-#stage[data-scene="hub"] .sprint-btn,
-#stage[data-scene="hub"] .attack-btn,
-#stage[data-scene="hub"] .respawn,
-#stage[data-scene="hub"] .hurt,
-#stage[data-scene="hub"] .buy-shell,
-#stage[data-scene="hub"] .debug,
-#stage[data-scene="hub"] #touchHint {
+#app[data-scene="hub"] #topbar,
+#app[data-scene="hub"] #playerPanel,
+#app[data-scene="hub"] #zoneChip,
+#app[data-scene="hub"] #sdHud,
+#app[data-scene="hub"] .minimap,
+#app[data-scene="hub"] .plates,
+#app[data-scene="hub"] .sprint-btn,
+#app[data-scene="hub"] .attack-btn,
+#app[data-scene="hub"] .respawn,
+#app[data-scene="hub"] .hurt,
+#app[data-scene="hub"] .buy-shell,
+#app[data-scene="hub"] .debug,
+#app[data-scene="hub"] #touchHint {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -1134,10 +1163,12 @@ input[type="range"] {
 .buy-shell,
 #touchHint { transition: opacity 260ms ease; }
 
-#stage[data-scene="hub"] .buy-shell { display: none; }
-#stage[data-scene="hub"] .stick { display: none; }
+#app[data-scene="hub"] .buy-shell { display: none; }
+#app[data-scene="hub"] .stick { display: none; }
 
 .hub[hidden] { display: none; }
+
+.hub, .lab, .settings, .armory, .match-end, .pause { --ui: var(--app-ui); }
 
 .hub {
   position: absolute;
@@ -1146,7 +1177,11 @@ input[type="range"] {
   display: flex;
   align-items: stretch;
   justify-content: center;
-  padding: clamp(14px, 3.2vh, 30px) clamp(18px, 4vw, 56px);
+  padding:
+    calc(clamp(14px, 3.2vh, 30px) + var(--safe-top))
+    calc(clamp(18px, 4vw, 56px) + var(--safe-right))
+    calc(clamp(14px, 3.2vh, 30px) + var(--safe-bottom))
+    calc(clamp(18px, 4vw, 56px) + var(--safe-left));
   pointer-events: none;
   background: linear-gradient(
     180deg,
@@ -1223,7 +1258,7 @@ input[type="range"] {
 
 .hub-secondary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: calc(8px * var(--ui));
 }
 
@@ -1375,31 +1410,293 @@ input[type="range"] {
   .hub-action, .hub-arrow { transition: none; }
 }
 
-/* ---------- portrait gate ---------- */
+/* ---------- startup surfaces: install and rotate ---------- */
 
-.rotate {
+.startup-screen {
   position: fixed;
   inset: 0;
-  z-index: 20;
-  display: none;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-  padding: 28px;
-  background: radial-gradient(circle at 50% 40%, #17241d, #080d0b 70%);
+  z-index: 60;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(255, 196, 92, 0.16), transparent 52%),
+    radial-gradient(90% 80% at 82% 88%, rgba(44, 190, 156, 0.14), transparent 56%),
+    linear-gradient(168deg, #101b16 0%, #0a120e 48%, #060a08 100%);
+  color: var(--parchment);
+  font-family: var(--font-ui);
 }
-.rotate strong {
+.startup-screen[hidden] { display: none; }
+
+.install-gate {
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    calc(24px + var(--safe-top)) calc(20px + var(--safe-right))
+    calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+}
+
+.install-art { position: absolute; inset: 0; pointer-events: none; }
+.install-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(70vmin, 640px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 205, 110, 0.18), rgba(255, 205, 110, 0) 62%);
+}
+.install-ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(58vmin, 520px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(18deg);
+  border: 1px solid rgba(255, 210, 74, 0.22);
+  border-radius: 46% 54% 50% 50%;
+  box-shadow: inset 0 0 80px rgba(255, 200, 90, 0.06);
+}
+.install-rune {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(30vmin, 280px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid rgba(255, 236, 190, 0.12);
+  border-radius: 12px;
+}
+
+.install-body {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0;
+}
+
+.startup-logo { display: grid; justify-items: center; gap: 10px; }
+.startup-mark {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(255, 226, 158, 0.72);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(255, 210, 74, 0.28), rgba(20, 60, 44, 0.55));
+  box-shadow: 0 0 34px rgba(255, 190, 60, 0.18);
+}
+.startup-mark::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border: 2px solid #ffe2a0;
+  border-radius: 50% 50% 4px 50%;
+}
+.startup-word {
   font-family: var(--font-display);
-  font-size: 22px;
-  letter-spacing: 0.08em;
+  font-size: clamp(40px, 8vw, 68px);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 6px 36px rgba(0, 0, 0, 0.62);
+}
+.startup-word::first-letter { color: var(--gold); }
+.startup-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 206, 0.58);
+}
+
+.install-lead {
+  margin: 28px 0 20px;
+  max-width: 34ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: rgba(234, 240, 222, 0.78);
+}
+.install-action {
+  pointer-events: auto;
+  width: min(360px, 86vw);
+  min-height: 56px;
+  padding: 15px 26px;
+  border: 1px solid #ffe6ac;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffd86a, #d9a43a);
+  color: #1a1608;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 12px 38px rgba(255, 180, 50, 0.24);
+  transition: transform 120ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+.install-action:hover { filter: brightness(1.05); box-shadow: 0 14px 44px rgba(255, 190, 60, 0.32); }
+.install-action:active { transform: scale(0.98); }
+.install-action:disabled { opacity: 0.72; cursor: default; }
+.install-hint {
+  margin: 14px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 206, 0.42);
+}
+
+.install-guide {
+  width: min(460px, 90vw);
+  margin-top: 22px;
+  padding: 18px 20px;
+  text-align: left;
+  background: rgba(4, 10, 7, 0.78);
+  border: 1px solid rgba(255, 210, 74, 0.22);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+.install-guide[hidden] { display: none; }
+.install-guide-title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.install-guide-head { display: flex; align-items: center; gap: 10px; color: #f3dda9; }
+.install-share-icon { width: 26px; height: 26px; color: #f3dda9; }
+.install-guide-steps { display: grid; }
+.install-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 9px;
+}
+.install-steps li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: baseline; }
+.install-step-index { font-family: var(--font-mono); font-size: 10px; color: var(--gold); }
+.install-step-text { font-size: 12.5px; line-height: 1.5; color: rgba(236, 241, 226, 0.86); }
+.install-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 232, 206, 0.1);
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.rotate-screen {
+  display: grid;
+  place-content: center;
+  overflow-y: auto;
+  justify-items: center;
+  gap: 18px;
+  padding: calc(28px + var(--safe-top)) 24px calc(28px + var(--safe-bottom));
+  text-align: center;
+}
+.rotate-phone {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+}
+.rotate-phone-body {
+  position: relative;
+  width: 62px;
+  height: 118px;
+  border: 2px solid rgba(255, 226, 158, 0.78);
+  border-radius: 13px;
+  background: linear-gradient(160deg, rgba(24, 44, 33, 0.98), rgba(8, 14, 11, 0.98));
+  box-shadow: 0 0 40px rgba(255, 190, 60, 0.16);
+  animation: phone-turn 2.8s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+}
+.rotate-phone-screen {
+  position: absolute;
+  inset: 5px;
+  border-radius: 9px;
+  background:
+    radial-gradient(80% 60% at 50% 30%, rgba(255, 210, 90, 0.28), transparent 70%),
+    linear-gradient(180deg, rgba(38, 92, 66, 0.9), rgba(11, 24, 17, 0.95));
+}
+.rotate-phone-screen::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 14px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: rgba(255, 240, 200, 0.5);
+}
+.rotate-phone-arrow {
+  position: absolute;
+  right: -34px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-top: 2px solid rgba(255, 210, 74, 0.75);
+  border-right: 2px solid rgba(255, 210, 74, 0.75);
+  transform: translateY(-50%) rotate(45deg);
+  animation: rotate-arrow 2.8s ease-in-out infinite;
+}
+@keyframes phone-turn {
+  0%, 22% { transform: rotate(0deg); }
+  58%, 100% { transform: rotate(90deg); }
+}
+@keyframes rotate-arrow {
+  0%, 30% { opacity: 0; transform: translateY(-50%) rotate(45deg) scale(0.7); }
+  60% { opacity: 1; transform: translateY(-50%) rotate(45deg) scale(1); }
+  100% { opacity: 0.45; }
+}
+.rotate-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 5vw, 38px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.rotate span { font-size: 13px; color: var(--muted); max-width: 30ch; line-height: 1.5; }
+.rotate-hint { margin: 0; font-size: 13px; color: var(--muted); max-width: 34ch; line-height: 1.55; }
 
-@media (orientation: portrait) and (max-width: 900px) {
-  .rotate { display: grid; }
+.boot-error {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
 }
+.boot-error[hidden] { display: none; }
+.boot-error h1 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; }
+.boot-error p { max-width: 42ch; color: var(--muted); line-height: 1.55; }
+.boot-error button {
+  pointer-events: auto;
+  padding: 12px 24px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--parchment);
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone-body, .rotate-phone-arrow { animation: none; }
+  .rotate-phone-body { transform: rotate(90deg); }
+}
+
 
 @media (max-height: 420px) {
   #topbar { padding: 8px 10px; }
@@ -1743,7 +2040,9 @@ input[type="range"] {
   z-index: 30;
   display: grid;
   place-items: center;
-  padding: calc(18px * var(--ui));
+  padding:
+    calc(18px * var(--ui) + var(--safe-top)) calc(18px * var(--ui) + var(--safe-right))
+    calc(18px * var(--ui) + var(--safe-bottom)) calc(18px * var(--ui) + var(--safe-left));
 }
 
 .armory-scrim {
@@ -2092,7 +2391,9 @@ input[type="range"] {
   z-index: 40;
   display: grid;
   place-items: center;
-  padding: calc(18px * var(--ui));
+  padding:
+    calc(18px * var(--ui) + var(--safe-top)) calc(18px * var(--ui) + var(--safe-right))
+    calc(18px * var(--ui) + var(--safe-bottom)) calc(18px * var(--ui) + var(--safe-left));
 }
 
 .pause-scrim {
