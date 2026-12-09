@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PVP, SIM_STEP } from '../src/core/config';
-import { ECONOMY } from '../src/sim/weapons';
+import { ECONOMY, shieldById, weaponById } from '../src/sim/weapons';
 import { EMBERHOLD } from '../src/sim/map';
 import { queuePlayerAttack } from '../src/sim/skirmish';
 import {
@@ -20,6 +20,7 @@ import {
   type PvpMatch,
 } from '../src/sim/pvp';
 import type { SideRole, TeamId } from '../src/sim/teams';
+import type { Combatant } from '../src/sim/combat';
 
 const idle = { x: 0, z: 0, sprint: false };
 
@@ -84,23 +85,10 @@ function playRounds(match: PvpMatch, winners: readonly TeamId[]): void {
   for (const winner of winners) playRound(match, winner);
 }
 
-/** Regulation played out to 6-6, so the next round is the first overtime. */
-function sixSix(): PvpMatch {
+/** Regulation played out to 4-4, so the next round is the first overtime. */
+function fourFour(): PvpMatch {
   const match = createPvpMatch(EMBERHOLD);
-  playRounds(match, [
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-    'alpha',
-    'bravo',
-  ]);
+  playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
   expect(match.period).toBe('overtime');
   return match;
 }
@@ -436,16 +424,25 @@ describe('side assignment and match format', () => {
     expect(teamOfRole(match, 'defend')).toBe('bravo');
   });
 
-  it('switches sides after exactly six rounds, at 3-3', () => {
+  /** Cash plus what the body is carrying: a reset conserves exactly 800. */
+  function equipmentValue(combatant: Combatant): number {
+    return (
+      combatant.money +
+      weaponById(combatant.weaponId).price +
+      shieldById(combatant.shieldId).price
+    );
+  }
+
+  it('switches sides after exactly four rounds, at 2-2', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha']);
-    // Five rounds are not the switch: the sixth is.
+    playRounds(match, ['alpha', 'bravo', 'alpha']);
+    // Three rounds are not the switch: the fourth is.
     expect(match.sides).toEqual({ alpha: 'attack', bravo: 'defend' });
 
     playRound(match, 'bravo');
     expect(match.phase).toBe('preparation');
-    expect(match.roundsPlayed).toBe(6);
-    expect(match.scores).toEqual({ alpha: 3, bravo: 3 });
+    expect(match.roundsPlayed).toBe(4);
+    expect(match.scores).toEqual({ alpha: 2, bravo: 2 });
     expect(match.sides).toEqual({ alpha: 'defend', bravo: 'attack' });
     expect(roleOfTeam(match, 'alpha')).toBe('defend');
 
@@ -454,40 +451,42 @@ describe('side assignment and match format', () => {
     expect(player.anchor.z).toBeLessThan(0);
   });
 
-  it('switches sides after six rounds even at 6-0, and the score stays with the team', () => {
+  it('switches sides after four rounds even at 4-0, and the score stays with the team', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    playRounds(match, ['alpha', 'alpha', 'alpha']);
     expect(match.sides).toEqual({ alpha: 'attack', bravo: 'defend' });
 
     playRound(match, 'alpha');
-    expect(match.roundsPlayed).toBe(6);
-    expect(match.scores).toEqual({ alpha: 6, bravo: 0 });
+    expect(match.roundsPlayed).toBe(4);
+    expect(match.scores).toEqual({ alpha: 4, bravo: 0 });
     expect(match.sides).toEqual({ alpha: 'defend', bravo: 'attack' });
-    // Six rounds are not a match: seven are needed.
+    // Four rounds are not a match: five are needed.
     expect(match.phase).toBe('preparation');
     // The score follows the roster, not the role it plays now.
-    expect(scoreForRole(match, 'defend')).toBe(6);
+    expect(scoreForRole(match, 'defend')).toBe(4);
     expect(scoreForRole(match, 'attack')).toBe(0);
   });
 
   it('resets economy and loadout at the halftime switch', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha']);
+    playRounds(match, ['alpha', 'bravo', 'alpha']);
     const player = playerOf(match);
     player.money = 5400;
     player.weaponId = 'mid-1';
-    player.shieldId = 'shield-1';
-    player.actor.maxHp = 150;
-    player.actor.hp = 150;
+    player.shieldId = 'light';
+    player.actor.maxHp = 115;
+    player.actor.hp = 115;
 
     playRound(match, 'bravo');
-    expect(match.roundsPlayed).toBe(6);
+    expect(match.roundsPlayed).toBe(4);
+    expect(player.money).toBe(ECONOMY.startMoney);
+    expect(player.weaponId).toBe('sidearm-0');
+    expect(player.shieldId).toBe('none');
+    expect(player.actor.maxHp).toBe(100);
+    expect(player.actor.hp).toBe(100);
+    // Bots keep the same budget: whatever they already bought came out of 800.
     for (const combatant of match.skirmish.combatants) {
-      expect(combatant.money).toBe(ECONOMY.startMoney);
-      expect(combatant.weaponId).toBe('sidearm-0');
-      expect(combatant.shieldId).toBe('none');
-      expect(combatant.actor.maxHp).toBe(100);
-      expect(combatant.actor.hp).toBe(100);
+      expect(equipmentValue(combatant), combatant.id).toBe(ECONOMY.startMoney);
     }
   });
 
@@ -513,96 +512,99 @@ describe('side assignment and match format', () => {
     expect(match.phase).toBe('preparation');
   });
 
-  it('wins 7-0 as soon as a roster reaches seven rounds', () => {
+  it('wins 5-0 as soon as a roster reaches five rounds', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha']);
+    playRounds(match, ['alpha', 'alpha', 'alpha', 'alpha']);
     expect(match.phase).toBe('preparation');
 
     playRound(match, 'alpha');
     expect(match.phase).toBe('matchEnd');
-    expect(match.roundsPlayed).toBe(7);
-    expect(match.scores).toEqual({ alpha: 7, bravo: 0 });
+    expect(match.roundsPlayed).toBe(5);
+    expect(match.scores).toEqual({ alpha: 5, bravo: 0 });
     expect(match.winnerTeam).toBe('alpha');
     expect(match.result).toEqual({
       winner: 'alpha',
-      scores: { alpha: 7, bravo: 0 },
+      scores: { alpha: 5, bravo: 0 },
       period: 'regulation',
       overtimeRounds: 0,
     });
   });
 
-  it('wins 7-5 at the end of regulation', () => {
+  it('wins 5-3 at the end of regulation', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
-    playRounds(match, ['bravo', 'alpha', 'bravo', 'alpha', 'alpha', 'alpha']);
+    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo']);
+    playRounds(match, ['alpha', 'bravo', 'alpha', 'alpha']);
 
     expect(match.phase).toBe('matchEnd');
-    expect(match.roundsPlayed).toBe(12);
-    expect(match.scores).toEqual({ alpha: 7, bravo: 5 });
+    expect(match.roundsPlayed).toBe(8);
+    expect(match.scores).toEqual({ alpha: 5, bravo: 3 });
     expect(match.winnerTeam).toBe('alpha');
     expect(match.result?.period).toBe('regulation');
-    expect(match.roundNumber).toBe(12);
+    expect(match.roundNumber).toBe(8);
   });
 
-  it('enters overtime at 6-6 with the same economy for both rosters', () => {
+  it('enters overtime at 4-4 with the same economy for both rosters', () => {
     const match = createPvpMatch(EMBERHOLD);
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
+    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo']);
     // Asymmetric money before the last regulation round: overtime equalises it.
     for (const combatant of match.skirmish.combatants) {
       combatant.money = combatant.team === 'alpha' ? 6400 : 1200;
     }
-    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo', 'alpha', 'bravo']);
+    playRounds(match, ['alpha', 'bravo', 'alpha', 'bravo']);
 
-    expect(match.scores).toEqual({ alpha: 6, bravo: 6 });
+    expect(match.scores).toEqual({ alpha: 4, bravo: 4 });
     expect(match.period).toBe('overtime');
     expect(match.phase).toBe('preparation');
-    expect(match.roundNumber).toBe(13);
+    expect(match.roundNumber).toBe(9);
     expect(match.winnerTeam).toBeNull();
     expect(match.result).toBeNull();
     // Sides stay put at overtime entry; the per-round switch starts after it.
     expect(match.sides).toEqual({ alpha: 'defend', bravo: 'attack' });
+    const player = playerOf(match);
+    expect(player.money).toBe(ECONOMY.overtimeMoney);
+    expect(player.weaponId).toBe('sidearm-0');
     for (const combatant of match.skirmish.combatants) {
-      expect(combatant.money).toBe(ECONOMY.startMoney);
-      expect(combatant.weaponId).toBe('sidearm-0');
+      // Bots may spend their fixed overtime budget, never more than it.
+      expect(equipmentValue(combatant), combatant.id).toBe(ECONOMY.overtimeMoney);
     }
   });
 
-  it('keeps playing at 7-7', () => {
-    const match = sixSix();
+  it('keeps playing at 5-5', () => {
+    const match = fourFour();
     playRound(match, 'alpha');
-    expect(match.scores).toEqual({ alpha: 7, bravo: 6 });
+    expect(match.scores).toEqual({ alpha: 5, bravo: 4 });
     expect(match.phase).toBe('preparation');
 
     playRound(match, 'bravo');
-    expect(match.scores).toEqual({ alpha: 7, bravo: 7 });
+    expect(match.scores).toEqual({ alpha: 5, bravo: 5 });
     expect(match.phase).toBe('preparation');
     expect(match.period).toBe('overtime');
     expect(match.winnerTeam).toBeNull();
-    expect(match.roundNumber).toBe(15);
+    expect(match.roundNumber).toBe(11);
   });
 
-  it('wins overtime 8-6 with two rounds of advantage', () => {
-    const match = sixSix();
+  it('wins overtime 6-4 with two rounds of advantage', () => {
+    const match = fourFour();
     playRound(match, 'alpha');
     expect(match.phase).toBe('preparation');
 
     playRound(match, 'alpha');
     expect(match.phase).toBe('matchEnd');
-    expect(match.scores).toEqual({ alpha: 8, bravo: 6 });
+    expect(match.scores).toEqual({ alpha: 6, bravo: 4 });
     expect(match.winnerTeam).toBe('alpha');
     expect(match.result).toEqual({
       winner: 'alpha',
-      scores: { alpha: 8, bravo: 6 },
+      scores: { alpha: 6, bravo: 4 },
       period: 'overtime',
       overtimeRounds: 2,
     });
   });
 
-  it('wins overtime 9-7', () => {
-    const match = sixSix();
+  it('wins overtime 7-5', () => {
+    const match = fourFour();
     playRounds(match, ['alpha', 'bravo', 'alpha', 'alpha']);
 
-    expect(match.scores).toEqual({ alpha: 9, bravo: 7 });
+    expect(match.scores).toEqual({ alpha: 7, bravo: 5 });
     expect(match.phase).toBe('matchEnd');
     expect(match.winnerTeam).toBe('alpha');
     expect(match.result?.period).toBe('overtime');
@@ -610,7 +612,7 @@ describe('side assignment and match format', () => {
   });
 
   it('never starts another round once the match is decided', () => {
-    const match = sixSix();
+    const match = fourFour();
     playRounds(match, ['alpha', 'alpha']);
     expect(match.phase).toBe('matchEnd');
     const rounds = match.roundsPlayed;
@@ -620,7 +622,7 @@ describe('side assignment and match format', () => {
     expect(match.phase).toBe('matchEnd');
     expect(match.roundsPlayed).toBe(rounds);
     expect(match.roundNumber).toBe(roundNumber);
-    expect(match.scores).toEqual({ alpha: 8, bravo: 6 });
+    expect(match.scores).toEqual({ alpha: 6, bravo: 4 });
     expect(match.skirmish.armed).toBe(false);
   });
 
@@ -629,14 +631,14 @@ describe('side assignment and match format', () => {
     expect(isMatchOver(live)).toBe(false);
     expect(exitRequiresPenalty(live)).toBe(true);
 
-    const decided = sixSix();
+    const decided = fourFour();
     playRounds(decided, ['alpha', 'alpha']);
     expect(isMatchOver(decided)).toBe(true);
     expect(exitRequiresPenalty(decided)).toBe(false);
   });
 
   it('restores the whole match state for a new match', () => {
-    const match = sixSix();
+    const match = fourFour();
     playRounds(match, ['alpha', 'alpha']);
     expect(match.phase).toBe('matchEnd');
     const player = playerOf(match);
@@ -656,6 +658,7 @@ describe('side assignment and match format', () => {
     expect(player.money).toBe(ECONOMY.startMoney);
     expect(player.weaponId).toBe('sidearm-0');
     expect(player.actor.hp).toBe(100);
+    expect(match.buyRemaining).toBe(ECONOMY.buyPhaseSeconds);
     for (const stats of Object.values(match.stats)) {
       expect(stats).toEqual({ kills: 0, deaths: 0, assists: 0 });
     }

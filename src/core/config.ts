@@ -294,16 +294,16 @@ export const PVP = {
   /** Side-change freeze at halftime and after every overtime round, seconds. */
   sideSwapSeconds: 2.5,
   /**
-   * Competitive format (search & destroy): first roster to 7 rounds wins.
-   * The sides switch once after six rounds played, whatever the score.
-   * A 6-6 regulation goes to overtime: sides switch after every overtime round
-   * and two rounds of advantage win the match.
+   * Competitive format (search & destroy) for short mobile sessions: first
+   * roster to 5 rounds wins. The sides switch once after four rounds played,
+   * whatever the score. A 4-4 regulation goes to overtime: sides switch after
+   * every overtime round and two rounds of advantage win the match.
    */
-  roundsToWin: 7,
+  roundsToWin: 5,
   /** Sides switch after this many rounds played, once, during regulation. */
-  sideSwitchAfterRounds: 6,
-  /** Longest regulation: 6-6 is the only score that cannot reach 7 in time. */
-  regulationRounds: 12,
+  sideSwitchAfterRounds: 4,
+  /** Longest regulation: 4-4 is the only score that cannot reach 5 in time. */
+  regulationRounds: 8,
   /** Overtime advantage that closes the match. */
   overtimeWinBy: 2,
 } as const;

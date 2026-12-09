@@ -1538,6 +1538,31 @@ input[type="range"] {
 }
 .buy-close:hover { color: var(--parchment); border-color: var(--gold-dim); }
 
+.buy-roster {
+  display: flex;
+  gap: calc(5px * var(--ui));
+  padding: calc(6px * var(--ui)) calc(12px * var(--ui)) 0;
+  overflow-x: auto;
+}
+.buy-roster::-webkit-scrollbar { display: none; }
+.buy-roster-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: calc(5px * var(--ui));
+  padding: calc(3px * var(--ui)) calc(6px * var(--ui));
+  border: 1px solid var(--line);
+  border-radius: calc(4px * var(--ui));
+  background: rgba(8, 12, 20, 0.45);
+  font-size: calc(8.5px * var(--ui));
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.buy-roster-row[data-self="true"] { border-color: var(--gold-dim); }
+.buy-roster-name { color: var(--parchment); font-weight: 700; }
+.buy-roster-money { color: #7cffc4; font-weight: 800; font-variant-numeric: tabular-nums; }
+.buy-roster-gear { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
 .buy-tabs {
   display: flex;
   gap: calc(3px * var(--ui));
@@ -1691,6 +1716,9 @@ input[type="range"] {
 @media (max-height: 440px) {
   .buy-menu { max-height: 94%; }
   .buy-head { padding: 7px 10px; }
+  .buy-roster { padding-top: 4px; }
+  .buy-roster-row { padding: 2px 5px; font-size: 8px; }
+  .buy-roster-gear { display: none; }
   .buy-title { font-size: 14px; }
   .buy-timer { font-size: 17px; }
   .buy-money { font-size: 14px; }

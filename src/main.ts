@@ -254,6 +254,8 @@ world.scene.add(character.root);
 interface EntityView {
   telegraph: Telegraph;
   construct: Construct | null;
+  /** Weapon the arc was built for: a bought gun changes reach and cone. */
+  weaponId: string;
 }
 
 const entities = new Map<string, EntityView>();
@@ -267,7 +269,7 @@ for (const combatant of match.skirmish.combatants) {
     construct = createConstruct(combatant.faction);
     world.scene.add(construct.root);
   }
-  entities.set(combatant.id, { telegraph, construct });
+  entities.set(combatant.id, { telegraph, construct, weaponId: combatant.weaponId });
 }
 
 interface VisualState {
@@ -1357,6 +1359,12 @@ function frame(now: number): void {
     const phase = combatant.attack.phase;
     const progress = attackProgress(combatant);
     const visibleToPlayer = isShown(combatant.id, combatant.faction);
+
+    if (entity.weaponId !== combatant.weaponId) {
+      const equipped = weaponById(combatant.weaponId);
+      entity.telegraph.setWeapon(equipped.stats.reach, equipped.stats.halfAngle);
+      entity.weaponId = combatant.weaponId;
+    }
 
     // The telegraph uses the committed simulation facing, never the interpolated one:
     // the area shown is the area the hit test will use on this frame's step.

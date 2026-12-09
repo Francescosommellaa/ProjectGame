@@ -203,7 +203,7 @@ describe('buy phase', () => {
     expect(player.money).toBe(beforeWin + ECONOMY.winRound);
   });
 
-  it('pays the defuser without paying the whole defending roster twice', () => {
+  it('pays the defuser only the round win: no separate defuse bounty', () => {
     const match = createPvpMatch();
     openCombat(match);
     const player = playerOf(match);
@@ -228,7 +228,8 @@ describe('buy phase', () => {
     const steps = Math.ceil((match.bomb.defuseDuration + 0.2) / SIM_STEP);
     for (let step = 0; step < steps; step += 1) stepPvpMatch(match, idle, SIM_STEP);
     expect(match.bomb.status).toBe('defused');
-    expect(defender.money).toBe(before + ECONOMY.defuse + ECONOMY.winRound);
+    expect(ECONOMY.defuse).toBe(0);
+    expect(defender.money).toBe(before + ECONOMY.winRound);
   });
 
   it('keeps the shield and weapon rosters priced and unique', () => {

@@ -48,8 +48,9 @@ impediscono, eliminano o disattivano. Dopo l'attivazione il round continua finch
 risolto.
 
 Stato: **implementato** in `src/sim/pvp.ts` (macchina a stati, bomba, economia, lati, overtime) e
-giocabile contro bot. Formato: prima a 7 round, cambio lato dopo 6, overtime sul 6-6 con cambio lato
-a ogni round e vittoria a +2. La regola corretta è che dopo la piantagione l'eliminazione degli
+giocabile contro bot. Formato mobile: prima a 5 round, cambio lato dopo 4, overtime sul 4-4 con
+cambio lato a ogni round, 4.500 crediti per round overtime e vittoria a +2. La regola corretta è
+che dopo la piantagione l'eliminazione degli
 attaccanti non assegna il round ai difensori. Dettaglio in
 [`COMPETITIVE_RULEBOOK.md`](COMPETITIVE_RULEBOOK.md).
 

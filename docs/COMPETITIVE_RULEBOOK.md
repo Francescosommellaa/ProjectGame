@@ -6,7 +6,8 @@ formato vivono in `src/sim/pvp.ts`; i numeri in `PVP` e `ECONOMY`
 simulazione è scritta per girarci senza modifiche, ma l'autorità resta locale al client di prova.
 
 Verifiche: `tests/pvp.test.ts` (macchina a stati, vittorie, carta, lati, overtime),
-`tests/buy.test.ts` (economia e finestra acquisti), `tests/buyPhase.test.ts` (isolamento della
+`tests/economy.test.ts` (prezzi founder, pagamenti, equipaggiamento, piani dei bot e scenari di
+partita), `tests/buy.test.ts` (economia e finestra acquisti), `tests/buyPhase.test.ts` (isolamento della
 preparazione: danni, barriere, carta, bot, timer, transizione, acquisti, ripetizione, input
 accodato), `tests/bomb.test.ts` (inserimento e disinnesco automatici, contesa, proprietà, bande di
 feedback, spazialità dell'audio) e `tests/balance.test.ts` (TTK). Ogni condizione di vittoria ha un
@@ -18,20 +19,20 @@ test dedicato.
 - Identità di squadra e ruolo sono separati: alpha e bravo si scambiano attacco e difesa, la rosta
   non cambia. Fonte: `src/sim/teams.ts`, `PvpMatch.sides`.
 - Una vita per round, nessun respawn.
-- **Prima a 7 round**: la partita finisce appena una roster conquista il settimo round (7-0, 7-5…).
-- **Cambio lato una sola volta, dopo esattamente 6 round complessivi**, qualunque sia il punteggio
-  (3-3 come 6-0).
+- **Prima a 5 round**: la partita finisce appena una roster conquista il quinto round (5-0, 5-3…).
+- **Cambio lato una sola volta, dopo esattamente 4 round complessivi**, qualunque sia il punteggio
+  (2-2 come 4-0).
 - Al cambio lato **economia ed equipaggiamento ripartono da zero** per entrambe le roster.
 - Il punteggio appartiene alla roster: non cambia quando cambia il lato.
-- **6-6 → overtime**: all'ingresso entrambe le roster ricevono la stessa disponibilità economica e
-  un loadout pulito. In overtime **si cambia lato dopo ogni round** e vince chi ottiene **due round
-  di vantaggio** (8-6, 9-7…); un 7-6 non chiude la partita.
+- **4-4 → overtime**: all'ingresso entrambe le roster ricevono 4.500 crediti e un loadout pulito.
+  In overtime **si cambia lato dopo ogni round**, ogni round riparte da 4.500 crediti e vince chi
+  ottiene **due round di vantaggio** (6-4, 7-5…); un 5-4 non chiude la partita.
 
 | Parametro | Valore | Dove |
 | --- | --- | --- |
-| Round per vincere | 7 | `PVP.roundsToWin` |
-| Cambio lato in regolamentari | dopo 6 round complessivi | `PVP.sideSwitchAfterRounds` |
-| Regolamentari massimi | 12 round (6-6 compreso) | `PVP.regulationRounds` |
+| Round per vincere | 5 | `PVP.roundsToWin` |
+| Cambio lato in regolamentari | dopo 4 round complessivi | `PVP.sideSwitchAfterRounds` |
+| Regolamentari massimi | 8 round (4-4 compreso) | `PVP.regulationRounds` |
 | Vantaggio che chiude l'overtime | 2 round | `PVP.overtimeWinBy` |
 | Durata round | 90 s | `PVP.roundDuration` |
 | Preparazione/acquisti | 10 s | `PVP.buyPhase` (`ECONOMY.buyPhaseSeconds`) |
@@ -45,8 +46,8 @@ test dedicato.
 | Congelamento cambio lato | 2,5 s | `PVP.sideSwapSeconds` |
 | Fine partita | schermata conclusiva, nessun ritorno automatico | `matchEnd` |
 
-Questi numeri sono la lettura corrente del regolamento ed è **una decisione che richiede conferma
-del founder** (vedi `DECISIONS.md`, D13). Sono dati: cambiarli non tocca il motore.
+Questi numeri sono la decisione del founder del 9 dicembre 2026 (`DECISIONS.md`, D18; D13 è
+**superata**). Sono dati: cambiarli non tocca il motore.
 
 ## 2. Fasi della partita
 
@@ -74,7 +75,7 @@ Allo scadere del countdown `beginCombat` esegue, nello stesso tick e prima di qu
 corpi:
 
 1. chiude la finestra acquisti (`buyRemaining = 0`, fase `combat`);
-2. riporta il timer di round a 120 s e lo fa partire dal tick successivo;
+2. riporta il timer di round a 90 s e lo fa partire dal tick successivo;
 3. rimuove le barriere dal mondo di collisione;
 4. arma combattimento, abilità e interazioni con la bomba;
 5. azzera i buffer di attacco (`match.buffer`, `skirmish.buffer`) e le canalizzazioni;
@@ -97,7 +98,7 @@ eliminano gli attaccanti prima della piantagione o disinnescano.
 | Timer di round scaduto senza piantagione | Difensori |
 | Bomba detonata | Attaccanti |
 | Bomba disinnescata | Difensori |
-| Una roster arriva a 7 round (regolamentari) | Quella roster |
+| Una roster arriva a 5 round (regolamentari) | Quella roster |
 | Una roster ha due round di vantaggio (overtime) | Quella roster |
 
 **Correzione vincolante:** dopo la piantagione, l'eliminazione degli attaccanti **non** assegna il
@@ -148,24 +149,55 @@ colore (`TALISMANS`), che è l'unico dispositivo capace di attivarla.
 
 ## 5. Economia
 
+Economia accelerata dal founder per il formato corto, ispirata a Valorant. Tutti i numeri sono in
+`ECONOMY` (`src/sim/weapons.ts`), mai duplicati nella UI.
+
 | Voce | Valore |
 | --- | --- |
-| Denaro iniziale (partita e round) | 800 |
-| Tetto | 9.000 |
+| Crediti iniziali | 800 |
+| Tetto | 7.000 |
 | Vittoria round | 3.000 a tutti i membri del roster |
-| Sconfitta | 1.400, +500 per sconfitta consecutiva, massimo 3.400 |
-| Eliminazione | 300 a chi mette KO il bersaglio, una sola volta per bersaglio |
-| Piantagione | 300 al portatore |
-| Disinnesco | 300 a chi disinnesca |
+| Prima sconfitta consecutiva | 2.400 |
+| Seconda e successive | 2.900 |
+| Eliminazione | 200 a chi mette KO, una sola volta per bersaglio |
+| Piantagione | 300 a **ogni attaccante**, una sola volta per round |
+| Disinnesco | 0: la vittoria del round è la ricompensa |
+| Sopravvissuto senza obiettivo | 1.000 al posto del bonus sconfitta |
+| Overtime | 4.500 crediti e loadout pulito a ogni round |
 | Limite abilità possedute | 3 (nessuna abilità è oggi in vendita, §6) |
 
-- Il denaro non si perde mai. Chi muore perde arma, scudo e abilità acquistate; chi sopravvive le
-  porta al round successivo.
-- Una partita nuova (ingresso in arena, ritorno all'hub) riporta denaro, arma, munizioni, scudo,
-  abilità e vita ai valori iniziali.
-- Lo scudo si compra una volta per round (bisogna venderlo per sostituirlo): evita di pagare due
-  volte gli stessi punti vita.
-- Cambiare arma in acquisto ricarica il caricatore nuovo e annulla una ricarica in corso.
+Regole di equipaggiamento:
+
+- Una sola arma equipaggiata. I sopravvissuti conservano arma, **punti scudo ancora integri** e
+  abilità consumabili non usate. Alla morte si perdono arma e scudo; crediti e abilità non usate
+  restano.
+- La vita base torna a 100 a ogni round; lo scudo non si rigenera. I punti scudo residui si
+  vendono in proporzione a quelli ancora integri, mai a prezzo pieno.
+- Il rimborso esiste solo nella finestra acquisti corrente. Un'arma tenuta va venduta prima di
+  comprarne un'altra: nessun valore viene distrutto da una sostituzione.
+- Munizioni e ricarica appartengono all'arma: un acquisto o una vendita resetta il caricatore e
+  annulla una ricarica in corso. Nessuna transazione può essere ripetuta.
+- Cambio lato e ingresso in overtime azzerano economia, serie di sconfitte ed equipaggiamento.
+  La vittoria azzera la serie di sconfitte.
+
+Il founder ha approvato il listino (prezzi in `WEAPONS` e `SHIELDS`): Guardiana 0, Vipera 300,
+Mangusta 800, Pompa 850, Fiamma 950, Gheppio 1.000, Tempesta 1.400, Venti 1.800, Falco 2.200,
+Lunare 2.500, Boia 2.700, Ciclone 3.900; scudo leggero 400, pesante 800. Le caratteristiche di
+combattimento non sono cambiate: `tests/economy.test.ts` verifica il listino, il TTK reale e
+l'assenza di armi che dominino un'altra a prezzo inferiore.
+
+### Menù acquisti
+
+Mostra crediti personali, crediti e dotazione dei compagni, prezzi, rimborsi disponibili e
+countdown. In fondo indica il minimo garantito del round successivo (1.000 $) e il bonus sconfitta
+in corso (2.400 o 2.900 $). In overtime indica i 4.500 $ fissi. Lo stile grafico non cambia.
+
+### Bot
+
+I bot usano gli stessi prezzi, gli stessi crediti e lo stesso tetto del giocatore. La roster sceglie
+un piano unico dall'**media dei crediti**: full (≥ 3.300), force (≥ 2.000), half (≥ 1.300), pistol
+(≥ 700) o eco. Comprano in modo deterministico nella preparazione, vendono l'arma tenuta prima di
+sostituirla e non comprano abilità non simulate.
 
 ## 6. Abilità
 
@@ -198,7 +230,7 @@ Nessun numero mostrato è decorativo: tutti vengono dalla simulazione.
 Una partita decisa produce un risultato immutabile (`PvpMatch.result`) e una schermata che mostra:
 
 - esito: **Vittoria** o **Sconfitta** dal punto di vista della roster del giocatore;
-- punteggio finale per roster (es. 7-5, 8-6);
+- punteggio finale per roster (es. 5-3, 6-4);
 - eliminazioni, morti e assist di ogni giocatore, con i totali di squadra;
 - due azioni: **Nuova partita** (reset completo, stessa arena) e **Torna all'hub**.
 
@@ -210,8 +242,9 @@ Nessun round parte automaticamente e non c'è ritorno automatico all'hub. La sch
 | Criterio | Stato |
 | --- | --- |
 | Ogni condizione di vittoria ha un test dedicato | fatto (`tests/pvp.test.ts`) |
-| Vittoria 7-0 e 7-5; cambio lato sul 3-3 e sul 6-0; punteggio per roster | fatto |
-| Overtime su 6-6, prosecuzione su 7-7, vittoria 8-6 e 9-7 | fatto |
+| Vittoria 5-0 e 5-3; cambio lato sul 2-2 e sul 4-0; punteggio per roster | fatto |
+| Overtime su 4-4, prosecuzione su 5-5, vittoria 6-4 e 7-5 | fatto |
+| Listino founder, pagamenti, equipaggiamento e piani dei bot | fatto (`tests/economy.test.ts`) |
 | Nessun nuovo round dopo la vittoria; ritorno all'hub senza penalità | fatto (stato terminale + `exitRequiresPenalty`) |
 | L'attivazione è interrompibile e riprende dallo stato corretto | fatto |
 | La detonazione termina il round anche con gli attaccanti eliminati | fatto |
